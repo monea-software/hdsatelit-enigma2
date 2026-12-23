@@ -24,12 +24,12 @@ Pe Linux, Ubuntu 24.04 (sau un container cu el), cu pachetele de la sfârșitul 
 `en_US.UTF-8` și cu `/bin/sh` legat la `bash`. Receptorul: mașina `u57`, numele imaginii `viper4kv20`. Memoria:
 navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
 
-1. Mediul de construire OE-Alliance, ramura `6.0`, la comiterea folosită:
+1. Mediul de construire OE-Alliance, ramura `HEAD`, la comiterea folosită:
 
    ```
-   git clone -b 6.0 https://github.com/oe-alliance/build-enviroment.git
+   git clone -b HEAD https://github.com/oe-alliance/build-enviroment.git
    cd build-enviroment
-   git checkout 1535ababccf743f9936117cee074ce1863fc829f
+   git checkout 3244d7253f2d5d6500c4131489e80828374d5bb0
    git submodule update --init --recursive
    ```
 
@@ -38,7 +38,7 @@ navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
    | Submodulul | Comiterea |
    |---|---|
    | `bitbake` | `1763256342ae4d7f8028e8222400c6fc8c24d4a3` |
-   | `meta-oe-alliance` | `87fb81188909919291203c000561328eff2468ef` |
+   | `meta-oe-alliance` | `4594621feb72df904b72ebd3ca40eb773a0e21c6` |
    | `meta-openembedded` | `533d0a63ac2a38e77746e32458e09461f12737b6` |
    | `meta-qt5.15` | `1da7e2dd0b88ad95e4e3bab84d765d4f7efdb6e9` |
    | `openembedded-core` | `ae5cafacec8e99c5a27fa5b3b378eefc595910ef` |
@@ -147,12 +147,12 @@ On Linux, Ubuntu 24.04 (or a container running it), with the packages listed at 
 `en_US.UTF-8` locale and `/bin/sh` linked to `bash`. The receiver: machine `u57`, image name `viper4kv20`. Memory:
 the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
 
-1. The OE-Alliance build environment, branch `6.0`, at the commit that was used:
+1. The OE-Alliance build environment, branch `HEAD`, at the commit that was used:
 
    ```
-   git clone -b 6.0 https://github.com/oe-alliance/build-enviroment.git
+   git clone -b HEAD https://github.com/oe-alliance/build-enviroment.git
    cd build-enviroment
-   git checkout 1535ababccf743f9936117cee074ce1863fc829f
+   git checkout 3244d7253f2d5d6500c4131489e80828374d5bb0
    git submodule update --init --recursive
    ```
 
@@ -161,7 +161,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    | Submodule | Commit |
    |---|---|
    | `bitbake` | `1763256342ae4d7f8028e8222400c6fc8c24d4a3` |
-   | `meta-oe-alliance` | `87fb81188909919291203c000561328eff2468ef` |
+   | `meta-oe-alliance` | `4594621feb72df904b72ebd3ca40eb773a0e21c6` |
    | `meta-openembedded` | `533d0a63ac2a38e77746e32458e09461f12737b6` |
    | `meta-qt5.15` | `1da7e2dd0b88ad95e4e3bab84d765d4f7efdb6e9` |
    | `openembedded-core` | `ae5cafacec8e99c5a27fa5b3b378eefc595910ef` |
@@ -292,6 +292,8 @@ contact@hdsatelit.com
 | `sf8008` | `sf8008` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `sf8008m` | `sf8008m` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `spark` | `spark` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `starnet-twin4000` | `starnet-twin4000` | `v0.8.2-starnet-twin4000` | `c90c7a7051ce` | `6da97fc4fe2c` |
+| `starnet_twin4000` | `starnet_twin4000` | `v0.8.2-starnet-twin4000` | `c90c7a7051ce` | `6da97fc4fe2c` |
 | `u53` | `u53` | `v0.8.1-strat-c7a27b94ba42` | `f378e3981e2e` | `c7a27b94ba42` |
 | `u57` | `u57` | `v0.8.2-u57` | `c90c7a7051ce` | `b69c082661d7` |
 | `u571` | `u571` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -332,7 +334,7 @@ contact@hdsatelit.com
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
 | `enigma2` | `99548bdff9f4097304e272a75254eb500e511d1e` |
-| `meta-local` | `96104b411db5aece99b28a375ed9b8e66a338f0c` |
+| `meta-local` | `60bccd1b8fc0e686f76eb0210a893268c77097f5` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

@@ -657,7 +657,11 @@ python () {
     identitati['gbx34k'] = 'gbx34k'  # GigaBlue UHD X3 4K (MGX, 12.11.2026): gbmodel scris de driver si de gigablue-ddbootup
     identitati.update({model: model for model in ('gbquad4k', 'gbue4k')})
     identitati.update({model: model for model in ('gtcombo', 'gtxcombo')})
-    if mb in ('gtcombo', 'gtxcombo') and reguli.get('familie') != 'amlogic-sm1':
+    identitati['xcyber'] = 'gtxcombo'  # XCONN X-CYBER (AML1312A): dts-ul lui are si compatibilul gtmedia,gtx-combo
+    identitati['hk1box'] = 'hk1box'  # HK1 BOX S905X3 (AML1312A): cutie TV, dts-ul nostru are compatibilul hk1,hk1box
+    # STARNET Twin 4000 (TWF1712A): the board twin4000 (DT model "STARNET Twin 4000", our compatible starnet,twin4000)
+    identitati['starnet-twin4000'] = 'twin4000'
+    if mb in ('gtcombo', 'gtxcombo', 'xcyber', 'hk1box', 'starnet-twin4000') and reguli.get('familie') != 'amlogic-sm1':
         bb.fatal('paza de model: GT Media necesita familia amlogic-sm1')
     identitati['gbtrio4kpro'] = 'gbtrio4kpro'  # GigaBlue UHD TRIO 4K PRO (GBT0112A): boxtype and gbmodel from hi-dvb.ko
     if mb in identitati and reguli.get('model_id') != identitati[mb]:
