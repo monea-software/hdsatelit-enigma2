@@ -273,7 +273,7 @@ contact@hdsatelit.com
 | `gis8120` | `gis8120` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `h17` | `h17` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `h7` | `h7` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `h8` | `h8` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
+| `h8` | `h8` | `v0.8.2-u57` | `c90c7a7051ce` | `b69c082661d7` |
 | `h8se` | `h8se` | `v0.8.2-h8se` | `c90c7a7051ce` | `1058141e4b1b` |
 | `h9combo` | `h9combo` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `h9combose` | `h9combose` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -293,11 +293,11 @@ contact@hdsatelit.com
 | `sf8008m` | `sf8008m` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `spark` | `spark` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `u53` | `u53` | `v0.8.1-strat-c7a27b94ba42` | `f378e3981e2e` | `c7a27b94ba42` |
-| `u57` | `u57` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `u57` | `u57` | `v0.8.2-u57` | `c90c7a7051ce` | `b69c082661d7` |
 | `u571` | `u571` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `ustym4kpro` | `ustym4kpro` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `viper4k` | `viper4k` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
-| `viper4kv20` | `viper4kv20` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
+| `viper4kv20` | `viper4kv20` | `v0.8.2-u57` | `c90c7a7051ce` | `b69c082661d7` |
 | `viper4kv30` | `viper4kv30` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `viper4kv40` | `viper4kv40` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `vuduo2` | `vuduo2` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -317,7 +317,7 @@ contact@hdsatelit.com
 | `vuzero4k` | `vuzero4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `zgemmah17combo` | `zgemmah17combo` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `zgemmah7` | `zgemmah7` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `zgemmah82hplus` | `zgemmah82hplus` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
+| `zgemmah82hplus` | `zgemmah82hplus` | `v0.8.2-u57` | `c90c7a7051ce` | `b69c082661d7` |
 | `zgemmah8se` | `zgemmah8se` | `v0.8.2-h8se` | `c90c7a7051ce` | `1058141e4b1b` |
 | `zgemmah92hse` | `zgemmah92hse` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `zgemmah9combo` | `zgemmah9combo` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -332,7 +332,7 @@ contact@hdsatelit.com
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
 | `enigma2` | `99548bdff9f4097304e272a75254eb500e511d1e` |
-| `meta-local` | `8a5228870ed2db9973988cbfdf290e341c73ddf0` |
+| `meta-local` | `96104b411db5aece99b28a375ed9b8e66a338f0c` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
