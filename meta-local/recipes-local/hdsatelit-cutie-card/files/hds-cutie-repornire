@@ -1,0 +1,21 @@
+#!/bin/sh
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+# Cutiile TV Amlogic pornite de pe card sau stick (AML1312A, 13.12.2026). U-boot-ul Android al cutiei porneste Androidul
+# din eMMC la o repornire obisnuita; cu motivul „update” (tinut de nucleul Amlogic in registrul AO, nu pe disc) ruleaza
+# aml_autoscript de pe card/stick, deci HD Satelit porneste din nou. Scriptul ruleaza in nivelul 6 (repornire) ca S89,
+# dupa ce discurile sunt sincronizate si demontate, inaintea lui S90reboot. Oprirea (nivelul 0) ramane neatinsa: dupa
+# oprire si pornire cutia porneste Androidul; cu cardul/stickul in ea, HD Satelit porneste tinand butonul din mufa AV.
+# Pentru Android: scoti cardul/stickul si repornesti.
+[ "$1" = "start" ] || exit 0
+sync
+/usr/bin/python3 -c '
+import ctypes, sys
+libc = ctypes.CDLL(None, use_errno=True)
+L = ctypes.c_long
+# reboot(LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2, LINUX_REBOOT_CMD_RESTART2, "update"); __NR_reboot = 142 pe aarch64
+libc.syscall(L(142), L(0xfee1dead), L(672274793), L(0xA1B2C3D4), ctypes.c_char_p(b"update"))
+sys.exit(1)
+'
+# daca nucleul refuza, S90reboot reporneste obisnuit (Android)
+exit 0
