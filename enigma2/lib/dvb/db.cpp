@@ -1476,8 +1476,10 @@ RESULT eDVBDB::removeBouquet(const std::string &filename_regex)
 	while ((e = readdir(d)) != NULL)
 	{
 		std::string f = e->d_name;
+#ifndef _WIN32
 		if (e->d_type != DT_REG && e->d_type != DT_UNKNOWN)
 			continue;
+#endif
 		if (hdsBuchetPlugin(f) && regexec(&re, f.c_str(), 0, NULL, 0) == 0)
 			nume.push_back(f);
 	}

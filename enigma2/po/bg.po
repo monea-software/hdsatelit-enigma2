@@ -76944,6 +76944,105 @@ msgstr "Моите заявки за отдалечена помощ (%d)"
 msgid "Receptorul nu e legat de un cont. Intră în contul tău pe hdsatelit.com, la Beta tester, și apasă „E al meu” lângă acest receptor."
 msgstr "Приемникът не е свързан с акаунт. Влез в акаунта си на hdsatelit.com, в Beta tester, и натисни „Мой е“ до този приемник."
 
+#: win1112c
+msgid "Arhiva imaginii nu e validă."
+msgstr "Архивът на имиджа не е валиден."
+
+#: win1112c
+msgid "Discul ales nu e valid."
+msgstr "Избраният диск не е валиден."
+
+#: win1112c
+msgid "Nu am putut formata stickul (ai refuzat cererea de administrator?)."
+msgstr "Не можах да форматирам флашката (отказа ли заявката за администратор?)."
+
+#: win1112c
+msgid "Nu am putut porni scrierea pe stick (ai refuzat cererea de administrator?)."
+msgstr "Не можах да започна записа на флашката (отказа ли заявката за администратор?)."
+
+#: win1112c
+msgid "Nu am putut pune imaginea pe stick: %s"
+msgstr "Не можах да кача имиджа на флашката: %s"
+
+#: win1112c
+msgid "Scrierea pe stick nu s-a terminat."
+msgstr "Записът на флашката не завърши."
+
+#: win1112c
+msgid "Stickul s-a formatat, dar Windows nu i-a dat o literă."
+msgstr "Флашката е форматирана, но Windows не ѝ даде буква."
+
+#: win1112c
+msgid "Versiunile programului"
+msgstr "Версии на програмата"
+
+#: win1112c
+msgid "  (pornită acum)"
+msgstr "  (стартирана сега)"
+
+#: win1112c
+msgid "  (cea de dinainte)"
+msgstr "  (предишната)"
+
+#: win1112c
+msgid "Întoarce-te la versiunea de dinainte (%s)"
+msgstr "Върни се към предишната версия (%s)"
+
+#: win1112c
+msgid "Caută o versiune nouă"
+msgstr "Потърси нова версия"
+
+#: win1112c
+msgid "Schimbarea se aplică la următoarea pornire a programului. Setările, listele și pluginurile tale rămân neschimbate."
+msgstr "Промяната ще се приложи при следващото стартиране на програмата. Твоите настройки, списъци и плъгини остават непроменени."
+
+#: win1112c
+msgid "Te întorc la versiunea %s la următoarea pornire?"
+msgstr "Да те върна ли към версия %s при следващото стартиране?"
+
+#: win1112c
+msgid "Pornești versiunea %s data viitoare?"
+msgstr "Ще стартираш ли версия %s следващия път?"
+
+#: win1112c
+msgid "Gata. Versiunea se schimbă la următoarea pornire a programului."
+msgstr "Готово. Версията ще се промени при следващото стартиране на програмата."
+
+#: win1112c
+msgid "Nu am putut schimba versiunea."
+msgstr "Не можах да променя версията."
+
+#: win1112c
+msgid "Întreb serverul..."
+msgstr "Проверявам в сървъра..."
+
+#: win1112c
+msgid "Ai cea mai nouă versiune."
+msgstr "Имаш най-новата версия."
+
+#: win1112c
+msgid "Nu pot întreba serverul acum."
+msgstr "Не мога да се свържа със сървъра сега."
+
+#: win1112c
+msgid "Descarc versiunea %s..."
+msgstr "Изтеглям версия %s..."
+
+#: win1112c
+msgid "Descarc: %d%%"
+msgstr "Изтегляне: %d%%"
+
+#: win1112c
+msgid "Versiunea %s e pusă; pornește la următoarea pornire a programului. Dacă nu merge, programul se întoarce singur la cea de dinainte."
+msgstr "Версия %s е инсталирана; ще се зареди при следващото стартиране на програмата. Ако не работи, програмата сама ще се върне към предишната."
+
+#: win1112c
+msgid "Nu pot citi versiunile programului de pe acest calculator."
+msgstr "Не мога да прочета версиите на програмата от този компютър."
+
+#: lib/python/Components/HdsPachete.py
+msgid "Nu există încă pentru Windows."
+msgstr "Все още няма за Windows."
 #: skin.py lib/python/Screens/Menu.py
 msgid "Coloane"
 msgstr "Колони"
@@ -76971,6 +77070,58 @@ msgstr "YouTube изисква допълнителна проверка за т
 #. YouTube: verificarea conexiunii si contul nativ.
 msgid "YouTube cere să confirmi că ești o persoană pentru această conexiune la internet. Se poate întâmpla când folosești un VPN. Poți conecta contul Google sau poți încerca fără VPN, apoi pornește din nou clipul."
 msgstr "YouTube изисква да потвърдите, че сте човек, за тази интернет връзка. Това може да се случи при използване на VPN. Можете да опитате да влезете с профил в Google или да изключите VPN, след което да пуснете видеоклипа отново."
+
+#: lib/python/Components/HdsJurnalSistem.py
+#, python-format
+msgid "Discul %s are puțin spațiu liber: mai sunt liberi %s din %s."
+msgstr "Дискът %s има малко свободно пространство: остават %s свободни от %s."
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Cont: %s"
+msgstr "Акаунт: %s"
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Cont Google"
+msgstr "Акаунт в Google"
+
+#: lib/python/Screens/HdsYouTube.py
+msgid "Pe telefon deschide adresa de mai jos și scrie codul afișat."
+msgstr "Отворете адреса по-долу на телефона си и въведете показания код."
+
+#: lib/python/Components/HdsWindowsInfo.py lib/python/Components/HdsDiagnosticAcces.py
+msgid "Afișaj Windows"
+msgstr "Екран на Windows"
+
+#: lib/python/Components/HdsWindowsInfo.py lib/python/Components/HdsDiagnosticAcces.py
+msgid "Interfața programului"
+msgstr "Потребителски интерфейс"
+
+#: lib/python/Components/HdsWindowsInfo.py lib/python/Components/HdsDiagnosticAcces.py
+msgid "Mască de rețea"
+msgstr "Мрежова маска"
+
+#: lib/python/Components/HdsWindowsInfo.py lib/python/Components/HdsDiagnosticAcces.py
+msgid "Memorie virtuală"
+msgstr "Виртуална памет"
+
+#: lib/python/Components/HdsWindowsInfo.py lib/python/Components/HdsDiagnosticAcces.py
+msgid "Modulul de acces este oprit."
+msgstr "Модулът за достъп е изключен."
+
+#: lib/python/Components/HdsWindowsInfo.py lib/python/Components/HdsDiagnosticAcces.py
+msgid "Niciun modul de acces instalat."
+msgstr "Няма инсталиран модул за достъп."
+
+#: lib/python/Components/HdsWindowsInfo.py lib/python/Components/HdsDiagnosticAcces.py
+msgid "Nume de gazdă"
+msgstr "Име на хост"
+
+#: lib/python/Components/HdsWindowsInfo.py lib/python/Components/HdsDiagnosticAcces.py
+msgid "Sistem de operare"
+msgstr "Операционна система"
+#: lib/python/Components/Converter/HdsInfo.py lib/python/Components/HdsInformatiiCanal.py
+msgid "Tampon"
+msgstr "Буфер"
 
 #: lib/python/Components/HdsBaraPornire.py:101
 msgid "Enigma2 s-a încărcat, pregătim interfața"
@@ -77153,19 +77304,6 @@ msgid "nedeclarat"
 msgstr "недеклариран"
 
 #: lib/python/Screens/HdsYouTube.py
-#, python-format
-msgid "Cont: %s"
-msgstr "Профил: %s"
-
-#: lib/python/Screens/HdsYouTube.py
-msgid "Cont Google"
-msgstr "Акаунт в Google"
-
-#: lib/python/Screens/HdsYouTube.py
-msgid "Pe telefon deschide adresa de mai jos și scrie codul afișat."
-msgstr "Отворете адреса по-долу на телефона си и въведете показания код."
-
-#: lib/python/Screens/HdsYouTube.py
 msgid "Accesul Google a fost refuzat. Leagă din nou contul din butonul Cont."
 msgstr "Достъпът до Google бе отказан. Свържете профила отново от бутона Профил."
 
@@ -77279,11 +77417,6 @@ msgstr "списъка „Гледане по-късно“"
 msgid "playlisturile tale"
 msgstr "плейлистите си"
 
-#: lib/python/Components/HdsJurnalSistem.py
-#, python-format
-msgid "Discul %s are puțin spațiu liber: mai sunt liberi %s din %s."
-msgstr "Дискът %s има малко свободно пространство: остават %s свободни от %s."
-
 #: lib/python/Components/HdsPachete.py
 msgid "Versiunea %s a extensiei %s este deja instalată."
 msgstr "Версията %s на разширението %s вече е инсталирана."
@@ -77331,10 +77464,6 @@ msgstr "Ако си в Русия: някои интернет доставчи�
 #. ASS1212G: FCC si frecventa 4K, pereche TV/web.
 msgid "Automat 25/30 Hz"
 msgstr "Автоматично 25/30 Hz"
-
-#: lib/python/Components/Converter/HdsInfo.py lib/python/Components/HdsInformatiiCanal.py
-msgid "Tampon"
-msgstr "Буфер"
 
 #. OPT1412A (forum 531 #8859): optiunile barei canalului
 #: data/setup.xml
@@ -79506,6 +79635,464 @@ msgstr "„Собствен адрес“ е за сървър за превод
 #: lib/python/Screens/HdsDishMotor.py
 msgid "← Vest / Est →: un pas   Sus/Jos: mărimea pasului   4/6: mișcare fără oprire   OK/clic: comenzi   EXIT: ieșire"
 msgstr "← Запад / Изток →: една стъпка   Нагоре/Надолу: размер на стъпката   4/6: непрекъснато движение   OK/клик: команди   EXIT: изход"
+#: data/menu.xml
+msgid "Tunerele calculatorului"
+msgstr "Тунери на компютъра"
+
+#: data/menu.xml
+msgid "Vezi plăcile de tuner găsite în calculator, driverul și starea lor, și pui ce lipsește."
+msgstr "Виж откритите тунер платки в компютъра, драйвера и състоянието им, и инсталирай липсващото."
+
+#: lib/python/Components/HdsTunerePC.py
+msgid "Toate tunerele merg."
+msgstr "Всички тунери работят."
+
+#: lib/python/Components/HdsTunerePC.py
+msgid "HD Satelit OS are driverele și firmware-ul tuturor plăcilor pe care "
+msgstr "HD Satelit OS съдържа драйверите и фърмуера за всички платки, които"
+
+#: lib/python/Components/HdsTunerePC.py
+#, python-format
+msgid "Placa %s are nevoie de driverul producătorului, care nu "
+msgstr "Платката %s изисква драйвер от производителя, който не"
+
+#: lib/python/Components/HdsTunerePC.py
+msgid "Nu știm ce pachete are distribuția ta pentru placă. Raportul "
+msgstr "Не знаем какви пакети има твоята дистрибуция за тази платка. Докладът"
+
+#: lib/python/Components/HdsTunerePC.py
+#, python-format
+msgid "Instalăm ce lipsește pentru tuner (%s). Calculatorul îți cere parola o singură dată."
+msgstr "Инсталираме липсващото за тунера (%s). Компютърът ще поиска паролата ти само веднъж."
+
+#: lib/python/Components/HdsTunerePC.py
+msgid "Fără driver"
+msgstr "Няма драйвер"
+
+#: lib/python/Components/HdsTunerePC.py
+msgid "Lipsește firmware-ul"
+msgstr "Липсва фърмуер"
+
+#: lib/python/Components/HdsTunerePC.py
+msgid "Inițializare eșuată"
+msgstr "Неуспешна инициализация"
+
+#: lib/python/Components/HdsTunerePC.py
+#, python-format
+msgid "Tunerul %s nu e pregătit: %s."
+msgstr "Тунерът %s не е готов: %s."
+
+#: lib/python/Components/HdsTunerePC.py
+#, python-format
+msgid "Mai sunt %d plăci cu probleme."
+msgstr "Остават още %d платки с проблеми."
+
+#: lib/python/Components/HdsTunerePC.py
+msgid "Raportul tunerelor a intrat în coadă și pleacă îndată ce calculatorul are internet."
+msgstr "Докладът за тунерите е на опашката и ще се изпрати веднага щом компютърът се свърже с интернет."
+
+#: lib/python/Components/HdsTunerePC.py
+msgid "Repară automat"
+msgstr "Поправи автоматично"
+
+#: lib/python/Components/HdsTunerePC.py
+msgid "Ai refuzat cererea de parolă sau pkexec lipsește."
+msgstr "Отказа паролата или pkexec липсва."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tunere_pc_web.py
+msgid "Repararea rulează deja."
+msgstr "Поправката вече се изпълнява."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tunere_pc_web.py
+msgid "Gata: tunerele merg."
+msgstr "Готово: тунерите работят."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tunere_pc_web.py
+msgid "Am pus ce lipsea, dar placa tot nu e pregătită: scoate-o și bag-o din nou sau repornește calculatorul."
+msgstr "Липсващите компоненти са инсталирани, но платката все още не е готова: извади я и я постави отново или рестартирай компютъра."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tunere_pc_web.py
+msgid "Tunerele calculatorului sunt numai pe HD Satelit OS și HD Satelit Linux."
+msgstr "Тунерите на компютъра са достъпни само в HD Satelit OS и HD Satelit Linux."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tunere_pc_web.py
+msgid "%(n)d plăci găsite, %(b)d merg."
+msgstr "Намерени са %(n)d платки, %(b)d работят."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tunere_pc_web.py
+msgid "Nicio placă de tuner în calculator. Bagi placa (PCI, PCIe sau USB) și lista se reface singură."
+msgstr "Няма тунер платка в компютъра. Постави платка (PCI, PCIe или USB) и списъкът ще се обнови сам."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tunere_pc_web.py
+msgid "Driver"
+msgstr "Драйвер"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tunere_pc_web.py
+msgid "Modulul potrivit"
+msgstr "Подходящ модул"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tunere_pc_web.py
+msgid "Firmware lipsă"
+msgstr "Липсващ фърмуер"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tunere_pc_web.py
+msgid "Driverul producătorului"
+msgstr "Драйвер на производителя"
+
+#: lib/python/Screens/HdsTunerePC.py
+msgid "Trimite raportul"
+msgstr "Изпрати доклада"
+
+#: lib/python/Screens/HdsTunerePC.py
+msgid "%(n)d plăci găsite, %(b)d merg. OK: detalii."
+msgstr "Намерени са %(n)d платки, %(b)d работят. OK: подробности."
+
+#: lib/python/Screens/HdsTunerePC.py
+msgid "O placă a fost băgată sau scoasă; caut din nou..."
+msgstr "Беше поставена или извадена платка; търся отново..."
+
+#: lib/python/Screens/HdsTunerePC.py
+#, python-format
+msgid "Producător: %s"
+msgstr "Производител: %s"
+
+#: lib/python/Screens/HdsTunerePC.py
+#, python-format
+msgid "Fel: %s"
+msgstr "Тип: %s"
+
+#: lib/python/Screens/HdsTunerePC.py
+msgid "Dispozitiv: %(m)s %(id)s la %(a)s"
+msgstr "Устройство: %(m)s %(id)s на %(a)s"
+
+#: lib/python/Screens/HdsTunerePC.py
+#, python-format
+msgid "Driver: %s"
+msgstr "Драйвер: %s"
+
+#: lib/python/Screens/HdsTunerePC.py
+#, python-format
+msgid "Modulul potrivit: %s"
+msgstr "Подходящ модул: %s"
+
+#: lib/python/Screens/HdsTunerePC.py
+msgid "driverul producătorului (în afara nucleului)"
+msgstr "драйвер на производителя (извън ядрото)"
+
+#: lib/python/Screens/HdsTunerePC.py
+#, python-format
+msgid "Tunere: %s"
+msgstr "Тунери: %s"
+
+#: lib/python/Screens/HdsTunerePC.py
+#, python-format
+msgid "Stare: %s"
+msgstr "Състояние: %s"
+
+#: lib/python/Screens/HdsTunerePC.py
+#, python-format
+msgid "Demodulator: %s"
+msgstr "Демодулатор: %s"
+
+#: lib/python/Screens/HdsTunerePC.py
+#, python-format
+msgid "Firmware lipsă: %s"
+msgstr "Липсващ фърмуер: %s"
+
+#: lib/python/Screens/HdsTunerePC.py
+#, python-format
+msgid "Driverul producătorului: %s"
+msgstr "Драйвер на производителя: %s"
+
+#: lib/python/Screens/HdsTunerePC.py
+msgid "Am pus ce lipsea, dar placa tot nu e pregătită: scoate-o și bag-o din nou sau repornește calculatorul. "
+msgstr "Липсващите компоненти са инсталирани, но платката все още не е готова: извади я и я постави отново или рестартирай компютъра."
+
+#: data/menu.xml
+msgid "Setările aplicației"
+msgstr "Настройки на програмата"
+
+#: data/menu.xml
+msgid "Instalează pe disc"
+msgstr "Инсталирай на диска"
+
+#: data/menu.xml
+msgid "Instalezi HD Satelit OS pe discul calculatorului, pe tot discul sau lângă Windows, ca la instalarea Windows."
+msgstr "Инсталирай HD Satelit OS на диска на компютъра, на целия диск или до Windows, точно както при инсталация на Windows."
+
+#: data/menu.xml
+msgid "Vezi versiunile HD Satelit Windows de pe calculator și te întorci la cea de dinainte dacă una nouă nu merge."
+msgstr "Прегледай версиите на HD Satelit Windows на компютъра и се върни към предишната, ако новата не работи."
+
+#: data/setup.xml
+msgid "Acces din rețea la program"
+msgstr "Мрежов достъп до програмата"
+
+#: data/setup.xml
+msgid "Da: telefonul sau alt calculator din casă pot deschide interfața web a programului. Windows cere o singură dată permisiunea de administrator pentru regula de firewall, apoi programul se repornește. Nu (din fabrică): programul se vede numai din acest calculator și nu apare nicio cerere Windows Firewall."
+msgstr "Да: телефон или друг компютър в мрежата може да отваря уеб интерфейса на програмата. Windows изисква права веднъж за защитната стена, след което програмата се рестартира. Не (по подразбиране): програмата е видима само от този компютър без заявки от защитната стена."
+
+#: lib/python/Components/HdsAccesReteaPC.py
+msgid "Gata. Închide HD Satelit Windows și pornește-l din nou ca să asculte și în rețeaua de acasă."
+msgstr "Готово. Затвори HD Satelit Windows и го пусни отново, за да приема връзки и от домашната мрежа."
+
+#: lib/python/Components/HdsExtensiiLucru.py
+msgid "Instalezi un fișier .ipk de pe stick, de pe disc sau din memoria receptorului (/tmp). "
+msgstr "Инсталирай .ipk файл от флашка, диск или системната памет (/tmp)."
+
+#: lib/python/Components/HdsInstalareDisc.py
+msgid "Windows"
+msgstr "Windows"
+
+#: lib/python/Components/HdsInstalareDisc.py
+msgid "pornire EFI"
+msgstr "EFI зареждане"
+
+#: lib/python/Components/HdsInstalareDisc.py
+msgid "Recuperare Windows"
+msgstr "Възстановяване на Windows"
+
+#: lib/python/Components/HdsInstalareDisc.py
+msgid "rezervată Microsoft"
+msgstr "резервиран за Microsoft"
+
+#: lib/python/Components/HdsInstalareDisc.py
+msgid "HD Satelit OS"
+msgstr "HD Satelit OS"
+
+#: lib/python/Components/HdsInstalareDisc.py
+msgid "neformatată"
+msgstr "неформатиран"
+
+#: lib/python/Components/HdsInstalareDisc.py
+msgid "fără tabel"
+msgstr "без таблица"
+
+#: lib/python/Components/HdsInstalareDisc.py
+msgid "  · rulează de pe el (protejat)"
+msgstr "· заредено от него (защитено)"
+
+#: lib/python/Components/HdsInstalareDisc.py
+msgid "Partiția"
+msgstr "Дял"
+
+#: lib/python/Components/HdsInstalareDisc.py
+msgid "Spațiu nealocat"
+msgstr "Незаделено място"
+
+#: lib/python/Components/HdsPachete.py
+msgid "Nu există încă pentru Linux x86_64."
+msgstr "Все още не е налично за Linux x86_64."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Șterge partiția"
+msgstr "Изтрий дяла"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Instalează aici"
+msgstr "Инсталирай тук"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Partiție nouă"
+msgstr "Нов дял"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+#, python-format
+msgid "Nu pot citi discurile: %s"
+msgstr "Грешка при четене на дисковете: %s"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Alegi un spațiu nealocat sau o partiție și apeși VERDE. Partițiile Windows, EFI și Recuperare rămân neatinse dacă nu le ștergi tu. MENU: Tot discul, Extinde."
+msgstr "Избери незаделено място или дял и натисни ЗЕЛЕН. Дяловете на Windows, EFI и Възстановяване остават непокътнати, освен ако не ги изтриеш. MENU: Цял диск, Разшири."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "partiția %(nr)d (%(fel)s, %(marime)s) de pe discul %(disc)s"
+msgstr "дял %(nr)d (%(fel)s, %(marime)s) от диск %(disc)s"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "De pe acest disc rulează HD Satelit OS acum: nu se instalează peste el."
+msgstr "От този диск в момента работи HD Satelit OS: не може да се инсталира върху него."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Instalez HD Satelit OS în spațiul nealocat de %(m)s de pe discul %(d)s? Partițiile existente rămân neatinse, Windows rămâne în meniul de pornire."
+msgstr "Инсталиране на HD Satelit OS в незаделеното място от %(m)s на диск %(d)s? Съществуващите дялове остават непокътнати, Windows остава в менюто."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Instalez HD Satelit OS... (câteva minute, nu opri calculatorul)"
+msgstr "Инсталиране на HD Satelit OS... (няколко минути, не изключвай компютъра)"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+#, python-format
+msgid "Pe %s nu se instalează: e a lui Windows. Alege un spațiu nealocat sau „Tot discul” din MENU."
+msgstr "Не може да се инсталира на %s: принадлежи на Windows. Избери незаделено място или „Цял диск“ от MENU."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+#, python-format
+msgid "Șterg %s și instalez HD Satelit OS în locul ei? Tot ce e pe ea se pierde."
+msgstr "Изтриване на %s и инсталиране на HD Satelit OS на негово място? Всичко ще се изгуби."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Lângă alt sistem se instalează numai pe calculatoare UEFI. Alege „Tot discul” din MENU."
+msgstr "Инсталиране до друга система е възможно само на UEFI компютри. Избери „Цял диск“ от MENU."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Discul are tabel MBR: lângă Windows se instalează numai pe discuri GPT. Alege „Tot discul” din MENU."
+msgstr "Дискът има MBR таблица: до Windows се инсталира само на GPT дискове. Избери „Цял диск“ от MENU."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Discul nu are partiție EFI. Alege „Tot discul” din MENU."
+msgstr "Дискът няма EFI дял. Избери „Цял диск“ от MENU."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Spațiul are %(m)s; HD Satelit OS cere cel puțin %(min)s."
+msgstr "Мястото е %(m)s; HD Satelit OS изисква поне %(min)s."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "HD Satelit OS e instalat pe disc. Scoate stickul și repornește calculatorul: pornește de pe disc (în meniul de pornire apare „HD Satelit OS”)."
+msgstr "HD Satelit OS е инсталиран на диска. Извади флашката и рестартирай: ще зареди от диска (в менюто за зареждане пише „HD Satelit OS“)."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+#, python-format
+msgid "Nu se poate pe acest disc (de pe el rulează sistemul acum sau are sub %s)."
+msgstr "Не може на този диск (системата работи от него в момента или е под %s)."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid " ATENȚIE: pe el e Windows, care se șterge."
+msgstr "ВНИМАНИЕ: съдържа Windows, който ще бъде изтрит."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Șterg TOT discul %(d)s (%(m)s) și instalez HD Satelit OS pe el?%(a)s"
+msgstr "Изтриване на ЦЕЛИЯ диск %(d)s (%(m)s) и инсталиране на HD Satelit OS на него?%(a)s"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Instalez HD Satelit OS pe tot discul... (câteva minute, nu opri calculatorul)"
+msgstr "Инсталиране на HD Satelit OS на целия диск... (няколко минути, не изключвай компютъра)"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Discul de pe care rulează HD Satelit OS acum e protejat."
+msgstr "Дискът, от който работи HD Satelit OS в момента, е защитен."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid " ATENȚIE: e a lui Windows; fără ea Windows poate să nu mai pornească."
+msgstr "ВНИМАНИЕ: принадлежи на Windows; без него Windows може да не стартира."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Șterg %(p)s? Tot ce e pe ea se pierde.%(a)s"
+msgstr "Изтриване на %(p)s? Всичко на него ще се изгуби.%(a)s"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Șterg partiția..."
+msgstr "Изтриване на дяла..."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Partiția a fost ștearsă."
+msgstr "Дялът беше изтрит."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+#, python-format
+msgid "Cu ce sistem de fișiere formatezi %s?"
+msgstr "С коя файлова система да се форматира %s?"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "ext4 (Linux, HD Satelit)"
+msgstr "ext4 (Linux, HD Satelit)"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "FAT32 (orice calculator, stick)"
+msgstr "FAT32 (всеки компютър, флашка)"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "NTFS (Windows)"
+msgstr "NTFS (Windows)"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid " ATENȚIE: e a lui Windows."
+msgstr "ВНИМАНИЕ: принадлежи на Windows."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Formatez %(p)s ca %(fs)s? Tot ce e pe ea se pierde.%(a)s"
+msgstr "Форматиране на %(p)s като %(fs)s? Всичко на него ще се изгуби.%(a)s"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Formatez..."
+msgstr "Форматиране..."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Partiția a fost formatată."
+msgstr "Дялът беше форматиран."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Alege întâi un spațiu nealocat."
+msgstr "Първо избери незаделено пространство."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+#, python-format
+msgid "Tot spațiul (%s)"
+msgstr "Цялото място (%s)"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Cât de mare e partiția nouă?"
+msgstr "Колко голям да е новият дял?"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Fac o partiție nouă (%(m)s, ext4) pe discul %(d)s?"
+msgstr "Създаване на нов дял (%(m)s, ext4) на диск %(d)s?"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Fac partiția..."
+msgstr "Създаване на дял..."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Partiția a fost făcută."
+msgstr "Дялът беше създаден."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+#, python-format
+msgid "Instalează pe tot discul (%s)"
+msgstr "Инсталирай на целия диск (%s)"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+#, python-format
+msgid "Extinde partiția %d în spațiul liber de după ea"
+msgstr "Разшири дял %d в свободното място след него"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Citește din nou discurile"
+msgstr "Препрочети дисковете"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+#, python-format
+msgid "Extind %s în spațiul liber de după ea?"
+msgstr "Разширяване на %s в свободното място след него?"
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Extind partiția..."
+msgstr "Разширяване на дяла..."
+
+#: lib/python/Screens/HdsInstalareDisc.py
+msgid "Partiția a fost extinsă."
+msgstr "Дялът беше разширен."
+
+#: lib/python/Components/HdsTunerePC.py
+msgid "Folosit de alt program (de exemplu radioul DAB)"
+msgstr "Използва се от друга програма (например DAB радиото)"
+
+#: lib/python/Components/HdsTunerePC.py
+msgid "HD Satelit OS are driverele și firmware-ul tuturor plăcilor pe care le știm. Raportul a plecat la echipa HD Satelit, ca să adăugăm placa ta."
+msgstr "HD Satelit OS има драйверите и фърмуера за всички карти, които познаваме. Докладът е изпратен до екипа на HD Satelit, за да добавим твоята карта."
+
+#: lib/python/Components/HdsTunerePC.py
+msgid "Nu știm ce pachete are distribuția ta pentru placă. Raportul a plecat la echipa HD Satelit."
+msgstr "Не знаем какви пакети има дистрибуцията ти за картата. Докладът е изпратен до екипа на HD Satelit."
+
+#: lib/python/Components/HdsTunerePC.py
+#, python-format
+msgid "Placa %s are nevoie de driverul producătorului, care nu e în nucleul Linux. Instrucțiunile sunt la: %s"
+msgstr "Картата %s се нуждае от драйвера на производителя, който не е в ядрото на Linux. Инструкциите са на: %s"
+
+#: lib/python/Screens/HdsTunerePC.py
+msgid "Am pus ce lipsea, dar placa tot nu e pregătită: scoate-o și bag-o din nou sau repornește calculatorul. Dacă nici atunci, apasă VERDE: raportul ajunge la echipa HD Satelit."
+msgstr "Сложихме липсващото, но картата все още не е готова: извади я и я сложи отново или рестартирай компютъра. Ако пак не стане, натисни ЗЕЛЕН: докладът ще стигне до екипа на HD Satelit."
 
 #: lib/python/Screens/HdsCascada.py
 #, python-format

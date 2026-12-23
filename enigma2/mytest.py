@@ -1287,6 +1287,17 @@ def _hdsPregatestePornirea():
 	session.hdsDecorPregatire = decorPregatire
 	from Components import HdsJurnalAfisaj
 	HdsJurnalAfisaj.leagaSesiune(session)
+	try:
+		from Components import HdsSetariAplicatie
+		HdsSetariAplicatie.porneste(session)
+	except Exception as e:
+		print("[mytest] setarile aplicatiei:", e)
+	try:
+		# PCP1312A: placile de tuner ale calculatorului (HD Satelit OS / Linux): mesajul la o placa fara driver sau firmware
+		from Components import HdsTunerePC
+		HdsTunerePC.porneste(session)
+	except Exception as e:
+		print("[mytest] tunerele calculatorului:", e)
 
 	CiHandler.setSession(session)
 
@@ -1745,7 +1756,10 @@ def _hdsPasiDupaPrimulEcran(session, _dupaPornire):
 	# nu mai apare. Pornirea receptorului nu depinde de el: orice eroare ramane doar in jurnal.
 	try:
 		from Components import HdsCautaSetariAnunt
-		HdsCautaSetariAnunt.porneste(session)
+		import os
+		# Programele de birou (Windows; Linux, PLO1312A) nu pun anuntul peste prima imagine
+		if not ((os.name == "nt" and os.environ.get("HDS_PC") == "1") or os.environ.get("HDS_PROGRAM") == "linux"):
+			HdsCautaSetariAnunt.porneste(session)
 	except Exception as e:
 		print("[mytest] mesajul despre Caută setări:", e)
 	yield False

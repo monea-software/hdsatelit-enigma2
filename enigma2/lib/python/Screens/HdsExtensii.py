@@ -119,6 +119,7 @@ def _cerePrimaCitireCatalog():
 	_primaCitireCatalog = cerere
 	def citeste():
 		try:
+			L.improspateazaListaPC()
 			# PLG1512A: only at FIRST process read (first opening after startup, not a reread after a job):
 			# catalog read in startup stage (HdsExtensiiLucru.pregatesteCatalogul), if no opkg command started
 			# since then (same generation) and opkg files have same sign (stat, here on thread): no read
@@ -1229,7 +1230,7 @@ class HdsExtensii(Screen, HelpableScreen):
 			if self.fisiere is None and self.cautareFisiere is None:
 				self._cautaFisiere()
 			# those on the stick and disk, then those on the network, then the row that starts the network search
-			rez = [('fisier', f, None) for f in (self.fisiere or []) + (self.fisiereRetea or [])]
+			rez = [('rasfoieste', None, None)] + [('fisier', f, None) for f in (self.fisiere or []) + (self.fisiereRetea or [])]
 			if self.locuriRetea:
 				rez.append(('retea', None, None))
 			return rez
@@ -2149,6 +2150,10 @@ class HdsExtensii(Screen, HelpableScreen):
 		if not self.file:
 			return
 		fel, obj, extra = self._selectat()
+		if fel == 'rasfoieste':
+			from Screens.HdsIpkDosare import HdsIpkDosare
+			self.session.openWithCallback(self._ipkAles, HdsIpkDosare)
+			return
 		if fel == 'dinfisier':
 			from Components.HdsIpkDosare import enabled
 			if enabled():

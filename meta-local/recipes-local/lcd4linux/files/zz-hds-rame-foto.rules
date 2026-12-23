@@ -1,6 +1,0 @@
-# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
-# SPDX-License-Identifier: GPL-2.0-only
-# LCD1412A: Samsung SPF photo frames start as a disk (Mass Storage); LCD4linux switches them over USB to Mini Monitor a
-# moment later and the disk goes away. Their disk is not mounted: replace the automount actions for it (automount.rules,
-# mount.sh), as in zz-hds-realtek-zerocd.rules. IDs: the "Mass Storage" entries of LCD4linux Photoframe.get_known_devices.
-ACTION=="add|change", SUBSYSTEM=="block", ATTRS{idVendor}=="04e8", ATTRS{idProduct}=="200e|2033|2025|200c|2035|201c|2012|200a|204f|2016|2027|2039|2037|204b|204d", ENV{UDISKS_IGNORE}="1", RUN="/bin/true"

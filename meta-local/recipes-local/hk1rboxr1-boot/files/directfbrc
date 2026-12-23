@@ -1,4 +1,0 @@
-# HK1 RBOX R1 (RBX2212A): SDL2 draws the menu through DirectFB on /dev/fb0. With /dev/dri/card0 present DirectFB asks by itself for its
-# DRM system, which is not built, and then takes the first module it finds in the folder, whatever that is.
-system=fbdev
-no-banner

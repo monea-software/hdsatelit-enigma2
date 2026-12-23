@@ -148,6 +148,7 @@
   "/etc/hds-servere-media": "serverele media alese de om (HdsServereMedia); inca nu sunt in copie: de adaugat in 0.8.2 (FIN1412A 15.12, TODO)",
   "/etc/hds-transcodare.conf": "setarile transcodarii (HdsTransmisie); inca nu sunt in copie: de adaugat in 0.8.2 (FIN1412A 15.12, TODO)",
   "/etc/hdsatelit-os": "semnul imaginii HD Satelit OS pentru PC, al imaginii, nu o alegere a omului",
+  "/etc/os-release": "numele si versiunea sistemului (HdsTunerePC citeste distributia pentru Repara automat); al sistemului, numai citit",
   "/etc/udev/scripts/mount.sh": "scriptul de montare al imaginii (udev), numai citit",
   "/var/lib/hdsatelit/btreconnect-omise": "starea reconectarii Bluetooth pe acest receptor; se reface singura",
   "/var/lib/hdsatelit/pyc-verificate.json": "evidenta verificarii .pyc la pornire; se reface singura",

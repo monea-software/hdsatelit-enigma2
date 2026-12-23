@@ -1258,6 +1258,11 @@ class InfoBarChannelSelection:
 		# throw ValueError if we didn't first verify it is actually there.
 		if self.startupService in self.onShown:
 			self.onShown.remove(self.startupService)
+		# A desktop starts at its main menu; receiver startup choices stay stored unchanged.
+		import os
+		if os.name == "nt" and os.environ.get("HDS_PC") == "1":
+			self.mainMenu()
+			return
 		print('[InfoBar] startupService: alegere=%r lastservice=%r' % (config.usage.hds_pornire.value, config.tv.lastservice.value))
 		alegere = config.usage.hds_pornire.value
 		if not alegere:

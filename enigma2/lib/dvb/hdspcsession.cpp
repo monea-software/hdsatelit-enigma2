@@ -16,6 +16,8 @@
 #include <fcntl.h>
 #include <string.h>
 #include <time.h>
+#include <mutex>
+#include <string>
 #include <stdio.h>
 #include <stdarg.h>
 
@@ -65,6 +67,14 @@ static void ritmCadru(GstBuffer *buf)
 		g_usleep(asteapta);
 }
 
+/* marimea ultimului cadru predat ferestrei (WIN1112C): eTSMPEGDecoder::getVideoWidth/Height le intreaba cand nu exista decodor de placa, ca diagnosticul
+   „fara imagine” si bara de informatii sa vada ca imaginea curge */
+static volatile int s_latime = 0, s_inaltime = 0;
+static volatile long long s_pts = 0;   /* WIN1112E: PTS-ul (90 kHz) al ultimului cadru predat: eTSMPEGDecoder::getPTS(video) pe calculator */
+long long hdsPcVideoPts() { return s_pts; }
+int hdsPcVideoWidth() { return s_latime; }
+int hdsPcVideoHeight() { return s_inaltime; }
+
 static void predaCadru(GstElement *, GstBuffer *buf, GstPad *pad, gpointer)
 {
 	ritmCadru(buf);
@@ -92,6 +102,10 @@ static void predaCadru(GstElement *, GstBuffer *buf, GstPad *pad, gpointer)
 		static int nr = 0;
 		if (++nr <= 3 || nr % 500 == 0)
 			hdsPcLog("[hdspc] cadrul %d: %dx%d t=%lld ms\n", nr, w, h, (long long)(g_get_monotonic_time() / 1000));
+		s_latime = w;
+		s_inaltime = h;
+		if (buf && GST_BUFFER_PTS_IS_VALID(buf))
+			s_pts = (long long)(GST_BUFFER_PTS(buf) / GST_MSECOND) * 90 + 1;
 		gSDLDC::setVideoFrame(o.data(), w, h);
 	}
 	if (caps)
@@ -99,11 +113,43 @@ static void predaCadru(GstElement *, GstBuffer *buf, GstPad *pad, gpointer)
 }
 
 
+/* The picture of a channel or a film down to the window. On Windows the frames decoded by the graphics card (D3D11VA) are in its memory and d3d11download
+   brings them to ordinary memory; the ones decoded in software pass through. PUB2112A 23.12.2026: on a card with no room for one more program (or without
+   Direct3D 11) d3d11download does not start and there was sound but never a picture. Then it is left out: the decoders of the card do not open either and
+   GStreamer takes the software ones. Asked again after a minute, the card may have room by then (the question takes 50-400 ms). */
+static std::string lantVideo()
+{
+	std::string intrare;
+#ifdef _WIN32
+	static std::mutex lacat;
+	static gint64 intrebat = 0;
+	static bool placa = false;
+	std::lock_guard<std::mutex> l(lacat);
+	if (!intrebat || g_get_monotonic_time() - intrebat > 60 * G_USEC_PER_SEC)
+	{
+		bool acum = false;
+		if (GstElement *proba = gst_element_factory_make("d3d11download", nullptr))
+		{
+			acum = gst_element_set_state(proba, GST_STATE_PAUSED) != GST_STATE_CHANGE_FAILURE;
+			gst_element_set_state(proba, GST_STATE_NULL);
+			gst_object_unref(proba);
+		}
+		if (!intrebat || acum != placa)
+			eDebug("[hdspc] Direct3D 11 for the picture: %s", acum ? "yes" : "no, decoding in software");
+		placa = acum;
+		intrebat = g_get_monotonic_time();
+	}
+	if (placa)
+		intrare = "d3d11download ! ";
+#endif
+	return intrare + "queue max-size-buffers=3 ! videoconvert ! video/x-raw,format=I420 ! fakesink name=hdsvid sync=false signal-handoffs=true silent=true";
+}
+
 GstElement *hdsPcVideoSink()
 {
 	GError *err = nullptr;
-	GstElement *bin = gst_parse_bin_from_description(
-		"queue max-size-buffers=3 ! videoconvert ! video/x-raw,format=I420 ! fakesink name=hdsvid sync=false signal-handoffs=true silent=true", TRUE, &err);
+	std::string desc = lantVideo();
+	GstElement *bin = gst_parse_bin_from_description(desc.c_str(), TRUE, &err);
 	if (!bin)
 	{
 		hdsPcLog("[hdspc] sink video: %s\n", err ? err->message : "?");
@@ -121,6 +167,8 @@ GstElement *hdsPcVideoSink()
 
 void hdsPcVideoClear()
 {
+	s_latime = s_inaltime = 0;
+	s_pts = 0;
 	gSDLDC::clearVideoFrame();
 }
 
@@ -135,8 +183,7 @@ void eHdsPcSession::padAdaugat(GstElement *dec, void *pad_, void *self_)
 	GstElement *lant = nullptr;
 	if (g_str_has_prefix(nume, "video/"))
 	{
-		lant = gst_parse_bin_from_description(
-			"queue max-size-buffers=3 ! videoconvert ! video/x-raw,format=I420 ! fakesink name=hdsvid sync=false signal-handoffs=true silent=true", TRUE, nullptr);
+		lant = gst_parse_bin_from_description(lantVideo().c_str(), TRUE, nullptr);
 	}
 	else if (g_str_has_prefix(nume, "audio/"))
 	{

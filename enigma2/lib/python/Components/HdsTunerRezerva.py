@@ -67,6 +67,7 @@ import socket
 import struct
 import threading
 import time
+import sys
 
 PORT = 8001
 SERVICIU = "_e2stream._tcp.local"
@@ -266,11 +267,13 @@ class Cautare(object):
 	"""Search for home receivers, on a thread. For tests: fabrica_soclu (fake socket.socket), clock, adrese_proprii
 	(receiver address function), connect (TCP connection function)."""
 
-	def __init__(self, fabrica_soclu=None, ceas=None, adrese_proprii=None, conecteaza=None):
+	def __init__(self, fabrica_soclu=None, ceas=None, adrese_proprii=None, conecteaza=None, descopera=None):
 		self.fabrica_soclu = fabrica_soclu or socket.socket
 		self.ceas = ceas or time.monotonic
 		self.adrese_proprii = adrese_proprii or _adrese_proprii
 		self.conecteaza = conecteaza or _conecteaza
+		self.descopera = descopera if descopera is not None else (
+			_cautaLan if sys.platform == "win32" and fabrica_soclu is None else None)
 		self._zavor = threading.Lock()
 		self.st = {"stare": "nimic", "receptoare": [], "cand": None, "eroare": ""}
 		self.trimise = []
@@ -323,7 +326,12 @@ class Cautare(object):
 		proprii = self.adrese_proprii()
 		if not proprii:
 			raise RuntimeError(_t(T_FARA_RETEA))
-		inreg = self._intreaba(intrebarea_intai(), proprii[0])
+		inreg = []
+		for ip in proprii:
+			try:
+				inreg.extend(self._intreaba(intrebarea_intai(), ip))
+			except OSError as e:
+				_jurnal("mDNS pe %s: %s" % (ip, e))
 		gasite = receptoare(inreg, proprii)
 		# second query, only for what is missing: SRV targets of instances and target addresses
 		lipsa = []
@@ -333,17 +341,31 @@ class Cautare(object):
 			elif not r["ip"]:
 				lipsa.append((r["gazda"], TIP_A))
 		if lipsa:
-			inreg += self._intreaba(intrebare(lipsa), proprii[0])
+			for ip in proprii:
+				try:
+					inreg += self._intreaba(intrebare(lipsa), ip)
+				except OSError:
+					pass
 			gasite = receptoare(inreg, proprii)
 		gasite = [r for r in gasite if r["gazda"] and r["ip"] and adresa(r["url"])]
 		for r in gasite:
 			r["primeste"] = bool(self.conecteaza(r["ip"], r["port"]))
+		if self.descopera is not None and not any(r["primeste"] for r in gasite):
+			vazute = {r["ip"] for r in gasite}
+			for r in self.descopera(proprii):
+				if r["ip"] not in vazute:
+					gasite.append(r)
+					vazute.add(r["ip"])
 		return gasite
 
 	def _intreaba(self, mesaj, ip_propriu):
 		s = self.fabrica_soclu(socket.AF_INET, socket.SOCK_DGRAM)
 		rez = []
 		try:
+			# Port efemer: raspuns unicast, fara a concura cu serviciul mDNS Windows.
+			bind = getattr(s, "bind", None)
+			if bind is not None:
+				bind((ip_propriu, 0))
 			try:
 				s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
 				s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(ip_propriu))
@@ -372,6 +394,9 @@ class Cautare(object):
 
 def _adrese_proprii():
 	"""IPv4 addresses of the receiver (excluding 127.x), the first being that of the default route."""
+	if sys.platform == "win32":
+		from HdsReteaWindows import adaptoare
+		return list(dict.fromkeys(a["ip"] for a in adaptoare()))
 	from Components import HdsAparateRetea as A
 	r = A.reteaua()
 	toate = A._adrese_locale()
@@ -379,6 +404,74 @@ def _adrese_proprii():
 		toate.remove(r["ip"])
 		toate.insert(0, r["ip"])
 	return toate
+
+
+def _gazdeLan(proprii):
+	"""Cel mult /24 pe fiecare legatura fizica, fara adresele calculatorului."""
+	import ipaddress
+	proprii = set(proprii)
+	adaptoare = {a: 24 for a in proprii}
+	if sys.platform == "win32":
+		from HdsReteaWindows import adaptoare as citeste
+		adaptoare = {a["ip"]: a["prefix"] for a in citeste() if a["ip"] in proprii}
+	vazute = set()
+	for local, prefix in adaptoare.items():
+		retea = ipaddress.ip_network("%s/%d" % (local, max(24, min(32, prefix))), strict=False)
+		for ip in retea.hosts():
+			s = str(ip)
+			if s not in proprii and s not in vazute:
+				vazute.add(s)
+				yield s, local
+
+
+def _receptorLan(pereche):
+	"""Doar conectare la flux si citirea descrierii web; nu cere niciun canal."""
+	import http.client
+	import json
+	import xml.etree.ElementTree as ET
+	ip, local = pereche
+	def portDeschis(port):
+		s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+		try:
+			s.settimeout(0.3)
+			s.bind((local, 0))
+			return s.connect_ex((ip, port)) == 0
+		except OSError:
+			return False
+		finally:
+			s.close()
+	flux = portDeschis(PORT)
+	nume = ""
+	if portDeschis(80):
+		for cale in ("/web/about", "/api/about"):
+			c = http.client.HTTPConnection(ip, 80, timeout=0.5, source_address=(local, 0))
+			try:
+				c.request("GET", cale, headers={"Connection": "close"})
+				r = c.getresponse()
+				date = r.read(65536) if r.status == 200 else b""
+				if cale == "/web/about" and b"<e2about>" in date:
+					root = ET.fromstring(date)
+					nume = root.findtext(".//e2model") or root.findtext(".//e2enigmaversion") or "Enigma2"
+				elif cale == "/api/about" and date:
+					d = json.loads(date)
+					if isinstance(d, dict) and (d.get("brand") == "HD Satelit" or "enigmaversion" in d or "e2enigmaversion" in d):
+						nume = str(d.get("model") or d.get("brand") or "Enigma2")
+				if nume:
+					break
+			except (OSError, ValueError, ET.ParseError, http.client.HTTPException):
+				pass
+			finally:
+				c.close()
+	if flux or nume:
+		return {"nume": nume or ip, "gazda": ip, "ip": ip, "port": PORT,
+			"url": "http://%s:%d" % (ip, PORT), "primeste": flux}
+	return None
+
+
+def _cautaLan(proprii):
+	from concurrent.futures import ThreadPoolExecutor
+	with ThreadPoolExecutor(max_workers=32, thread_name_prefix="hds-lan") as pool:
+		return [r for r in pool.map(_receptorLan, _gazdeLan(proprii)) if r is not None]
 
 
 def _conecteaza(ip, port):

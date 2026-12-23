@@ -20,5 +20,5 @@ hds_lib_gui_guiinclude_HEADERS = \
 	lib/gui/ewidgetanimation.h lib/gui/ewidgetdesktop.h lib/gui/ewindow.h lib/gui/ewindowstyle.h \
 	lib/gui/ewindowstyleskinned.h
 lib_gui_libenigma_gui_a_CPPFLAGS = -I$(top_builddir)/lib/gui -I$(top_srcdir)/lib/gui $(hds_lib_gui_AM_CPPFLAGS)
-lib_gui_libenigma_gui_a_CXXFLAGS = $(hds_lib_gui_AM_CXXFLAGS)
+lib_gui_libenigma_gui_a_CXXFLAGS = $(hds_lib_gui_AM_CXXFLAGS) $(LIBSDL_CFLAGS)
 lib_gui_libenigma_gui_a_CFLAGS = $(hds_lib_gui_AM_CFLAGS)

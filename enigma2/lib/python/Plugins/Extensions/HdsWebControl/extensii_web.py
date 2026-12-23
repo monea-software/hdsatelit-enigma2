@@ -66,6 +66,7 @@ ARGUMENTE = ("fila", "cauta", "pachet", "tot", "cale", "retea", "nume", "adresa"
 	"icoana", "rezerva", "id", "aspect", "progres")
 LUNGIMI = {"cale": 1024, "adresa": 300, "cauta": 120, "nume": 120, "feed": 80, "icoana": 1024, "id": 160}
 _INCARCARE = [False]      # catalog reading on thread: only one at a time.
+_REIMPROSPATARE_PC = [False]
 _FISIERE = {"local": None, "retea": None}   # last finished searches, like the screen: list remains until another comes.
 _SEMN_FISIERE = [None]
 _URCARE = [False]
@@ -592,7 +593,7 @@ def stare(arg, M, catalog, date=None):
 		"toate": len(toate), "text_toate": _t("Actualizează toate (%d)") % len(toate) if len(toate) >= 2 else "",
 		"cautare_fisiere": cf,
 		"max_ipk": MAX_IPK,
-		"ipk_dosare": bool(_dosare() and _dosare().enabled()),
+		"ipk_dosare": bool(_dosare()),
 		"lucrare": lucrare,
 		"sursa": sursa,
 		"lucreaza": descarcare or cf["in_curs"] or cf["retea_in_curs"] or bool(lucrare and lucrare["faza"] == "lucru") or
@@ -886,7 +887,7 @@ def fisier(arg, request, M):
 			break
 	if f is None:
 		d = _dosare()
-		if d and d.enabled():
+		if d:
 			f = d.browser.file(cale)
 	if f is None:
 		return _refuz(_t("Fișierul nu mai este în lista găsită. Caută din nou."))
@@ -1309,7 +1310,8 @@ def rute(baza, resource, mediu=None):
 					request.setHeader(b"cache-control", b"private, max-age=300")
 					request.setHeader(b"x-content-type-options", b"nosniff")
 					return date
-				c = m.L.catalogLaZi()
+				# PLO1312A: lista ceruta din nou pe PC sare peste catalogul cald; altfel fluxul 0.8.1 (garda de incarcare, stare pe fir)
+				c = None if _REIMPROSPATARE_PC[0] else m.L.catalogLaZi()
 				if _INCARCARE[0]:
 					return self._raspunde(request, {"result": True, "se_incarca": True,
 						"message": _t("Se citește lista extensiilor...")})
@@ -1317,6 +1319,9 @@ def rute(baza, resource, mediu=None):
 
 				def lucru():
 					try:
+						if _REIMPROSPATARE_PC[0]:
+							m.L.improspateazaListaPC()
+							_REIMPROSPATARE_PC[0] = False
 						return stare(arg, m, c if c is not None else m.L.incarcaCatalog(), date)
 					except Exception as eroare:
 						return {"result": False, "message": _t("Lista extensiilor nu s-a putut citi: %s") % eroare}
@@ -1327,7 +1332,7 @@ def rute(baza, resource, mediu=None):
 	class DosarResource(baza):
 		def render_GET(self, request):
 			d = _dosare()
-			if not d or not d.enabled():
+			if not d:
 				return self._raspunde(request, {'result': False, 'message': _t('Enable folder browsing in OSD preferences first.')})
 			r = dict(d.browser.request(argumente(request).get('cale', '')))
 			if r.get('message'):
@@ -1427,6 +1432,7 @@ def rute(baza, resource, mediu=None):
 		isLeaf = True
 
 		def render_GET(self, request):
+			_REIMPROSPATARE_PC[0] = True
 			return _comun().pagina(request, pagina_text)
 
 	api = {

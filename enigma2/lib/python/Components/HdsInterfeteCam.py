@@ -125,12 +125,21 @@ class Sistem(object):
 		return _cale(self.radacina, p)
 
 	def listeaza(self, p):
+		if sys.platform == 'win32' and self.radacina == '/' and p == '/proc':
+			from Components.HdsWindowsInfo import procese
+			return [str(x['pid']) for x in procese()]
 		return os.listdir(self.cale(p))
 
 	def legatura(self, p):
+		if sys.platform == 'win32' and self.radacina == '/' and re.fullmatch(r'/proc/\d+/exe', p):
+			from Components.HdsWindowsInfo import proces
+			return proces(int(p.split('/')[2]))['exe'].replace('\\', '/')
 		return os.readlink(self.cale(p))
 
 	def citeste(self, p, maxim=TEXT_MAXIM):
+		if sys.platform == 'win32' and self.radacina == '/' and re.fullmatch(r'/proc/\d+/comm', p):
+			from Components.HdsWindowsInfo import proces
+			return os.path.basename(proces(int(p.split('/')[2]))['exe'])[:maxim]
 		# PRF0212A (02.12.2026): os.open/os.read instead of open(); full module reading (HdsModuleCitire thread, every
 		# 2 min and on any change) and discovery pass through /proc of all processes, and on ZGEMMA H8.2H Plus an open()
 		# costs ~0.6-1 ms of processor, os.read ~0.15 ms. Throws OSError like open().
@@ -423,7 +432,10 @@ _INTERPRETOR = re.compile(r'^(?:python[0-9.]*|perl[0-9.]*|lua[0-9.]*|(?:a|ba|da|
 def e_interpretor(scris, tinta=None):
 	"""True when the path written in the script (or its target without symlinks) is an interpreter or a multi-call binary."""
 	for c in (scris, tinta):
-		if c and _INTERPRETOR.match(posixpath.basename(c)):
+		nume = posixpath.basename((c or '').replace('\\', '/'))
+		if sys.platform == 'win32':
+			nume = nume.lower().removesuffix('.exe')
+		if c and _INTERPRETOR.match(nume):
 			return True
 	return False
 
