@@ -107,7 +107,7 @@ permite licența originală a acelei versiuni. Detalii în [enigma2/LICENSE](eni
 
 Fiecare rețetă din `meta-local/` are licența scrisă în ea (`LICENSE = ...`); programele altora aduse de rețete au
 licența lor.
-Componentele HD Satelit `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin`, `hdsatelit-watchdog`, `ssv6051-firmware` și `hk1rboxr1-ddr` sunt publicate sub licența GPLv2, ca restul imaginii (hotărârea din
+Componentele HD Satelit `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin`, `hdsatelit-watchdog` și `hk1rboxr1-ddr` sunt publicate sub licența GPLv2, ca restul imaginii (hotărârea din
 23.10.2026). În rețetele versiunii 0.8.2 scrie încă `LICENSE = "CLOSED"`; se corectează în versiunea următoare.
 Tot așa, nota din [enigma2/README.md](enigma2/README.md) după care skinul HDSatelit e „declarat deocamdată închis” nu
 mai e valabilă: skinul, din `skin/` și din `enigma2/HDSatelit/`, e sub GPLv2.
@@ -231,7 +231,7 @@ the authors in [enigma2/AUTHORS](enigma2/AUTHORS) and [enigma2/CREDITS](enigma2/
 
 Each recipe in `meta-local/` states its license (`LICENSE = ...`); the third-party programs brought in by the recipes
 keep their own licenses.
-The HD Satelit components `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin`, `hdsatelit-watchdog`, `ssv6051-firmware` and `hk1rboxr1-ddr` are published under the GPLv2 license, like the rest of the image
+The HD Satelit components `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin`, `hdsatelit-watchdog` and `hk1rboxr1-ddr` are published under the GPLv2 license, like the rest of the image
 (decision of 23.10.2026). The recipes of version 0.8.2 still say `LICENSE = "CLOSED"`; this is corrected in the
 next version. Likewise, the note in [enigma2/README.md](enigma2/README.md) that the HDSatelit skin is "declared closed
 for now" no longer applies: the skin, in `skin/` and in `enigma2/HDSatelit/`, is under the GPLv2.
@@ -274,7 +274,7 @@ contact@hdsatelit.com
 | `h17` | `h17` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `h7` | `h7` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `h8` | `h8` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
-| `h8se` | `h8se` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
+| `h8se` | `h8se` | `v0.8.2-h8se` | `c90c7a7051ce` | `1058141e4b1b` |
 | `h9combo` | `h9combo` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `h9combose` | `h9combose` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `h9se` | `h9se` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -318,7 +318,7 @@ contact@hdsatelit.com
 | `zgemmah17combo` | `zgemmah17combo` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `zgemmah7` | `zgemmah7` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `zgemmah82hplus` | `zgemmah82hplus` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
-| `zgemmah8se` | `zgemmah8se` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
+| `zgemmah8se` | `zgemmah8se` | `v0.8.2-h8se` | `c90c7a7051ce` | `1058141e4b1b` |
 | `zgemmah92hse` | `zgemmah92hse` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `zgemmah9combo` | `zgemmah9combo` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `zgemmah9twinse` | `zgemmah9twinse` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -332,7 +332,7 @@ contact@hdsatelit.com
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
 | `enigma2` | `99548bdff9f4097304e272a75254eb500e511d1e` |
-| `meta-local` | `a4fce580520bcc1cf766a4ee72c0c44cb5a978ae` |
+| `meta-local` | `8a5228870ed2db9973988cbfdf290e341c73ddf0` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

@@ -104,15 +104,6 @@ do_install:append:atevio7500() {
 	install -m 0644 ${HDS_SPARK_BIN_DIR}/boot/uImage ${D}/boot/uImage
 }
 FILES:kernel-image:atevio7500 = "/boot/uImage"
-# AS1496 (22.12.2026, read on a Truman Top Box 2) and MOD2212A: stmcore-display-sti7105.ko asks for the firmware "component" (%s.fw), and in the public Open Vision
-# images of both STi7105 boards /lib/firmware/component.fw is a link to component_7105_hdk7105.fw. pregateste-binare-spark.py passes over links, so it was missing
-# here and the component output (YPbPr) of the video chip could stay unconfigured. The STi7111 boards (gis8120, fulanspark, skylink7111) have it as a file.
-do_install:append:spark7162() {
-	ln -s component_7105_hdk7105.fw ${D}/lib/firmware/component.fw
-}
-do_install:append:atevio7500() {
-	ln -s component_7105_hdk7105.fw ${D}/lib/firmware/component.fw
-}
 
 # RST0812A (08.12.2026): numele pachetului cu versiunea nucleului ca la kernel.bbclass (KERNEL_VERSION_PKG_NAME =
 # legitimize_package_name(KERNEL_VERSION): "_" -> "-", litere mici). opkg-build primeste numai [a-z0-9.+-] in numele
