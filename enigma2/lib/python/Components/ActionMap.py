@@ -1,55 +1,56 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
+# Modified by moneasoftware.com and hdsatelit.com, 2026
 from enigma import eActionMap
 
-# Sagetile ecranelor scrise pentru alte imagini (managerul de fisiere FileCommander, editoarele lor de text): acolo
-# ecranul isi opreste navigarea proprie a listelor (enableAutoNavigation(False), o metoda C++ a listei) si muta singur
-# cursorul din harta lui pe contextul NavigationActions. La noi lista nativa leaga ListboxActions cu prioritatea 0 cand
-# se face, deci inaintea hartilor Python legate la deschiderea ecranului, si ar lua ea SUS/JOS. Contextul acesta se leaga
-# de aceea cel tarziu cu prioritatea -1 (inaintea listei). Niciun ecran al nostru nu foloseste NavigationActions.
+# Screen arrows written for other images (FileCommander file manager, their text editors): there, the screen
+# stops its own list navigation (enableAutoNavigation(False), a C++ list method) and moves the cursor itself
+# from its map to the NavigationActions context. In our case, the native list binds ListboxActions with priority
+# 0 when created, so before the Python maps bound at screen opening, and it would take UP/DOWN. This context is
+# therefore bound last with priority -1 (before the list). None of our screens use NavigationActions.
 CONTEXT_NAVIGARE = "NavigationActions"
 
-# HDSatelit: tastele pe care pluginurile din alte imagini le asteapta in contextele comune si keymap-ul nostru nu le are
-# (SetupActions menu/info, ColorActions redlong..bluelong, EPGSelectActions menu...) stau in keymap.xml sub
-# <context>.straine. Contextul acesta il leaga NUMAI hartile facute de codul unui plugin strain, deci ecranele noastre nu
-# primesc nici taste noi, nici randuri „unknown action” in jurnal (hotararea din 11.11.2026, varianta 1).
+# HDSatelit: keys that plugins from other images expect in common contexts and our keymap lacks (SetupActions
+# menu/info, ColorActions redlong..bluelong, EPGSelectActions menu...) reside in keymap.xml under
+# <context>.straine. This context is bound ONLY by maps created by foreign plugin code, so our screens receive
+# neither new keys nor "unknown action" rows in the log (decision from 11.11.2026, variant 1).
 SUFIX_STRAINE = ".straine"
+_IP_AUDIO_LIVE = ("IPAudioPlusLiveActions", "IPAudioPlusLiveActions" + SUFIX_STRAINE)
 
-# HDSatelit: apasarea scurta si cea lunga a pluginurilor straine, ca in OE-Alliance. Acolo tasta care are si varianta
-# lunga porneste scurta la eliberare (flags="b") si lunga la tinere (flags="l"), iar eliberarea de dupa o apasare lunga
-# nu mai porneste nimic (C++-ul lor o trimite ca steagul 5, „stop”). La noi culorile, INFO, HELP si EXIT pornesc scurta
-# la apasare (flags="m" in contextele noastre) si C++-ul nostru trimite steagul „stop” numai in plus fata de „b” (OEA16,
-# lib/actions/action.cpp: randurile cu „b” pornesc si dupa lunga, ca hartile noastre sa ramana neschimbate): tinuta, tasta pornea intai scurta, apoi
-# lunga (EPGSearch: ALBASTRU tinut deschidea exportul AutoTimer, nu lista). Pentru hartile straine (numai ele):
-# - <context>.straine are scurta si pe „b”; cand harta are si varianta lunga pe tasta (OEA17, mai jos), scurta nu mai
-#   porneste la apasare din contextul nostru, ci la eliberare din .straine;
-# - eliberarea de dupa o apasare lunga pe care a folosit-o un plugin strain nu mai porneste scurta. Daca pluginul n-are
-#   varianta lunga (ex. are numai „cancel”, nu si „close”), eliberarea porneste scurta, ca tasta sa nu ramana fara efect.
-# Tasta si steagul curent le tine _pazitorTasta, legata fara context si inaintea tuturor (intoarce mereu 0, deci nu
-# opreste nicio tasta); se leaga la prima harta straina si nu se mai dezleaga. Hartile noastre nu trec pe aici.
-# OEA17 (12.11.2026): scurta se amana la eliberare NUMAI cand aceeasi harta a pluginului are si varianta lunga pe
-# aceeasi tasta (ex. „blue” si „bluelong”); altfel porneste la apasare, ca tastele obisnuite sa nu intarzie (ROSU al
-# unui plugin care n-are „redlong” raspunde ca pe ecranele noastre). In OE-Alliance culorile pornesc mereu la eliberare;
-# la noi intarzierea ramane doar unde chiar e nevoie de ea. Eliberarea porneste scurta din <context>.straine numai in
-# harta care a amanat-o la apasare (altfel ar porni a doua oara). In sursele pluginurilor OE-Alliance (1151 de harti,
-# paralel-1111b/OEA17) nicio harta nu tine varianta lunga fara cea scurta, deci „aceeasi harta” ajunge.
-# Actiunile pe care keymap.xml le trimite in plus la tasta tinuta (r) si la eliberare (b); o harta care leaga numai
-# apasarea (m) nu le vrea: raman netratate (0), ca pana acum, dar fara randul "unknown action" in jurnal.
+# HDSatelit: short and long press for foreign plugins, as in OE-Alliance. There, a key that also has a long variant
+# triggers the short one on release (flags="b") and the long one on hold (flags="l"), and the release after a long
+# press triggers nothing (their C++ sends it as flag 5, "stop"). In our case, colors, INFO, HELP, and EXIT trigger
+# the short one on press (flags="m" in our contexts) and our C++ sends the "stop" flag only in addition to "b" (OEA16,
+# lib/actions/action.cpp: rows with "b" also trigger after long, so our maps remain unchanged): when held, the key first triggered the short,
+# then the long (EPGSearch: held BLUE opened AutoTimer export, not the list). For foreign maps (only them):
+# - <context>.straine has short also on "b"; when the map also has a long variant on the key (OEA17, below), the short one
+#   no longer triggers on press from our context, but on release from .straine;
+# - The release after a long press used by a foreign plugin no longer triggers the short one. If the plugin has no long
+#   variant (e.g., it has only "cancel", not "close"), the release triggers the short one so the key does not remain without
+# effect. The key and current flag are held by _pazitorTasta, bound without context and before all others (it always
+# returns 0, so it stops no key); it binds to the first foreign map and never unbinds. Our maps do not pass through
+# here. OEA17 (12.11.2026): the short one is postponed to release ONLY when the same plugin map also has a long variant
+# on the same key (e.g., "blue" and "bluelong"); otherwise, it triggers on press so that regular keys are not delayed (RED
+# of a plugin that lacks "redlong" responds as on our screens). In OE-Alliance, colors always trigger on release; in our case,
+# the delay remains only where it is truly needed. The release triggers the short one from <context>.straine only in the
+# map that postponed it on press (otherwise it would trigger a second time). In OE-Alliance plugin sources (1151 maps,
+# parallel-1111b/OEA17), no map holds a long variant without the short one, so "same map" is sufficient.
+# Actions that keymap.xml sends additionally on key hold (r) and release (b); a map that binds only the press (m) does
+# not want them: they remain untreated (0), as before, but without the "unknown action" row in the log.
 ACTIUNI_TINERE_ELIBERARE = {
 	"DirectionActions": frozenset(("upRepeated", "downRepeated", "leftRepeated", "rightRepeated",
 		"upUp", "downUp", "leftUp", "rightUp")),
 }
 PRIORITATE_PAZITOR = -0x7FFFFFFF - 1
-STEAG_APASARE = 1  # bitul lui „m” (1 << flagMake)
-STEAG_ELIBERARE = 2  # bitul lui „b” in steagurile din keymap (1 << flagBreak)
-STEAG_LUNG = 8  # bitul lui „l” (1 << flagLong)
-STEAG_STOP = 32  # bitul lui „s” (1 << 5, „stop”: eliberarea de dupa apasarea lunga, ca in OE-Alliance)
+STEAG_APASARE = 1  # "m" bit (1 << flagMake)
+STEAG_ELIBERARE = 2  # "b" bit in keymap flags (1 << flagBreak)
+STEAG_LUNG = 8  # "l" bit (1 << flagLong)
+STEAG_STOP = 32  # "s" bit (1 << 5, "stop": release after long press, as in OE-Alliance)
 _tasta = {"cod": -1, "steag": -1, "lunga_folosita": False, "amanate": set()}
 _pazitor = []
 
 
 def _pazitorTasta(key, flag):
 	try:
-		if flag != 4:  # 4 = caracter (tastatura), nu o tasta
+		if flag != 4:  # 4 = character (keyboard), not a key
 			if flag == 0:
 				_tasta["lunga_folosita"] = False
 				_tasta["amanate"] = set()
@@ -61,7 +62,7 @@ def _pazitorTasta(key, flag):
 
 
 def _areLunga(harta, cod):
-	"""True cand harta (straina) are, pe tasta `cod`, o actiune lunga („l”) pe care o poate porni."""
+	"""True when the (foreign) map has, on key `cod`, a long action ("l") it can trigger."""
 	oprite = getattr(harta, "disbledActions", ())
 	for ctx in harta.contexts:
 		for c in (ctx, ctx + SUFIX_STRAINE):
@@ -84,7 +85,7 @@ def _legaPazitorul():
 
 
 def _pe(context, action, cod, steag):
-	"""True cand `action` e legata in `context` pe tasta `cod` cu steagul (bitul) `steag`."""
+	"""True when `action` is bound in `context` on key `cod` with flag (bit) `steag`."""
 	for tasta, steaguri in queryKeyBinding(context, action):
 		if tasta == cod and steaguri & steag:
 			return True
@@ -92,7 +93,7 @@ def _pe(context, action, cod, steag):
 
 
 def _opritaPentruStraine(harta, context, action):
-	"""True cand actiunea unei harti straine nu trebuie pornita acum (vezi mai sus)."""
+	"""True when a foreign map action should not be triggered now (see above)."""
 	if not _pazitor:
 		return False
 	steag = _tasta["steag"]
@@ -101,16 +102,16 @@ def _opritaPentruStraine(harta, context, action):
 		if not _tasta["lunga_folosita"]:
 			if context.endswith(SUFIX_STRAINE) and _pe(context[:-len(SUFIX_STRAINE)], action, cod, STEAG_APASARE) \
 					and _pe(context, action, cod, STEAG_ELIBERARE):
-				# OEA17: scurta din .straine porneste la eliberare numai daca harta a amanat-o la apasare; altfel a
-				# pornit deja la apasare din contextul nostru (harta n-are varianta lunga)
+				# OEA17: short from .straine triggers on release only if the map postponed it on press; otherwise
+				# it already triggered on press from our context (map has no long variant)
 				return id(harta) not in _tasta["amanate"]
 			return False
-		# OEA16: randurile cu „s” (steagul 5, „stop”, ex. volumeUpStop) le trimite C++-ul tocmai la eliberarea de dupa lunga
-		# (lib/actions/action.cpp); ele pornesc, ca in OE-Alliance
+		# OEA16: rows with "s" (flag 5, "stop", e.g., volumeUpStop) are sent by C++ exactly at the release after long
+		# (lib/actions/action.cpp); they trigger, as in OE-Alliance
 		return not _pe(context, action, cod, STEAG_STOP)
 	if steag in (0, 2) and not context.endswith(SUFIX_STRAINE):
-		# o alta harta straina a amanat deja aceasta apasare (ea are lunga): o amana si aceasta, ca scurta sa porneasca o
-		# singura data, la eliberare, din harta care a amanat-o prima
+		# Another foreign map has already postponed this press (it has a long one): this one also postpones it, so the short one
+		# triggers only once, on release, from the map that postponed it first
 		if _pe(context + SUFIX_STRAINE, action, cod, STEAG_ELIBERARE) and (_tasta["amanate"] or _areLunga(harta, cod)):
 			if steag == 0:
 				_tasta["amanate"].add(id(harta))
@@ -119,8 +120,8 @@ def _opritaPentruStraine(harta, context, action):
 
 
 def _hartaStraina():
-	"""True cand harta e facuta de codul unui plugin strain: primul cadru din afara acestui fisier e sub /Plugins/ si nu
-	e al unui plugin al imaginii (HdsPluginuriImagine.pluginImagine). Orice nelamurire: False (harta ramane a noastra)."""
+	"""True when the map is made by foreign plugin code: the first frame outside this file is under /Plugins/
+	and is not an image plugin (HdsPluginuriImagine.pluginImagine). Any doubt: False (map remains ours)."""
 	import sys
 	try:
 		cadru = sys._getframe(1)
@@ -141,10 +142,37 @@ def _hartaStraina():
 	except Exception:
 		return False
 
+
+def _altEcranAudio():
+	"""Check focus at dispatch time, including screens wrapping another IP audio map."""
+	import sys
+	info = getattr(sys.modules.get("Screens.InfoBar"), "InfoBar", None)
+	bar = getattr(info, "instance", None)
+	screen = getattr(getattr(bar, "session", None), "current_dialog", None)
+	if screen is None or screen is bar:
+		return False
+	module = type(screen).__module__.split(".", 3)
+	plugin = module[2].lower() if len(module) >= 3 and module[0] == "Plugins" else ""
+	if plugin.startswith("ipaudioplus"):
+		return False
+	if plugin.startswith("ipaudio"):
+		return True
+	for component in getattr(screen, "active_components", None) or ():
+		if not isinstance(component, ActionMap) or not component.bound:
+			continue
+		if "audio" in plugin and "pause" in component.actions:
+			return True
+		for name in component.contexts:
+			name = name.lower()
+			if name.startswith("ipaudio") and not name.startswith("ipaudioplus"):
+				return True
+	return False
+
+
 class ActionMap:
 	def __init__(self, contexts = [ ], actions = { }, prio=0, parentScreen=None, **altele):
-		# HDSatelit: forma din alte imagini: contexts poate fi un singur nume (sir), actions poate lipsi (None),
-		# parentScreen (ecranul, numai pentru jurnal) se tine ca nume
+		# HDSatelit: format from other images: contexts can be a single name (string), actions can be missing (None),
+		# parentScreen (the screen, for log only) is kept as a name
 		if isinstance(contexts, str):
 			contexts = [contexts]
 		self.actions = actions if actions is not None else {}
@@ -162,7 +190,7 @@ class ActionMap:
 		self.enabled = enabled
 		self.checkBind()
 
-	# numele din alte imagini: starea hartii, o actiune oprita sau pornita singura, actiuni adaugate sau scoase dupa facere
+	# Names from other images: map state, an action stopped or started alone, actions added or removed after creation
 	def getEnabled(self):
 		return self.enabled
 
@@ -195,7 +223,7 @@ class ActionMap:
 			for ctx in self.contexts:
 				self.p.unbindAction(ctx, self.action)
 				if getattr(self, "straine", False):
-					# unbindAction scoate o singura legare a functiei la fiecare chemare: doua legari, doua dezlegari
+					# unbindAction removes a single function binding per call: two bindings, two unbindings
 					self.p.unbindAction(ctx + SUFIX_STRAINE, self.action)
 			self.bound = False
 
@@ -214,6 +242,9 @@ class ActionMap:
 		self.checkBind()
 
 	def action(self, context, action):
+		# The live map outlives the TV screen. Yield before recording any key phase.
+		if context in _IP_AUDIO_LIVE and _altEcranAudio():
+			return 0
 		straina = getattr(self, "straine", False)
 		if straina and _opritaPentruStraine(self, context, action):
 			print("[ActionMap] %s/%s nepornita acum (harta straina: scurta la eliberare, nimic dupa lunga, ca in OE-Alliance)" % (context, action))
@@ -222,12 +253,24 @@ class ActionMap:
 		if action in self.actions and action not in getattr(self, "disbledActions", ()):
 			if straina and _tasta["steag"] == 3:
 				_tasta["lunga_folosita"] = True
+			if action == "cancel" and context in ("OkCancelActions", "OkCancelActions.straine"):
+				# Compiled main.Assign.exit reads selectedList even on Back before any selection.
+				# Supply it only at cancellation, without changing how the dialog loads its data.
+				callback = self.actions[action]
+				dialog = getattr(callback, "__self__", None)
+				if type(dialog).__name__ == "Assign" and getattr(callback, "__name__", None) == "exit":
+					module = type(dialog).__module__
+					if module == "main" or (module.startswith("Plugins.") and module.endswith(".main")):
+						if not hasattr(dialog, "selectedList"):
+							dialog.selectedList = []
+			# Keep the actual callback in the dispatch frame, even if it changes its own binding.
+			functie = self.actions[action]
 			try:
 				from Components.HdsApelLent import cheama
 			except ImportError:
-				res = self.actions[action]()
+				res = functie()
 			else:
-				res = cheama(self.actions[action])
+				res = cheama(functie)
 			if res is not None:
 				return res
 			return 1
@@ -245,8 +288,8 @@ class NumberActionMap(ActionMap):
 		if (action in numbers and action in self.actions):
 			functie = self.actions[action]
 			argumente = (int(action),)
-			# Unele extensii leaga fiecare cifra la o functie fara argumente.
-			# Verificam semnatura inainte de apel; o eroare din functie nu se reincearca.
+			# Some extensions bind each digit to a function without arguments.
+			# We verify the signature before calling; a function error is not retried.
 			from inspect import signature
 			try:
 				semnatura = signature(functie)
@@ -305,8 +348,8 @@ class HelpableActionMap(ActionMap):
 
 		parent.helpList.append((self, contexte[0], alist))
 
-# numele cerute de pluginuri
-# Alte imagini tin aici si functiile tastelor legate (la noi in Tools/KeyBindings): aceleasi functii, sub acelasi nume
+# Names required by plugins.
+# Other images keep bound key functions here (in our case in Tools/KeyBindings): same functions, under the same name
 def queryKeyBinding(context, action):
 	from Tools.KeyBindings import queryKeyBinding as q
 	return q(context, action)
@@ -336,5 +379,5 @@ def removeKeymap(filename):
 
 class HelpableNumberActionMap(NumberActionMap, HelpableActionMap):
 	def __init__(self, parent, contexts, actions=None, prio=0, description=None):
-		# NumberActionMap trateaza tastele 0-9; textele de ajutor le pune HelpableActionMap
+		# NumberActionMap handles keys 0-9; help texts are set by HelpableActionMap
 		HelpableActionMap.__init__(self, parent, contexts, actions or {}, prio, description)

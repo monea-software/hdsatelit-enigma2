@@ -1,49 +1,49 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Baza de pornire a canalelor: valorile tehnice ale canalelor (rezolutia, codarea, pistele, PID-urile, accesul, HbbTV)
-aflate de Scanarea detaliata pe un receptor de proba, curatate de orice data personala si unite in baza unica a
-receptorului (Components/HdsBazaCanale.py).
+"""Channel startup database: technical channel values (resolution, encoding, tracks, PIDs, access, HbbTV) found
+by Detailed Scan on a test receiver, cleaned of any personal data and merged into the receiver's unique
+database (Components/HdsBazaCanale.py).
 
-FISIERELE (acelasi format: JSONL in gzip; antetul {"fel":"hds-baza-canale","v":1,"scris":<prima zi a lunii>,
-"pornire":"AAAA.LL.N","canale":N,"transpondere":M,"rezerve_duble":[...]}, randurile cu fel 2, apoi {"sfarsit":N}):
-  imagine  ${datadir}/enigma2/hds-baza-pornire.jsonl.gz      venit cu imaginea (data/, dist_pkgdata_DATA)
-  stb      /etc/enigma2/hds_baza_pornire_stb.jsonl.gz       luat de pe stb.hdsatelit.com, numai cu setarea "Ia baza
-           de canale de pe stb.hdsatelit.com" pornita (config.usage.hds_baza_stb, oprita din fabrica)
+FILES (same format: JSONL in gzip; header {"type":"hds-baza-canale","v":1,"written":<first day of month>,
+"startup":"YYYY.MM.D","channels":N,"transponders":M,"rezerve_duble":[...]}, rows with type 2, then {"end":N}):
+  image ${datadir}/enigma2/hds-baza-pornire.jsonl.gz came with the image (data/, dist_pkgdata_DATA) stb
+  /etc/enigma2/hds_baza_pornire_stb.jsonl.gz taken from stb.hdsatelit.com, only with the setting "Get channel
+           database from stb.hdsatelit.com" enabled (config.usage.hds_baza_stb, disabled by default)
 
-UNIREA (Unire, pe bucati: fiecare pas() face cel mult `bucata` randuri; ceasurile bazei din Components/
-HdsCulegereCanale.py o pornesc dupa migrare, numai dupa o pornire curata si in afara unei inregistrari):
-  - un fisier se uneste cand md5-ul lui difera de cel notat in antetul bazei (pornire_md5 / pornire_stb_md5): deci la
-    prima pornire, dupa o actualizare care aduce alta baza si dupa o descarcare noua; altfel nu se citeste;
-  - fisierele se unesc in ordinea versiunilor; unul mai vechi decat cea mai noua baza unita (pornire_versiune) se sare,
-    iar cel de pe stb se sare si cand e mai vechi decat cel din imagine;
-  - NUMAI unde receptorul nu stie nimic: o valoare a receptorului bate mereu una de pornire (HdsBazaCanale.castiga_nou),
-    deci ce culege receptorul singur ramane; intre doua baze de pornire castiga cea mai noua;
-  - cheia de rezerva: un rand al carui canal lipseste din lamedb, dar are in lamedb un singur serviciu pe aceeasi cheie
-    de rezerva (onid:tsid:sid@poz), se uneste sub cheia din lamedb (alt namespace, de pilda alta frecventa); cheile din
-    "rezerve_duble" ale fisierului nu se potrivesc asa (nu se ghiceste);
-  - la sfarsit, pentru fiecare serviciu din lamedb, singurul alt rand al bazei de pe aceeasi cheie de rezerva se muta
-    sub cheia lui si se uneste cu randul ei, daca are deja unul (BazaCanale.cauta(..., rezerva=True), numai cu un
-    singur serviciu in lamedb pe ea): asa se potrivesc si randurile vechi ale receptorului dupa o scanare pe alte
-    frecvente, iar valorile lor bat pe cele de pornire;
-  - asteapta ceasul (inainte de 2026, sau in urma lunii bazei, datele ar iesi necunoscute) si o baza care se scrie
-    (numai-citire sau scrieri oprite: nimic, se incearca la pornirea urmatoare);
-  - md5-ul se noteaza numai dupa un fisier unit pana la capat (randul de sfarsit cu numarul bun); pe disc ajunge cu
-    urmatoarea scriere a bazei (o singura scriere la prag, nu una pe bucata).
-MEMORIA: fisierul se citeste rand cu rand din gzip (nimic intreg in memorie), cel mult HdsBazaCanale.MAX_CITIT octeti
-desfacuti si randuri de cel mult RAND_CITIT; lamedb-ul se citeste tot rand cu rand (cheile si o harta de intregi).
-FIRUL (din ceasurile bazei, Unire(fir=fir_unire)): lamedb-ul se citeste si se desface pe un fir (citeste_lamedb_pe_fir,
-cu paza scrierii pe loc a nucleului), iar harta cheilor de rezerva a bazei se face tot pe fir, dintr-o copie a cheilor
-(HdsBazaCanale.BazaCanale.pregateste_rezerva): pe 0.7.6 amandoua stateau intr-un singur pas pe firul interfetei, la
-fiecare pornire si dupa fiecare schimbare a lamedb-ului (3 s cu 23 920 de servicii pe Octagon, 9,4 s pe un u57).
+MERGING (Merge, in chunks: each step() does at most `bucata` rows; database clocks from Components/
+HdsCulegereCanale.py start it after migration, only after a clean boot and outside of a recording):
+  - a file is merged when its md5 differs from the one noted in the database header (pornire_md5 / pornire_stb_md5): so at first
+    boot, after an update that brings a different database, and after a new download; otherwise it is not read;
+  - files are merged in version order; one older than the newest merged database (pornire_versiune) is skipped, and the one
+    from the stb is also skipped when it is older than the one in the image;
+  - ONLY where the receiver knows nothing: a receiver value always beats a startup one (HdsBazaCanale.castiga_nou), so
+    what the receiver collects itself remains; between two startup databases, the newest wins;
+  - reserve key: a row whose channel is missing from lamedb, but has in lamedb a single service on the same reserve key
+    (onid:tsid:sid@pos), is merged under the key from lamedb (different namespace, e.g., different frequency); keys from
+    the file's "rezerve_duble" do not match like this (it is not guessed);
+  - at the end, for each service in lamedb, the only other database row on the same reserve key is moved under
+    its key and merged with its row, if it already has one (BazaCanale.find(..., reserve=True), only with
+    a single service in lamedb on it): this is how old receiver rows match after a scan on other frequencies,
+    and their values beat the startup ones;
+  - waits for the clock (before 2026, or behind the database month, data would come out unknown) and a database
+    that is writing (read-only or writes stopped: nothing, tried at next boot);
+  - The md5 is noted only after a file is merged to the end (end row with the correct number); it hits the disk
+    with the next database write (a single write at threshold, not one per
+chunk). MEMORY: the file is read row by row from gzip (nothing whole in memory), at most HdsBazaCanale.MAX_CITIT bytes
+decompressed and rows of at most RAND_CITIT; lamedb is read entirely row by row (keys and a map of integers).
+THREAD (from database clocks, Merge(thread=fir_unire)): lamedb is read and decompressed on a thread (citeste_lamedb_pe_fir,
+with kernel in-place write protection), and the database reserve key map is also made on the thread, from a copy of
+the keys (HdsBazaCanale.BazaCanale.pregateste_rezerva): on 0.7.6 both sat in a single step on the interface
+thread, at every boot and after every lamedb change (3 s with 23 920 of services on Octagon, 9,4 s on a u57).
 
-DESCARCAREA (descarca, blocanta, intr-un fir; Zilnic o porneste din ticul bazei): intai suma publicata (<url>.sha256);
-daca e aceeasi cu a fisierului stb de pe receptor, nu se mai ia nimic si nu se scrie nimic (eMMC). Altfel fisierul
-(HTTPS cu certificatul verificat, cel mult MARIME_GZ_MAX), suma lui, gzip-ul desfacut si verificat in memorie
-(antetul, randurile ASCII sub RAND_CITIT, sfarsitul), apoi scriere atomica (.nou + fsync + replace + fsync pe dosar).
-Zilnic: prima privire la PRIMA_S dupa pornirea ceasurilor, apoi o data la 24 de ore (3 ore dupa o incercare cazuta);
-starea sta numai in memorie, deci dupa o repornire se ia din nou doar suma (64 de octeti).
+DOWNLOAD (download, blocking, in a thread; Daily starts it from the database tick): first the published checksum
+(<url>.sha256); if it is the same as the stb file on the receiver, nothing is taken and nothing is written (eMMC).
+Otherwise the file (HTTPS with verified certificate, at most MARIME_GZ_MAX), its checksum, the gzip decompressed
+and verified in memory (header, ASCII rows under RAND_CITIT, end), then atomic write (.new + fsync + replace + fsync on
+folder). Daily: first look at PRIMA_S after clocks start, then once every 24 hours (3 hours after a failed attempt);
+state stays only in memory, so after a reboot only the checksum is taken again (64 bytes).
 
-Partea de sus e curata (fara enigma): probele pe PC in 
+The top part is clean (no enigma): tests on PC in
 test_baza_pornire_*.py.
 """
 
@@ -61,7 +61,7 @@ import zlib
 
 try:
 	from Components import HdsBazaCanale as B
-except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
+except ImportError:  # on PC, in tests, Components is actually the module folder.
 	import HdsBazaCanale as B
 
 NUME_IMAGINE = "hds-baza-pornire.jsonl.gz"
@@ -74,15 +74,15 @@ MARIME_LAMEDB_MAX = 32 * 1024 * 1024
 TIMP_DESCARCARE = 20.0
 BUCATA = 200
 BUCATA_REZERVE = 500
-# unirea taiata dupa timp (Unire cu felie_s, din ceasurile bazei): randurile citite se unesc cate MINI_UNIRE, iar pasul se
-# opreste cand trece felia. Pe procesorul unui receptor un rand unit peste unul existent tine ~2-3 ms (200 de randuri: 0,5 s;
-# in enigma2, cu lacatul Python impartit, 1,5-3 s). Pe timp, nu pe numar: cand alt fir Python (de pilda EPG-ul IPTV) tine
-# lacatul, o bucata pe numar se lungeste (masurat pe un u57: 20 de randuri = pana la 632 ms), o felie de timp nu
+# merge cut by time (Merge with felie_s, from database clocks): read rows are merged MINI_UNIRE at a time, and the step
+# stops when the slice passes. On a receiver processor, a row merged over an existing one takes ~2-3 ms (200 rows: 0,5 s; in
+# enigma2, with Python lock shared, 1,5-3 s). By time, not by number: when another Python thread (e.g., IPTV EPG) holds
+# the lock, a chunk by number lengthens (measured on a u57: 20 rows = up to 632 ms), a time slice does not
 MINI_UNIRE = 5
-# citirea lamedb-ului pe un fir (Unire cu fir, din ceasurile bazei): o pauza de CEDEAZA_S la CEDEAZA_LA servicii, ca firul
-# interfetei sa ia lacatul Python repede; o citire prinsa de o scriere a lamedb-ului se reia de cel mult INCERCARI_LAMEDB
-# ori, la PAUZA_LAMEDB_S una de alta, iar la predare (firul interfetei) o semnatura schimbata de atunci o reia de cel mult
-# RECITIRI_LAMEDB ori
+# lamedb reading on a thread (Merge with thread, from database clocks): a pause of CEDEAZA_S every CEDEAZA_LA services, so
+# the interface thread can take the Python lock quickly; a read caught by an lamedb write is retried at most INCERCARI_LAMEDB
+# times, PAUZA_LAMEDB_S apart, and at handover (interface thread) a signature changed since then retries it at most
+# RECITIRI_LAMEDB times
 CEDEAZA_LA = 256
 CEDEAZA_S = 0.001
 INCERCARI_LAMEDB = 3
@@ -93,7 +93,7 @@ PRIMA_S = 300
 INTERVAL_S = 24 * 3600
 REINCERCARE_S = 3 * 3600
 
-# rezultatele unui fisier (Unire.rez)
+# results of a file (Merge.res)
 LIPSESTE = "lipseste"
 LA_ZI = "la zi"
 UNIT = "unit"
@@ -102,7 +102,7 @@ RESPINS = "respins"
 STRICAT = "stricat"
 CEAS = "ceas"
 NESCRIS = "nescris"
-# rezultatele descarcarii
+# download results
 NOU = "nou"
 EROARE = "eroare"
 
@@ -121,12 +121,12 @@ def _t(text):
 
 
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_): textele date lui tr() in texte_despre se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_): texts given to tr() in texte_despre are translated upon use."""
 	return text
 
 
 def cale_imagine():
-	"""Fisierul venit cu imaginea: ${datadir}/enigma2/hds-baza-pornire.jsonl.gz."""
+	"""File that came with the image: ${datadir}/enigma2/hds-baza-pornire.jsonl.gz."""
 	try:
 		from enigma import eEnv
 		return eEnv.resolve("${datadir}/enigma2/" + NUME_IMAGINE)
@@ -134,10 +134,10 @@ def cale_imagine():
 		return CALE_IMAGINE_IMPLICITA
 
 
-# ---------------------------------------------------------------- fisierele
+# ---------------------------------------------------------------- files
 
 def md5_fisier(cale):
-	"""md5 (hex) al unui fisier, citit pe bucati; None daca lipseste sau nu se poate citi."""
+	"""md5 (hex) of a file, read in chunks; None if missing or unreadable."""
 	h = hashlib.md5()
 	try:
 		with open(cale, "rb") as f:
@@ -160,14 +160,14 @@ def sha256_fisier(cale):
 
 
 def antet_valid(o):
-	"""Antetul unei baze de pornire: obiect cu fel, v cunoscut, scris intreg, versiunea text."""
+	"""Header of a boot base: object with type, known v, full write, text version."""
 	return isinstance(o, dict) and o.get("fel") == B.FEL and isinstance(o.get("v"), int) and \
 		not isinstance(o.get("v"), bool) and 1 <= o["v"] <= B.VERSIUNE and isinstance(o.get("scris"), int) and \
 		not isinstance(o.get("scris"), bool) and isinstance(o.get("pornire"), str) and 0 < len(o["pornire"]) <= 32
 
 
 def antet(cale):
-	"""Antetul (primul rand) unei baze de pornire in gzip, sau None (lipsa, stricat, alt fel)."""
+	"""Header (first row) of a boot base in gzip, or None (missing, corrupted, other type)."""
 	try:
 		with gzip.open(cale, "rb") as f:
 			linie = f.readline(B.RAND_CITIT + 1)
@@ -183,7 +183,7 @@ def antet(cale):
 
 
 def cheie_versiune(a):
-	"""Ordinea versiunilor ("AAAA.LL.N"), apoi luna; un text care nu e asa vine inaintea tuturor."""
+	"""Version order ("YYYY.MM.N"), then month; a text not in this format comes before all others."""
 	if not a:
 		return ((), 0)
 	try:
@@ -194,7 +194,7 @@ def cheie_versiune(a):
 
 
 def amprenta(cale):
-	"""[mtime, marime] al unui fisier (lamedb), sau None."""
+	"""[mtime, size] of a file (lamedb), or None."""
 	try:
 		st = os.stat(cale)
 	except (IOError, OSError):
@@ -207,8 +207,8 @@ def _semnatura(st):
 
 
 def semnatura_lamedb(cale):
-	"""(mtime_ns, marime, inode) al fisierului, sau None: nucleul scrie lamedb pe loc (lib/dvb/db.cpp, fopen "w"), deci
-	o scriere schimba data si, de cele mai multe ori, marimea, iar inode-ul ramane."""
+	"""(mtime_ns, size, inode) of the file, or None: the kernel writes lamedb in-place (lib/dvb/db.cpp, fopen "w"), so a
+	write changes the date and, most of the time, the size, while the inode remains."""
 	try:
 		return _semnatura(os.stat(cale))
 	except (IOError, OSError):
@@ -216,10 +216,10 @@ def semnatura_lamedb(cale):
 
 
 class Lamedb(object):
-	"""Serviciile din lamedb, citit rand cu rand: cheile (forma cheii bazei) si, pe fiecare cheie de rezerva,
-	namespace-ul singurului serviciu (>= 0) sau minus numarul serviciilor (mai multe). complet: randul "end" al
-	serviciilor citit; semn: semnatura fisierului deschis (fstat), aceeasi inainte si dupa citire, altfel None.
-	cedeaza=True (citirea pe fir): o pauza de CEDEAZA_S la CEDEAZA_LA servicii."""
+	"""Services from lamedb, read row by row: keys (database key format) and, on each reserve key, the
+	namespace of the only service (>= 0) or minus the number of services (more). complete: service "end" row
+	read; sign: signature of the opened file (fstat), same before and after reading, otherwise None. yield=True
+	(reading on thread): a pause of CEDEAZA_S every CEDEAZA_LA services."""
 
 	def __init__(self, cale=CALE_LAMEDB, cedeaza=False):
 		self.chei = []
@@ -247,7 +247,7 @@ class Lamedb(object):
 
 	@classmethod
 	def gol(cls):
-		"""Un lamedb fara servicii (ca unul lipsa): fara potrivirea pe cheia de rezerva."""
+		"""A lamedb without services (like a missing one): without matching on the backup key."""
 		return cls(None)
 
 	def _citeste(self, f):
@@ -286,8 +286,8 @@ class Lamedb(object):
 		self.harta[r] = ns if e is None else (-2 if e >= 0 else e - 1)
 
 	def unice(self):
-		"""[(cheie, cheie de rezerva)] ale serviciilor singure pe cheia lor de rezerva, in ordinea din lamedb: cele pe care
-		unirea le cauta in baza la sfarsit. Facuta o data (pe firul care a citit lamedb-ul, cand e citit pe fir)."""
+		"""[(key, backup key)] of services unique on their backup key, in lamedb order: those that the merge looks
+		for in the base at the end. Done once (on the thread that read the lamedb, when read on a thread)."""
 		u = self._unice
 		if u is None:
 			u = []
@@ -303,7 +303,7 @@ class Lamedb(object):
 		return u
 
 	def singurul(self, rezerva):
-		"""Cheia singurului serviciu din lamedb pe cheia de rezerva, sau None."""
+		"""Key of the single service in lamedb on the backup key, or None."""
 		e = self.harta.get(rezerva)
 		if e is None or e < 0:
 			return None
@@ -313,8 +313,8 @@ class Lamedb(object):
 
 
 def cheie_potrivita(k, lamedb, duble):
-	"""Cheia sub care se uneste randul k pe acest receptor: k insusi, sau cheia din lamedb a singurului serviciu cu
-	aceeasi cheie de rezerva (cand k lipseste din lamedb si cheia de rezerva nu e dubla in fisier)."""
+	"""Key under which row k is merged on this receiver: k itself, or the key from lamedb of the single service with the
+	same backup key (when k is missing from lamedb and the backup key is not duplicate in the file)."""
 	if lamedb is None or not lamedb.chei or k in lamedb.multime:
 		return k
 	r = B.cheie_rezerva(k)
@@ -324,13 +324,13 @@ def cheie_potrivita(k, lamedb, duble):
 
 
 def citeste_lamedb_pe_fir(cale, incercari=INCERCARI_LAMEDB, pauza=PAUZA_LAMEDB_S, dormi=None):
-	"""Lamedb-ul citit de pe un fir (Unire cu fir). Nucleul scrie lamedb pe loc, deci o citire de pe alt fir decat al
-	interfetei poate prinde fisierul pe jumatate; se primeste numai o citire cu aceeasi semnatura (mtime_ns, marime,
-	inode) pe descriptor inainte si dupa si pe cale dupa, si cu randul "end" al serviciilor (fara el numai la ultima
-	incercare, cum l-ar fi citit si firul interfetei: un fisier stricat, dar care nu se mai schimba); altfel se citeste din
-	nou dupa `pauza`. Lipsa sau prea mare: ca pe firul interfetei. -> Lamedb, sau Lamedb.gol() cand fisierul s-a schimbat
-	la fiecare incercare (unirea merge fara potrivirea pe cheia de rezerva, iar ceasurile bazei o reiau la tic: amprenta
-	lamedb-ului s-a schimbat)."""
+	"""Lamedb read from a thread (Merge with thread). The kernel writes lamedb in-place, so a read from a thread other than
+	the interface one can catch the file halfway; only a read with the same signature (mtime_ns, size, inode) on the
+	descriptor before and after and on the path after is accepted, and with the service "end" row (without it only at the
+	last attempt, as the interface thread would have read it: a broken file, but one that no longer changes); otherwise it is
+	read again after `pauza`. Missing or too large: like on the interface thread. -> Lamedb, or Lamedb.empty() when the file
+	changed at every attempt (merge proceeds without matching on the reserve key, and database clocks retry it at tick: lamedb
+	fingerprint has changed)."""
 	dormi = dormi or time.sleep
 	for i in range(incercari):
 		l = Lamedb(cale, cedeaza=True)
@@ -345,20 +345,20 @@ def citeste_lamedb_pe_fir(cale, incercari=INCERCARI_LAMEDB, pauza=PAUZA_LAMEDB_S
 	return Lamedb.gol()
 
 
-# ---------------------------------------------------------------- unirea pe bucati
+# ---------------------------------------------------------------- merging in pieces
 
 class Unire(object):
-	"""Unirea bazelor de pornire in baza `b`, pe bucati (vezi antetul modulului). pas() -> True cat mai e de lucru;
-	rez = {"imagine": stare, "stb": stare, "rezerve": numarul randurilor mutate}; numere = {sursa: (adaugate,
-	schimbate, respinse)}.
-	fir: functie(lucru) -> firul pornit (cu is_alive), pentru munca grea care nu atinge baza: citirea lamedb-ului
-	(citeste_lamedb_pe_fir, pornita la primul pas) si harta cheilor de rezerva a bazei (BazaCanale.pregateste_rezerva,
-	din copia cheilor). Cat firul lucreaza, pas() nu face nimic, intoarce True si pune asteapta = True (apelantul revine
-	mai tarziu, fara sa se invarta); pe firul apelantului raman numai bucatile care ating baza. fir None: totul pe loc,
-	ca inainte (uneste(), probele).
-	felie_s: un pas se opreste dupa atatea secunde (randurile unei bucati se unesc cate MINI_UNIRE, cheile de rezerva
-	una cate una), iar restul ramane pentru pasul urmator; bugetul bazei se potriveste tot o data la `bucata` randuri.
-	felie_s None: pasii pe numar, ca inainte. Rezultatul e acelasi cu si fara fir si felie."""
+	"""Merging startup databases into database `b`, in chunks (see module header). step() -> True while there is work
+	to do; res = {"image": state, "stb": state, "reserves": number of moved rows}; numbers = {source: (added,
+	changed, rejected)}.
+	thread: function(work) -> started thread (with is_alive), for heavy work that does not touch the database: lamedb
+	reading (citeste_lamedb_pe_fir, started at the first step) and database reserve key map (BazaCanale.pregateste_rezerva,
+	from key copy). While the thread works, step() does nothing, returns True and sets wait = True (caller returns later,
+	without spinning); only chunks that touch the database remain on the caller thread. thread None: everything in-place,
+	as before (merge(), tests).
+	felie_s: a step stops after this many seconds (rows of a chunk are merged MINI_UNIRE at a time, reserve keys one
+	by one), and the rest remains for the next step; database budget is adjusted once every `bucata` rows. felie_s None:
+	steps by number, as before. The result is the same with and without thread and slice."""
 
 	def __init__(self, b, cale_imagine_=None, cale_stb=CALE_STB, cale_lamedb=CALE_LAMEDB, bucata=BUCATA, fir=None,
 			felie_s=None):
@@ -375,8 +375,8 @@ class Unire(object):
 		self._cron = getattr(time, "monotonic", time.time)
 		self._citire = None
 		self._recitiri = 0
-		# harta cheilor de rezerva a bazei inaintea cheilor de rezerva: pe fir (cu fir) sau pe loc (fara fir), dar mereu
-		# intai: fara harta, candidat_rezerva cauta cheie cu cheie peste toata baza (bun pentru o nota, nu pentru mii de chei)
+		# database reserve key map before reserve keys: on thread (with thread) or in-place (without thread), but always first:
+		# without map, candidat_rezerva searches key by key over the whole database (good for a note, not for thousands of keys)
 		self._rezerva_gata = False
 		self._ramase = None
 		self._curent = None
@@ -384,7 +384,7 @@ class Unire(object):
 		self._lamedb = None
 		self._rezerve = None
 
-	# -------------------------------------------- pasii
+	# -------------------------------------------- steps
 
 	def pas(self):
 		self.asteapta = False
@@ -462,15 +462,15 @@ class Unire(object):
 			if alegere:
 				self.rez.update((s, NESCRIS) for s, _k in SURSE)
 				raise
-			# fara fir (de pilda prea multe fire): restul unirii pe loc, ca inainte
+			# without thread (e.g., too many threads): the rest of the merge in-place, as before
 			_jurnal("unirea: firul nu a pornit (%s); citesc pe loc" % e)
 			self._fir = None
 			self._citire = None
 
 	def _lamedb_gata(self):
-		"""Lamedb-ul pentru pasul de acum, sau None cat firul il citeste. Fara fir: citit pe loc, ca inainte. La predare
-		(pe firul apelantului) semnatura fisierului se verifica inca o data: un lamedb scris dupa citire se citeste din
-		nou (de cel mult RECITIRI_LAMEDB ori, apoi unirea merge fara potrivirea pe cheia de rezerva)."""
+		"""Lamedb for the current step, or None while the thread reads it. Without thread: read in-place, as before. At
+		handover (on the caller thread) the file signature is verified one more time: an lamedb written after reading is read
+		again (at most RECITIRI_LAMEDB times, then merge proceeds without matching on the reserve key)."""
 		if self._lamedb is not None:
 			return self._lamedb
 		if self._fir is None:
@@ -499,10 +499,10 @@ class Unire(object):
 		return l
 
 	def _lamedb_neschimbat(self):
-		"""Cu fir (unirea tine minute pe o lista mare): inaintea fiecarei bucati noi si a cheilor de rezerva, un lamedb scris
-		intre timp (o scanare, editorul de canale) se citeste din nou, ca potrivirea pe cheia de rezerva sa nu ia o cheie
-		"singura" dintr-o lista veche (de cel mult RECITIRI_LAMEDB ori in toata unirea). -> True = se poate merge mai
-		departe cu lamedb-ul tinut; False = citirea din nou a pornit (pasul asteapta). Fara fir: True, ca inainte."""
+		"""With thread (merge takes minutes on a large list): before each new chunk and reserve keys, an lamedb written
+		in the meantime (a scan, channel editor) is read again, so that the reserve key match does not take a
+		"single" key from an old list (at most RECITIRI_LAMEDB times in the whole merge). -> True = can proceed
+		with the held lamedb; False = reading again started (step waits). Without thread: True, as before."""
 		l = self._lamedb
 		if self._fir is None or l is None or not l.citit or self._recitiri >= RECITIRI_LAMEDB:
 			return True
@@ -522,7 +522,7 @@ class Unire(object):
 		return date
 
 	def _alege(self, date=None):
-		"""Fisierele de unit acum, in ordinea versiunilor."""
+		"""Files to be merged now, in version order."""
 		if date is None:
 			date = self._dateDeAles()
 		b = self.b
@@ -590,9 +590,9 @@ class Unire(object):
 				pass
 
 	def _bucata(self):
-		"""Cel mult `bucata` randuri din fisierul curent, unite intr-o singura chemare a bazei; la capatul fisierului,
-		verificarea sfarsitului si nota in antet. Cu felie_s, randurile citite raman in c["bune"] si se unesc pe mai multi
-		pasi (_uneste_bune), inainte de a citi altele."""
+		"""At most `bucata` rows from the current file, merged in a single database call; at the end of the file,
+		end verification and note in header. With felie_s, read rows remain in c["good"] and are merged over multiple
+		steps (_merge_good), before reading others."""
 		c = self._curent
 		if c.get("bune"):
 			self._uneste_bune(c)
@@ -627,8 +627,8 @@ class Unire(object):
 		self._uneste_bune(c)
 
 	def _uneste_bune(self, c):
-		"""Randurile citite ale bucatii: toate deodata (fara felie, ca inainte) sau cate MINI_UNIRE pana trece felia; bugetul
-		bazei se potriveste numai dupa ultimele randuri ale bucatii, ca la unirea dintr-o chemare (acelasi rezultat)."""
+		"""Read rows of the chunk: all at once (without slice, as before) or in MINI_UNIRE increments until the slice expires;
+		the base budget is matched only after the last rows of the chunk, like a merge from a single call (same result)."""
 		bune = c["bune"]
 		limita = None if self.felie_s is None else self._cron() + self.felie_s
 		while bune:
@@ -647,7 +647,7 @@ class Unire(object):
 
 	@staticmethod
 	def _rand(c, linie, lamedb):
-		"""Un rand de date -> textul de unit (cu cheia potrivita pe lamedb), sau None (gol, sfarsitul)."""
+		"""A data row -> text to be merged (with the key matched on lamedb), or None (empty, end)."""
 		s = linie.strip()
 		if not s:
 			return None
@@ -688,8 +688,8 @@ class Unire(object):
 		_jurnal("%s %s unita: %d canale adaugate, %d completate, %d respinse" % (sursa, c["antet"]["pornire"], a, s, r))
 
 	def _pas_rezerve(self):
-		"""Randurile ramase sub o cheie veche dupa o scanare: mutate sub cheia din lamedb si unite cu randul ei (o bucata
-		pe pas). Cu fir: intai lamedb-ul si harta cheilor de rezerva a bazei, facute pe fir."""
+		"""Rows remaining under an old key after a scan: moved under the key from lamedb and merged with its row (one
+		chunk per step). With thread: first lamedb and base backup key map, done on thread."""
 		lamedb = self._lamedb_gata()
 		if lamedb is None or (self._rezerve is None and not self._lamedb_neschimbat()):
 			return self._asteapta()
@@ -706,9 +706,9 @@ class Unire(object):
 		capat = min(len(unice), i + BUCATA_REZERVE)
 		limita = None if self.felie_s is None else self._cron() + self.felie_s
 		while i < capat:
-			# numai serviciile singure pe cheia lor de rezerva in lamedb (unice), in ordinea din lamedb; si cand k are
-			# deja rand (de pilda din baza de pornire): randul vechi al receptorului se uneste in el, cu regula obisnuita
-			# (ce stie receptorul castiga)
+			# only services unique on their backup key in lamedb (unique), in lamedb order; and when k already has
+			# a row (e.g., from the boot base): the receiver's old row is merged into it, with the usual rule (what
+			# the receiver knows wins)
 			k, rez = unice[i]
 			i += 1
 			if b.candidat_rezerva_cunoscut(k, rez) is not None:
@@ -726,18 +726,18 @@ class Unire(object):
 
 
 def uneste(b, **arg):
-	"""Unirea dintr-o bucata (probe, apelanti fara ceas). -> Unire.rez."""
+	"""Merge from a chunk (tests, callers without clock). -> Merge.res."""
 	u = Unire(b, **arg)
 	while u.pas():
 		pass
 	return u.rez
 
 
-# ---------------------------------------------------------------- verificarea si descarcarea
+# ---------------------------------------------------------------- verification and download
 
 def verifica_gz(octeti, limita=None):
-	"""Un fisier de baza de pornire (octetii gzip) verificat in memorie: antetul, randurile ASCII sub RAND_CITIT, cel
-	mult MAX_CITIT octeti desfacuti, sfarsitul cu numarul bun. -> (antetul, numarul randurilor) sau ValueError."""
+	"""A startup database file (gzip bytes) verified in memory: header, ASCII rows under RAND_CITIT, at most
+	MAX_CITIT decompressed bytes, end with the correct number. -> (header, number of rows) or ValueError."""
 	limita = min(B.MAX_CITIT, B.MAX_CITIT if limita is None else limita)
 	stare = {"mare": False}
 	n = 0
@@ -797,8 +797,8 @@ def _citeste_url(url, timp, limita):
 
 
 def _mesaj_eroare(e):
-	"""Textul "ceasul e in urma" cand certificatul cade din cauza ceasului (Components/HdsCeasHttps.py), altfel
-	numele erorii."""
+	"""Text "clock is behind" when the certificate fails due to the clock (Components/HdsCeasHttps.py), otherwise
+	the error name."""
 	try:
 		from Components import HdsCeasHttps
 		text = HdsCeasHttps.mesaj(e)
@@ -810,7 +810,7 @@ def _mesaj_eroare(e):
 
 
 def scrie_atomic(cale, octeti):
-	"""Fisier temporar langa cel bun, fsync, os.replace, fsync pe dosar."""
+	"""Temporary file next to the good one, fsync, os.replace, fsync on folder."""
 	nou = cale + ".nou"
 	try:
 		with open(nou, "wb") as f:
@@ -835,8 +835,8 @@ def scrie_atomic(cale, octeti):
 
 
 def descarca(url=URL, cale=CALE_STB, timp=TIMP_DESCARCARE, citeste_url=None, cale_imagine_=None):
-	"""Baza de pe stb, verificata, scrisa numai daca s-a schimbat. Blocanta: fir separat. -> (stare, mesaj); stare
-	NOU (scrisa), LA_ZI (aceeasi suma, nimic scris), SARIT (mai veche decat cea din imagine) sau EROARE."""
+	"""Database on stb, verified, written only if it changed. Blocking: separate thread. -> (state, message); state NEW
+	(written), LA_ZI (same checksum, nothing written), SKIPPED (older than the one in the image) or ERROR."""
 	citeste_url = citeste_url or _citeste_url
 	try:
 		suma = citeste_url(url + ".sha256", timp, 512).decode("ascii", "replace").strip().split()
@@ -868,15 +868,15 @@ def descarca(url=URL, cale=CALE_STB, timp=TIMP_DESCARCARE, citeste_url=None, cal
 
 
 class Zilnic(object):
-	"""Descarcarea zilnica, cu setarea pornita: pas(acum, activ) din ticul bazei (o data pe minut), in firul interfetei;
-	descarcarea merge intr-un fir. pas intoarce NOU o singura data dupa o descarcare noua (apelantul reface unirea)."""
+	"""Daily download, with setting enabled: step(now, active) from the base tick (once per minute), in the interface
+	thread; download runs in a thread. step returns NEW only once after a new download (caller re-runs merge)."""
 
 	def __init__(self, descarca_=None, fir=None, ceas=None):
 		self._descarca = descarca_ or descarca
 		self._fir = fir or _fir_daemon
 		self._ceas = ceas or time.time
 		self.inceput = self._ceas()
-		self.ultima = None          # (cand, stare, mesaj)
+		self.ultima = None          # (when, state, message)
 		self._lucru = None
 		self._rezultat = None
 		self.descarcari = 0
@@ -925,15 +925,15 @@ def _fir_daemon(functie, nume="hds-baza-stb"):
 
 
 def fir_unire(functie):
-	"""Firul unirii (Unire(fir=...), din ceasurile bazei): citirea lamedb-ului si harta cheilor de rezerva."""
+	"""Merge thread (Merge(thread=...), from base clocks): lamedb reading and backup key map."""
 	return _fir_daemon(functie, "hds-baza-unire")
 
 
-# ---------------------------------------------------------------- setarea si textele
+# ---------------------------------------------------------------- setting and texts
 
 def initConfig():
-	"""config.usage.hds_baza_stb: "Ia baza de canale de pe stb.hdsatelit.com", oprita din fabrica (o descarcare
-	zilnica numai daca o vrea omul). Chemata din Components/UsageConfig.py, ca randul din setup.xml sa o gaseasca."""
+	"""config.usage.hds_baza_stb: "Get channel database from stb.hdsatelit.com", disabled by default (a daily
+	download only if the user wants it). Called from Components/UsageConfig.py, so the row in setup.xml can find it."""
 	from Components.config import config, ConfigYesNo
 	u = config.usage
 	if "hds_baza_stb" not in u.content.items:
@@ -942,8 +942,8 @@ def initConfig():
 
 
 def stb_activ():
-	"""Setarea pornita? Orice citire nereusita inseamna oprita. Se cheama la fiecare tic: modulul setarilor se ia din
-	sys.modules (pe receptor e incarcat de la pornire), fara un import care, nereusit, s-ar cauta din nou de fiecare data."""
+	"""Setting enabled? Any failed read means disabled. Called at every tick: the settings module is taken from sys.modules
+	(on the receiver it is loaded from boot), without an import that, if failed, would be searched again every time."""
 	try:
 		m = sys.modules.get("Components.config")
 		return m is not None and m.config.usage.hds_baza_stb.value is True
@@ -952,7 +952,7 @@ def stb_activ():
 
 
 def texte_despre(traducere=None, cale_imagine_=None, cale_stb=CALE_STB):
-	"""Randurile pentru "Despre imagine" (si pagina web /information/about, care ia textul ecranului)."""
+	"""Rows for "About image" (and web page /information/about, which takes the screen text)."""
 	tr = traducere or _t
 	rez = []
 	a = antet(cale_imagine_ or cale_imagine())

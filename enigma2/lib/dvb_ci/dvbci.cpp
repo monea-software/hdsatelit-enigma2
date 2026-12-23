@@ -156,6 +156,24 @@ int eDVBCIInterfaces::initialize(int slotid)
 	return sendCAPMT(slotid);
 }
 
+void eDVBCIInterfaces::setRelevantPidsRouting(int slotid, bool enabled)
+{
+	eDVBCISlot *slot = getSlot(slotid);
+	if (!slot)
+		return;
+	slot->m_relevantPidsRouting = enabled;
+	if (!enabled)
+	{
+		slot->m_ecmReaders.clear();
+		return;
+	}
+	// A live change does not cause a new PMT or a new CAM session.
+	for (const auto &handler : m_pmt_handlers)
+		for (eDVBCISlot *linked = handler.cislot; linked; linked = linked->linked_next)
+			if (linked == slot)
+				slot->updateEcmRouting(handler.pmthandler);
+}
+
 int eDVBCIInterfaces::sendCAPMT(int slotid)
 {
 	eDVBCISlot *slot;
@@ -232,6 +250,7 @@ int eDVBCIInterfaces::cancelEnq(int slotid)
 
 void eDVBCIInterfaces::ciRemoved(eDVBCISlot *slot)
 {
+	slot->m_ecmReaders.clear();
 	if (slot->use_count)
 	{
 		eDebug("CI Slot %d: removed... usecount %d", slot->getSlotID(), slot->use_count);
@@ -282,7 +301,20 @@ bool hdsNumaiCi()
 	if (!ci || !ci->getNumOfSlots())
 		return false;
 	std::string valoare;
-	return !ePythonConfigQuery::getConfigValue(HDS_CI_NUMAI_CI_CHEIE, valoare) && hdsNumaiCiPornit(valoare);
+	const bool citit = !ePythonConfigQuery::getConfigValue(HDS_CI_NUMAI_CI_CHEIE, valoare);
+	const bool activ = citit && hdsNumaiCiPornit(valoare);
+	// A later settings dump may differ from the live value at PMT time.
+	// Trace transitions only, never every PMT or the contents of the settings file.
+	enum StareOptiune { initial, indisponibil, oprit, pornit };
+	static StareOptiune anterior = initial;
+	const StareOptiune stare = !citit || valoare.empty() ? indisponibil : (activ ? pornit : oprit);
+	if (stare != anterior)
+	{
+		anterior = stare;
+		hdsjurnal::scrief("ci", hdsjurnal::INFO, "slot", "CI: %s=%s in memorie la alegerea caii",
+			HDS_CI_NUMAI_CI_CHEIE, stare == indisponibil ? "indisponibil (Nu)" : (activ ? "True" : "False"));
+	}
+	return activ;
 }
 
 static bool canDescrambleMultipleServices(int slotid)
@@ -374,6 +406,10 @@ void eDVBCIInterfaces::recheckPMTHandlers()
 				ci_it->plugged = false;
 				plugged_cis_exist = true;
 			}
+
+		// The CAM may have changed its CAID list while the service was running.
+		for (eDVBCISlot *linked = it->cislot; linked; linked = linked->linked_next)
+			linked->updateEcmRouting(pmthandler);
 
 		// check if this pmt handler has already assigned CI(s) .. and this CI(s) are already running
 		if (!plugged_cis_exist)
@@ -540,6 +576,7 @@ void eDVBCIInterfaces::recheckPMTHandlers()
 									while(tmpci)
 									{
 										++tmpci->use_count;
+										tmpci->updateEcmRouting(it->pmthandler);
 										eDebug("(2)CISlot %d, usecount now %d", tmpci->getSlotID(), tmpci->use_count);
 										tmpci=tmpci->linked_next;
 									}
@@ -678,6 +715,7 @@ void eDVBCIInterfaces::removePMTHandler(eDVBServicePMTHandler *pmthandler)
 		while(slot)
 		{
 			eDVBCISlot *next = slot->linked_next;
+			slot->m_ecmReaders.erase(pmthandler);
 			if (!sameServiceExist)
 			{
 				eDebug("[eDVBCIInterfaces] remove last pmt handler for service %s send empty capmt",
@@ -697,7 +735,7 @@ void eDVBCIInterfaces::removePMTHandler(eDVBServicePMTHandler *pmthandler)
 
 				if (base_slot != slot)
 				{
-					eDVBCISlot *tmp = it->cislot;
+					eDVBCISlot *tmp = base_slot;
 					while(tmp->linked_next != slot)
 						tmp = tmp->linked_next;
 					ASSERT(tmp);
@@ -718,6 +756,48 @@ void eDVBCIInterfaces::removePMTHandler(eDVBServicePMTHandler *pmthandler)
 		recheckPMTHandlers();
 	}
 }
+
+#if HAVE_HISILICON
+eDVBCIInterfaces::AudioState eDVBCIInterfaces::ciPlusAudioState(eDVBServicePMTHandler *handler, int pid)
+{
+	eServiceReferenceDVB ref;
+	handler->getServiceReference(ref);
+	const int sid = ref.getServiceID().get();
+	bool external = false, waiting = false;
+	for (const auto &entry : m_pmt_handlers)
+	{
+		if (entry.pmthandler != handler)
+			continue;
+		for (auto *slot = entry.cislot; slot; slot = slot->linked_next)
+		{
+			if (!slot->running_services.count(sid))
+			{
+				waiting = true;
+				continue;
+			}
+			if (auto *cc = slot->getCCManager())
+			{
+				if (cc->hasReadyPid(sid, pid))
+					return CiReady;
+				waiting = true;
+			}
+			else
+				external = true;
+		}
+	}
+	// An external helper can own Content Control. In that case the service
+	// must be running on this slot and the caller must see advancing video.
+	if (waiting)
+		return WaitingForCi;
+	if (external && !::access("/usr/bin/ciplushelper", X_OK))
+	{
+		std::string enabled;
+		if (!ePythonConfigQuery::getConfigValue("config.cimisc.cihelperenabled", enabled) && enabled == "True")
+			return CiReady;
+	}
+	return NoCiPlus;
+}
+#endif
 
 bool eDVBCIInterfaces::isHandlerAssigned(eDVBServicePMTHandler *pmthandler)
 {
@@ -744,6 +824,9 @@ void eDVBCIInterfaces::gotPMT(eDVBServicePMTHandler *pmthandler)
 				tmp->sendCAPMT(pmthandler);
 				trimis = true;
 			}
+			else
+				// A PMT update can change ECM PIDs even on a single-service CAM.
+				tmp->updateEcmRouting(pmthandler);
 			tmp = tmp->linked_next;
 		}
 		/* un canal pe o singura cale: cu optiunea pornita, serviciul dat modulului CI iese de la modulul de acces
@@ -1460,12 +1543,67 @@ void eDVBCISlot::setMMIManager( eDVBCIMMISession *session )
 
 void eDVBCISlot::setCAManager( eDVBCICAManagerSession *session )
 {
+	if (!session)
+		m_ecmReaders.clear();
 	ca_manager = session;
+	if (!session)
+		m_contentPids.clear();
+}
+
+// CA_PMT describes the service to the CAM, but does not request the ECM
+// packets from a mux that only forwards PIDs selected on the demux.
+// The CAM consumes them. No section data is delivered to an application.
+void eDVBCISlot::updateEcmRouting(eDVBServicePMTHandler *pmthandler)
+{
+	if (!m_relevantPidsRouting || !ca_manager)
+		return;
+	eDVBServicePMTHandler::program program;
+	ePtr<iDVBDemux> demux;
+	if (pmthandler->getDataDemux(demux) || !demux || pmthandler->getProgramInfo(program))
+		return;
+
+	const auto &caids = ca_manager->getCAIDs();
+	std::set<int> wanted;
+	for (const auto &ca : program.caids)
+		if (ca.capid >= 0x20 && ca.capid < 0x1fff &&
+			std::find(caids.begin(), caids.end(), ca.caid) != caids.end())
+			wanted.insert(ca.capid);
+
+	// Keep unchanged filters running and release stale ones before opening new ones.
+	auto &readers = m_ecmReaders[pmthandler];
+	for (auto it = readers.begin(); it != readers.end(); )
+		if (wanted.erase(it->first))
+			++it;
+		else
+			it = readers.erase(it);
+	for (int pid : wanted)
+	{
+		eDVBSectionFilterMask mask = {};
+		mask.pid = pid;
+		mask.data[0] = 0x80;
+		mask.mask[0] = 0xfe;
+		ePtr<iDVBSectionReader> reader;
+		if (demux->createSectionReader(m_context, reader) || !reader || reader->start(mask))
+		{
+			hdsjurnal::scrief("ci", hdsjurnal::INFO, "slot", "CI%d ECM PID %d: filter unavailable", slotid, pid);
+			continue;
+		}
+		readers[pid] = reader;
+		hdsjurnal::scrief("ci", hdsjurnal::INFO, "slot", "CI%d ECM PID %d: filter started", slotid, pid);
+	}
 }
 
 void eDVBCISlot::setCCManager( eDVBCICcSession *session )
 {
 	cc_manager = session;
+}
+
+void eDVBCISlot::restoreContentPrograms()
+{
+	// CA PMT may precede Content Control. Only the local session missed it.
+	if (cc_manager && ca_manager)
+		for (auto &program : m_contentPids)
+			cc_manager->addProgram(program.first, program.second);
 }
 
 /* CI+: profilurile operatorului si optiunile de decriptare (config.ci.N.disable_operator_profile,
@@ -1537,6 +1675,7 @@ void eDVBCISlot::setCIPlusRoutingParameter(int tunernum, const std::string &inpu
    29d951a6ec2e019680741efdad5ca7e7902b20e4, eDVBCISlot::setCaParameter) */
 int eDVBCISlot::setCaParameter(eDVBServicePMTHandler *pmthandler)
 {
+	updateEcmRouting(pmthandler);
 	ePtr<iDVBDemux> demux;
 	eDVBServicePMTHandler::program program;
 	eServiceReferenceDVB ref;
@@ -1778,9 +1917,9 @@ int eDVBCISlot::sendCAPMT(eDVBServicePMTHandler *pmthandler, const std::vector<u
 			ca_manager->sendCAPMT(raw_data + hlen, wp - hlen);
 			running_services[program_number] = pmt_version;
 
-			/* CI+ (din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e019680741efdad5ca7e7902b20e4): pid-urile
-			   programului merg la descifrarea CI+ (numai cand modulul a deschis Content Control) */
-			if (cc_manager)
+			// CI+ stream parsing from OE-Alliance, 29d951a6ec2e019680741efdad5ca7e7902b20e4.
+			// Keep the latest stream list even if Content Control opens later.
+			if (!sendEmpty || cc_manager)
 			{
 				std::vector<uint16_t> pids;
 				int prg_info_len = ((raw_data[hlen + 4] << 8) | raw_data[hlen + 5]) & 0xfff;
@@ -1791,10 +1930,15 @@ int eDVBCISlot::sendCAPMT(eDVBServicePMTHandler *pmthandler, const std::vector<u
 					pids.push_back(es_pid);
 					es_info_len = ((raw_data[jj + 3] << 8) | raw_data[jj + 4]) & 0xfff;
 				}
-				if (!sendEmpty)
-					cc_manager->addProgram(program_number, pids);
-				else
+				if (sendEmpty)
 					cc_manager->removeProgram(program_number, pids);
+				else
+				{
+					auto &current = m_contentPids[program_number];
+					current.swap(pids);
+					if (cc_manager)
+						cc_manager->addProgram(program_number, current);
+				}
 			}
 		}
 	}
@@ -1804,9 +1948,15 @@ int eDVBCISlot::sendCAPMT(eDVBServicePMTHandler *pmthandler, const std::vector<u
 void eDVBCISlot::removeService(uint16_t program_number)
 {
 	if (program_number == 0xFFFF)
-		running_services.clear();  // remove all
+	{
+		running_services.clear();
+		m_contentPids.clear();
+	}
 	else
-		running_services.erase(program_number);  // remove single service
+	{
+		running_services.erase(program_number);
+		m_contentPids.erase(program_number);
+	}
 }
 
 /* HD Satelit: ca in enigma2 OE-Alliance de azi (lib/dvb_ci/hdstsmux.h): sursa modulului in /proc/stb/tsmux/ci<slot>_input,

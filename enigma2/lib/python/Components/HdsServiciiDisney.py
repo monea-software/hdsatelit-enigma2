@@ -136,9 +136,9 @@ class Client:
         self.io, self.lock = threading.RLock(), threading.RLock()
         self.generation = 0
         self.options, self.config = None, None
-        # UNI0212A (REV0212A D1, PRL1): jetoanele se salveaza ca access_token / refresh_token, chei pe care masca asistentei
-        # le recunoaste; un cont salvat inainte cu "access" / "refresh" se citeste mai departe si trece pe cheile noi la
-        # urmatoarea salvare
+        # UNI0212A (REV0212A D1, PRL1): tokens are saved as access_token / refresh_token, keys that the assistant mask
+        # recognizes; an account saved before with "access" / "refresh" is read further and switches to new
+        # keys at next save
         self.access = self.account.data.get("access_token") or self.account.data.get("access", "")
         self.refresh = self.account.data.get("refresh_token") or self.account.data.get("refresh", "")
         self.until = self.account.data.get("until", 0)

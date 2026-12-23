@@ -16,7 +16,7 @@ SUMMARY = "HDSatelit: sarcinile programate ale pluginurilor (crond pornit mereu,
 LICENSE = "GPL-2.0-only"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171dd6425610833a22dbe6"
 PV = "1.0"
-PR = "r1"
+PR = "r3"
 PR:append = ".dab1212a1"
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/../busybox/files:"
@@ -50,15 +50,17 @@ if [ -n "$D" ]; then
 fi
 s=/usr/share/hdsatelit/hds-crond
 i=/etc/init.d/crond
-# Numai cele doua versiuni livrate de noi, cu LF/CRLF normalizat pentru identificare.
-# Scripturile personalizate sau mai noi raman neatinse.
+# Upgrade only known stock scripts, including the detached launcher.
+# Normalize line endings for recognition and preserve local edits.
 if [ -f "$s" ] && [ -f "$i" ] && python3 -c '
 import hashlib, sys
 with open(sys.argv[1], "rb") as f:
     h = hashlib.sha256(f.read().replace(b"\r\n", b"\n")).hexdigest()
 sys.exit(h not in (
     "aa1ed904ee3d08aaeabbb19d5cc4a97fcd4a5d22f0f9c2d611db8785c42f7bf2",
-    "d3c1465bf52025f1bf1ef5218903e02fbc788740a7da93569878216d48b945c3"))
+    "d3c1465bf52025f1bf1ef5218903e02fbc788740a7da93569878216d48b945c3",
+    "fb1ac1d0f80c7868ac86a229a74b10da54cf60676f064b9bfaba1c6682755906",
+    "9a0fdb680d7b77504b8c83b831127fba3579fa90f5afe1cc99ab1645a9e29ef3"))
 ' "$i"; then
 	if [ ! -e "$i.hds-inainte-urmarire" ]; then
 		cp -p "$i" "$i.hds-inainte-urmarire" || exit 1
@@ -71,8 +73,7 @@ fi
 mkdir -p /etc/cron/crontabs
 chmod 0700 /etc/cron/crontabs
 if [ ! -e /etc/cron/crontabs/root ] && [ ! -L /etc/cron/crontabs/root ]; then
-	: > /etc/cron/crontabs/root
-	chmod 0600 /etc/cron/crontabs/root
+	(umask 077; set -C; : > /etc/cron/crontabs/root)
 fi
 if [ -x "$i" ] && grep -q '^tabel_root() {$' "$i" 2>/dev/null; then
 	"$i" start > /dev/null 2>&1 || true

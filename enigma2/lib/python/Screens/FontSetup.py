@@ -2,14 +2,14 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# FontSetup: "Marimea textului" (Meniu > Interfata si aspect). Un singur reglaj, procentul tuturor textelor (80-130%),
-# cu glisorul nostru (sina subtire, umplerea de la minim, procentul scris langa ea) si o proba care isi schimba marimea
-# pe loc: fonturile probei se pun direct pe etichete, pentru ca procentul din skin.py se aplica numai ecranelor deschise
-# dupa salvare. Logica (limitele, treptele, salvarea) e in Components/HdsMarimeText.py, aceeasi cu pagina web
-# /marime-text.
+# FontSetup: "Text size" (Menu > Interface and appearance). A single adjustment, the percentage of all text (80-130%),
+# with our slider (thin rail, filling from minimum, percentage written next to it) and a test that changes size on
+# the spot: test fonts are put directly on labels, because the percentage from skin.py applies only to screens opened
+# after saving. Logic (limits, steps, saving) is in Components/HdsMarimeText.py, the same as the web page
+# /text-size.
 #
-# Skinul: ecranul HdsMarimeText din skin.xml (cadrul HdsCadru1240); pe alt skin, rezerva de mai jos, scrisa pe 1280 si
-# scalata la ecran (Tools/ScaledSkin), in acelasi desen, cu culori scrise ca numere si fonturile Regular / Bold.
+# Skin: HdsMarimeText screen from skin.xml (HdsCadru1240 frame); on another skin, the backup below, written on 1280 and
+# scaled to screen (Tools/ScaledSkin), in the same drawing, with colors written as numbers and Regular / Bold fonts.
 
 from enigma import gFont, getDesktop
 
@@ -28,18 +28,18 @@ def initConfigFontSetup():
 
 
 def aplicaScalareFonturi():
-	"""Chemata la pornire (Components/SetupDevices.py), inaintea primului ecran."""
+	"""Called at startup (Components/SetupDevices.py), before the first screen."""
 	initConfigFontSetup()
 	from Components.config import config
 	hds_skin.setFontScalePercent(config.osd.fontscale.value)
-	# fontul interfetei ales (Components/HdsFontInterfata.py): dupa skin, ca addFont-ul lui sa castige; o eroare aici
-	# lasa Open Sans, nu opreste pornirea
+	# chosen interface font (Components/HdsFontInterfata.py): after the skin, so that its addFont wins; an error here leaves
+	# Open Sans, does not stop startup.
 	try:
 		from Components import HdsFontInterfata
 		HdsFontInterfata.aplicaLaPornire()
 	except Exception as e:
 		print("[FontSetup] fontul interfetei: %r" % (e,))
-	# literele limbii meniului pe care fonturile imaginii nu le au (chineza), din pachetul limbii
+	# menu language letters that the image fonts do not have (Chinese), from the language package.
 	try:
 		from Components import HdsLimbaFont
 		HdsLimbaFont.pornire()
@@ -47,8 +47,8 @@ def aplicaScalareFonturi():
 		print("[FontSetup] fontul limbii: %r" % (e,))
 
 
-# Rezerva pe 1280 (cotele de 1920 x 2/3): fereastra 826 x 666 la 48,27, titlul si ceasul in ea, liniile, butoanele cu
-# bare colorate jos, in culorile skinului HDSatelit scrise ca numere.
+# Reserve on 1280 (dimensions of 1920 x 2/3): window 826 x 666 at 48,27, title and clock in it, lines, buttons with
+# colored bars below, in the skin colors HDSatelit written as numbers.
 SKIN_REZERVA = """
 <screen name="HdsMarimeText" position="48,27" size="826,666" backgroundColor="#0D10162A" flags="wfNoBorder" title="Mărimea textului">
 	<eLabel position="0,0" size="826,1" backgroundColor="#99FFFFFF" zPosition="1" />
@@ -85,7 +85,7 @@ SKIN_REZERVA = """
 
 
 def _factorEcran():
-	"""Latimea ecranului fata de 1920 (skinul HDSatelit e scris pe 1920; rezerva ajunge la fel prin ScaledSkin)."""
+	"""Screen width compared to 1920 (skin HDSatelit is written on 1920; reserve arrives the same through ScaledSkin)."""
 	try:
 		w = getDesktop(0).size().width()
 		if w > 0:
@@ -96,7 +96,7 @@ def _factorEcran():
 
 
 class FontSetup(Screen):
-	"""Marimea textului: Stanga / Dreapta schimba procentul, proba se schimba pe loc, Verde salveaza."""
+	"""Text size: Left / Right changes the percentage, test changes on the spot, Green saves."""
 
 	def __init__(self, session):
 		self.skin = scaledSkin(SKIN_REZERVA)
@@ -133,7 +133,7 @@ class FontSetup(Screen):
 			"right": lambda: self.schimba(1),
 			"leftRepeated": lambda: self.schimba(-1),
 			"rightRepeated": lambda: self.schimba(1),
-			# sus / jos nu au ce face aici; legate (si ridicarea tastelor), ca jurnalul sa nu scrie "unknown action"
+			# up / down have nothing to do here; linked (and key release), so the log does not write "unknown action".
 			"up": self.nimic, "down": self.nimic, "upRepeated": self.nimic, "downRepeated": self.nimic,
 			"upUp": self.nimic, "downUp": self.nimic, "leftUp": self.nimic, "rightUp": self.nimic,
 		}, -1)
@@ -141,9 +141,9 @@ class FontSetup(Screen):
 		getattr(self, "onLayoutFinish", []).append(self._ajutorMarit)
 
 	def _ajutorMarit(self):
-		"""Textul marit (marimea salvata peste 100 %, Components/HdsMarireText): ajutorul de jos (3 randuri la 100 %) creste
-		in sus, in locul liber de sub proba, iar linia de deasupra lui urca odata cu el; de la 125 % se pierdea ultimul
-		rand ("...fabrica, 100%."), chiar pe ecranul marimii. La 100 % nu se schimba nimic."""
+		"""Enlarged text (size saved over 100 %, Components/HdsMarireText): the help below (3 rows at 100 %) grows upwards,
+		in the free space under the test, and the line above it moves up with it; from 125 % the last row was lost
+		("...factory, 100%."), right on the size screen. At 100 % nothing changes."""
 		try:
 			from Components import HdsMarireText as MT
 			if not MT.marit():
@@ -182,8 +182,8 @@ class FontSetup(Screen):
 			eticheta = self[cheie]
 			if eticheta.instance is None:
 				continue
-			# fontul inaintea textului: setText redeseneaza cu fontul pus atunci; sub alt skin ales, fontul HDSatelit al
-			# ecranelor noastre (hds_skin.fontHds), ca proba sa arate ce se vede in ele
+			# font before the text: setText redraws with the font set then; under another chosen skin, the HDSatelit font
+			# of our screens (hds_skin.fontHds), so the test shows what is seen in them.
 			eticheta.instance.setFont(gFont(hds_skin.fontHds(familie), M.marime(int(round(baza * self.factor)), self.procent)))
 			eticheta.setText(_(text))
 

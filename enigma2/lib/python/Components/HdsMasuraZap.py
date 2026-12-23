@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsMasuraZap.py: cat tine, pe firul enigma2, fiecare pas Python al unei schimbari de canal pe televizor.
+# HdsMasuraZap.py: how long, on the enigma2 thread, each Python step of a channel change on TV takes.
 #
-# La fiecare Navigation.playService se masoara, timp de FEREASTRA_S secunde de la inceput:
-# - pasii zap-ului: controlul parental, oprirea serviciului vechi (cu evEnd) si extensiile de zap, pnav.playService
-#   (tot ce cheama sincron: evStart, acordul, evTunedIn, pornirea decodorului din PID-urile tinute minte, evUpdatedInfo)
-#   si tot playService;
-# - fiecare ascultator al evenimentelor serviciului: cei din Navigation.event (dispatchEvent) si, separat, cei din
-#   ServiceEventTracker (ecranele), adunati pe eveniment.
-# Dupa fereastra zap-ul se scrie intr-un rand in FISIER (in /tmp, adica in memorie; ultimele PASTRATE zap-uri), cu
-# ascultatorii care au luat cel putin PRAG_MS. Asa se vede pe receptor, fara profilare si fara repornire, ce lucru Python
-# sta intre tasta si pornirea decodorului.
-# Ceasul: time.monotonic(); "t0" din rand se leaga de /proc/uptime (acelasi ceas cat nu e Deep standby), iar prin el de
-# ceasul decodorului (/proc/msp/syncNN, Systime).
-# Costul: doua citiri de ceas pe ascultator, numai in fereastra; scrierea, una pe zap, dupa fereastra (eTimer).
-# Modulul nu importa nimic din enigma la incarcare (probele de pe PC).
+# At each Navigation.playService it is measured, for FEREASTRA_S seconds from the beginning:
+# - zap steps: parental control, stopping the old service (with evEnd) and zap extensions, pnav.playService (everything
+#   called synchronously: evStart, tuning, evTunedIn, starting the decoder from cached PIDs, evUpdatedInfo) and the
+#   entire playService;
+# - each service event listener: those in Navigation.event (dispatchEvent) and, separately, those in ServiceEventTracker
+#   (screens), aggregated by event. After the window, the
+# zap is written in a row in FILE (in /tmp, i.e., in memory; last SAVED zaps), with listeners that took at least
+# PRAG_MS. This is how it is seen on the receiver, without profiling and without rebooting, which Python task sits between
+# the key and the decoder startup. Clock:
+# time.monotonic(); "t0" in the row links to /proc/uptime (same clock as long as not Deep standby), and through it
+# to the decoder clock (/proc/msp/syncNN, Systime).
+# Cost: two clock reads per listener, only in the window; writing, one per zap, after the window (eTimer).
+# The module imports nothing from enigma on load (tests on PC).
 
 import os
 import time
@@ -35,7 +35,7 @@ def _ms(s):
 
 
 def numeAscultator(f):
-	"""Numele scurt al unei functii sau metode: modul:Clasa.metoda."""
+	"""Short name of a function or method: module:Class.method."""
 	try:
 		sine = getattr(f, "__self__", None)
 		fn = getattr(f, "__func__", f)
@@ -66,21 +66,21 @@ def numeEveniment(ev):
 
 
 class Zap(object):
-	"""Masuratoarea unui zap: pasii (nume, inceput, durata) si ascultatorii {(eveniment, functie): durata}."""
+	"""Measurement of a zap: steps (name, start, duration) and listeners {(event, function): duration}."""
 
 	def __init__(self, ref, t0):
-		# Calea si numele pot contine adrese cu parametri privati.
+		# Path and name may contain addresses with private parameters.
 		parti = ref.split(":", 10)
 		self.ref = ":".join(parti[:10]) + ":[cale]" if len(parti) > 10 and parti[10] else ref
 		self.t0 = t0
 		self.pasi = []
-		self.nav = {}          # (ev, f) -> secunde, ascultatorii din Navigation.event
-		self.ecrane = {}       # (ev, f) -> secunde, ascultatorii din ServiceEventTracker
-		self.ev_total = {}     # ev -> secunde, tot dispatchEvent-ul evenimentului
-		self.ev_in = []        # (inceput, durata) ale fiecarui dispatchEvent, pentru Python-ul din pnav.playService
+		self.nav = {}          # (ev, f) -> seconds, listeners from Navigation.event
+		self.ecrane = {}       # (ev, f) -> seconds, listeners from ServiceEventTracker
+		self.ev_total = {}     # ev -> seconds, entire event dispatchEvent
+		self.ev_in = []        # (start, duration) of each dispatchEvent, for the Python in pnav.playService
 
 	def rand(self):
-		"""Randul scris in FISIER."""
+		"""Row written to FILE."""
 		parti = ["zap t0=%.3f ref=%s" % (self.t0, self.ref)]
 		pasi = []
 		for nume, inceput, durata in self.pasi:
@@ -112,7 +112,7 @@ class Masura(object):
 		return z is not None and _ceas() - z.t0 < FEREASTRA_S
 
 	def incepe(self, ref):
-		"""Un zap nou incepe acum (Navigation.playService); cel de dinainte, daca n-a fost scris, se scrie acum."""
+		"""A new zap starts now (Navigation.playService); the previous one, if not written, is written now."""
 		if self.zap is not None:
 			self.scrie()
 		self.zap = Zap(ref, _ceas())
@@ -143,7 +143,7 @@ class Masura(object):
 			harta[cheie] = harta.get(cheie, 0.0) + durata
 
 	def scrie(self):
-		"""Zap-ul de acum intra in FISIER (ultimele PASTRATE randuri, scrise intregi: .nou si os.replace). Nu arunca."""
+		"""The current zap enters FILE (last SAVED rows, written in full: .new and os.replace). Do not discard."""
 		z, self.zap = self.zap, None
 		if z is None:
 			return

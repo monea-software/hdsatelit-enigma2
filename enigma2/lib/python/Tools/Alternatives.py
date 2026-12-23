@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-# Alternatives.py: canalele cu alternative (referintele 1:134:...), numele cerute de pluginuri.
+# Alternatives.py: channels with alternatives (references 1:134:...), names requested by plugins.
 from enigma import eServiceCenter, eServiceReference
 
 

@@ -2,29 +2,29 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsOprireAutomata.py: oprirea automata dupa o intarziere aleasa o singura data (0.7.7, OSD; LinuxSat 164182 #970783,
-# TODO 15.11 18:41 PSC11: „automatic device shutdown after a set period of time”, cu poza „Auto deep standby / Delay:
-# 120 Minutes” din programatorul de alimentare al altei imagini). Oprirea programata (Sleep Timer, SleepTimer.py) e o
-# singura oprire, pornita de fiecare data; lipsea setarea aleasa O DATA: dupa atatea ore FARA NICIO TASTA, receptorul
-# trece singur in standby sau se opreste complet, si se reia singura dupa fiecare tasta si dupa fiecare pornire (ca
+# HdsOprireAutomata.py: automatic shutdown after a delay chosen once (0.7.7, OSD; LinuxSat 164182 #970783,
+# TODO 15.11 18:41 PSC11: "automatic device shutdown after a set period of time", with the image "Auto deep standby / Delay:
+# 120 Minutes" from the power scheduler of another image). The scheduled shutdown (Sleep Timer, SleepTimer.py) is a single
+# shutdown, started every time; the setting chosen ONCE was missing: after so many hours WITHOUT ANY KEY, the receiver goes
+# into standby by itself or shuts down completely, and resumes by itself after every key press and after every startup (like
 # OE-Alliance: Auto standby / Auto deep standby).
 #
-# Setarile: config.usage.hds_oprire_auto (minutele, "0" = Nu, din fabrica Nu) si config.usage.hds_oprire_auto_fel
-# ("standby" sau "shutdown", aceleasi valori si texte ca la oprirea programata; din fabrica Standby). Pe televizor: doua
-# randuri in ecranul Sleep Timer (Screens/SleepTimerEdit.py, Meniu > Standby si repornire); in web: cardul Sleep Timer
-# din /power (HdsWebControl/alimentare_web.py, POST /api/power-auto). Ambele folosesc numai functiile de aici.
+# Settings: config.usage.hds_oprire_auto (minutes, "0" = No, factory default No) and config.usage.hds_oprire_auto_fel
+# ("standby" or "shutdown", same values and texts as for scheduled shutdown; factory default Standby). On TV: two
+# rows in the Sleep Timer screen (Screens/SleepTimerEdit.py, Menu > Standby and restart); in web: Sleep Timer card
+# in /power (HdsWebControl/alimentare_web.py, POST /api/power-auto). Both use only the functions here.
 #
-# Cum merge (porneste(session) din mytest.py):
-# - un ascultator de taste inaintea tuturor hartilor (prioritatea protectiei ecranului, Screens/ScreenSaver.py) tine
-#   minte ora ultimei taste (ceasul monoton: ora corectata la pornire nu-l strica); un singur ceas, pornit pe timpul ramas;
-# - la vreme: daca se inregistreaza ceva, incepe o inregistrare sau o comutare in mai putin de INREGISTRARE_CURAND_S,
-#   lucreaza ceva in fundal sau se instaleaza pachete, se amana cu AMANARE_S;
-# - receptorul in standby: cu Standby nu e nimic de facut; cu Oprire completa se opreste fara intrebare (nu se uita
-#   nimeni), prin TryQuitMainloop 1;
-# - altfel o fereastra cu numaratoare de NUMARATOARE_S: „... Apasă orice tastă ca receptorul să rămână pornit.” Orice
-#   tasta o inchide si reia intervalul intreg (tasta nu face altceva). La sfarsit, verificarile din nou, apoi Standby sau
-#   TryQuitMainloop 1 (cu textul de oprire pe ecran, Screens/Standby.py).
-# Partea de sus nu importa enigma: se probeaza pe PC.
+# How it works (starts(session) from mytest.py):
+# - a key listener before all maps (screen saver priority, Screens/ScreenSaver.py) remembers the time of the last
+#   key (monotonic clock: the time corrected at boot does not break it); a single clock, started on the remaining time;
+# - weather: if something is recording, a recording or switch starts in less than INREGISTRARE_CURAND_S, something is working in
+#   the background, or packages are being installed, it is postponed by AMANARE_S;
+# - receiver in standby: with Standby there is nothing to do; with Full Shutdown it shuts down without a prompt (no one is
+#   watching), via TryQuitMainloop 1;
+# - otherwise a window with a countdown of NUMARATOARE_S: "... Press any key for the receiver to remain on." Any key
+#   closes it and resumes the entire interval (the key does nothing else). At the end, checks again, then Standby or
+#   TryQuitMainloop 1 (with the shutdown text on screen, Screens/Standby.py).
+# The top part does not import enigma: it is tested on PC.
 
 from __future__ import absolute_import
 
@@ -41,7 +41,7 @@ FEL_IMPLICIT = "standby"
 AMANARE_S = 300
 INREGISTRARE_CURAND_S = 900
 NUMARATOARE_S = 60
-# prioritatea ascultatorului de taste: aceeasi cu a protectiei ecranului (cel mai mic int pe 32 de biti)
+# key listener priority: same as screen saver (smallest 32-bit int)
 PRIO_TASTE = -0x7FFFFFFF - 1
 STEAG_APASAT = 0
 STEAG_ELIBERAT = 1
@@ -51,7 +51,7 @@ _S = {"sesiune": None, "ultima": None, "ceas": None, "legatura": None, "legat": 
 
 
 def N_(text):
-	"""Marcaj pentru xgettext; textul se traduce la folosire."""
+	"""Marker for xgettext; text is translated upon use."""
 	return text
 
 
@@ -66,10 +66,10 @@ def _jurnal(text):
 	print("[HdsOprireAutomata] %s" % text)
 
 
-# ---------------------------------------------------------------- setarile
+# ---------------------------------------------------------------- settings
 
 def textMinute(minute):
-	"""„Nu”, „după 1 oră”, „după 2 ore”..."""
+	""""No", "after 1 hour", "after 2 hours"..."""
 	minute = int(minute)
 	if minute <= 0:
 		return _t("Nu")
@@ -81,7 +81,7 @@ def textMinute(minute):
 
 
 def textFel(fel, SystemInfo=None):
-	"""Acelasi text ca butonul verde al opririi programate (Standby / Deep Standby / Shutdown)."""
+	"""Same text as the green button of the scheduled shutdown (Standby / Deep Standby / Shutdown)."""
 	try:
 		from Components import HdsAlimentare
 		return HdsAlimentare.textActiune(fel, SystemInfo)
@@ -98,7 +98,7 @@ def alegeriFel(SystemInfo=None):
 
 
 def initConfig(config=None):
-	"""config.usage.hds_oprire_auto si hds_oprire_auto_fel, facute o singura data. Intoarce config.usage."""
+	"""config.usage.hds_oprire_auto and hds_oprire_auto_fel, done only once. Returns config.usage."""
 	if config is None:
 		from Components.config import config
 	from Components.config import ConfigSelection, ConfigSubsection
@@ -125,8 +125,8 @@ def fel(config=None):
 
 
 def seteaza(minute_noi=None, fel_nou=None, config=None, configfile=None):
-	"""Aceeasi schimbare pe televizor si din web. Valorile straine nu schimba nimic: ValueError cu textul pentru om.
-	Salveaza setarile (configfile.save) cand s-a schimbat ceva. Intoarce True daca s-a schimbat ceva."""
+	"""Same change on TV and from web. Foreign values change nothing: ValueError with text for humans. Saves
+	settings (configfile.save) when something has changed. Returns True if something changed."""
 	u = initConfig(config)
 	if minute_noi is not None and str(minute_noi) not in [str(m) for m in MINUTE]:
 		raise ValueError(_t("Intervalul ales nu e unul dintre cele de pe televizor."))
@@ -152,7 +152,7 @@ def seteaza(minute_noi=None, fel_nou=None, config=None, configfile=None):
 
 
 def urmatoareaValoare(valori, valoare, pas=1):
-	"""Valoarea de dupa (sau dinainte, pas=-1) in lista, in cerc; prima cand valoarea nu e in lista."""
+	"""Value after (or before, pas=-1) in the list, in a circle; first when the value is not in the list."""
 	valori = [str(v) for v in valori]
 	try:
 		i = valori.index(str(valoare))
@@ -162,7 +162,7 @@ def urmatoareaValoare(valori, valoare, pas=1):
 
 
 def ramasS(acum=None):
-	"""Secundele pana la oprire (fara taste de acum incolo), None cand e oprita sau inca nepornita."""
+	"""Seconds until shutdown (no keys from now on), None when it is off or not yet started."""
 	m = minute()
 	if not m or _S["ultima"] is None:
 		return None
@@ -171,7 +171,7 @@ def ramasS(acum=None):
 
 
 def descriere(config=None, SystemInfo=None):
-	"""Randul de stare: „Oprire automată: după 2 ore fără nicio tastă (Standby).” sau „Oprirea automată este oprită.”"""
+	"""Status line: "Automatic shutdown: after 2 hours without any key (Standby)." or "Automatic shutdown is off.\""""
 	m = minute(config)
 	if not m:
 		return _t("Oprirea automată este oprită.")
@@ -179,7 +179,7 @@ def descriere(config=None, SystemInfo=None):
 
 
 def stare(config=None, SystemInfo=None):
-	"""Pentru pagina web (GET /api/power): valorile, alegerile si cat a ramas."""
+	"""For the web page (GET /api/power): values, choices, and time remaining."""
 	initConfig(config)
 	r = ramasS()
 	return {
@@ -192,10 +192,10 @@ def stare(config=None, SystemInfo=None):
 	}
 
 
-# ---------------------------------------------------------------- de ce se amana
+# ---------------------------------------------------------------- why it is postponed
 
 def motivAmanare(sesiune, acum=None, job_manager=None, instalare=None):
-	"""Textul motivului pentru care oprirea se amana, sau "" cand se poate face acum."""
+	"""Text of the reason why shutdown is postponed, or "" when it can be done now."""
 	acum = time.time() if acum is None else acum
 	nav = getattr(sesiune, "nav", None)
 	if nav is not None:
@@ -243,15 +243,15 @@ def _inStandby():
 		return False
 
 
-# ---------------------------------------------------------------- ceasul si tastele
+# ---------------------------------------------------------------- clock and keys
 
 def porneste(session):
-	"""Din mytest.py, dupa ce s-a facut sesiunea. Nu arunca."""
+	"""From mytest.py, after the session is created. Does not raise."""
 	try:
 		u = initConfig()
 		_S["sesiune"] = session
 		if not _S["pornit"]:
-			# setarea schimbata pe televizor sau din web: intervalul se socoteste de atunci
+			# setting changed on TV or from web: interval is calculated from then
 			u.hds_oprire_auto.addNotifier(_laSchimbare, initial_call=False)
 		_S["pornit"] = True
 		_S["ultima"] = monotonic()
@@ -262,18 +262,18 @@ def porneste(session):
 
 
 def _laSchimbare(_element=None):
-	"""Setarea schimbata (televizor sau web): intervalul se socoteste de acum."""
+	"""Setting changed (TV or web): interval is calculated from now."""
 	if _S["pornit"]:
 		_S["ultima"] = monotonic()
 		_rearmeaza()
 
 
 def laTrezire(temporizator=False):
-	"""Trezirea de om reia intervalul; un temporizator pastreaza termenul ales."""
+	"""Human wake-up resumes the interval; a timer keeps the chosen deadline."""
 	if not _S["pornit"] or temporizator:
 		return
 	_S["ultima"] = monotonic()
-	# Invalidam raspunsul inainte de close, inclusiv daca vine dupa o alta intrebare.
+	# We invalidate the response before close, including if it comes after another question.
 	_S["cerere"] = None
 	dlg, _S["intrebare"] = _S["intrebare"], None
 	if dlg is not None:
@@ -325,8 +325,8 @@ def _rearmeaza(secunde=None):
 
 
 def _tasta(key, flag):
-	"""Orice tasta socoteste timpul de la capat. Cu fereastra numaratorii pe ecran, tasta numai o inchide: apasarea si
-	celelalte steaguri ale aceleiasi taste (repetare, tinere, eliberare) se opresc aici."""
+	"""Any key counts time from the beginning. With the countdown window on screen, the key only closes it:
+	the press and other flags of the same key (repeat, hold, release) stop here."""
 	_S["ultima"] = monotonic()
 	if _S["inghite"] is not None:
 		if key == _S["inghite"]:
@@ -372,7 +372,7 @@ def _vremea():
 			_jurnal("din standby, oprire completa dupa %d min fara taste" % minute())
 			_faOprirea("shutdown")
 		else:
-			_rearmeaza(minute() * 60)   # deja in standby: nimic de facut pana la urmatoarea tasta
+			_rearmeaza(minute() * 60)   # already in standby: nothing to do until the next key
 		return
 	_intreaba(f)
 
@@ -387,7 +387,7 @@ def textIntrebare(f, m=None):
 
 
 def textDeCand(m):
-	"""„de o oră”, „de 2 ore”..."""
+	""""for an hour", "for 2 hours"..."""
 	if m == 60:
 		return _t("de o oră")
 	if m % 60 == 0:
@@ -396,7 +396,7 @@ def textDeCand(m):
 
 
 def _ascundeProtectia():
-	"""Fereastra numaratorii nu ramane sub protectia ecranului (Screens/ScreenSaver.py)."""
+	"""The countdown window does not remain under the screen saver (Screens/ScreenSaver.py)."""
 	try:
 		from Screens.InfoBar import InfoBar
 		ib = InfoBar.instance

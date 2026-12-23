@@ -2,14 +2,14 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HD Satelit - Data, ora și fusul orar
-# Implementare 100% curată bazată pe Dreambox upstream
+# HD Satelit - Date, time and timezone
+# 100% clean implementation based on upstream Dreambox.
 #
-# setările și sincronizarea stau acum în Components/HdsCeas.py și pornesc odată cu
-# enigma2 (mytest.py), nu la deschiderea acestui ecran. NTP chiar merge (ntpdate sau ntpd din BusyBox, fără să oprească
-# pornirea când nu e rețea), ora din transponder mută ceasul cât ora nu e confirmată (lib/dvb/dvbtime.cpp), iar ora se
-# salvează periodic în fake-hwclock. „Manual” (nu făcea nimic) a ieșit; implicit e „Internet, apoi transponder”.
-# Aceleași setări și aceeași stare în interfața web: /clock (HdsWebControl/ceas_web.py).
+# Settings and synchronization now reside in Components/HdsCeas.py and start with enigma2
+# (mytest.py), not upon opening this screen. NTP actually works (ntpdate or ntpd from BusyBox, without stopping boot when there is
+# no network), the transponder time adjusts the clock as long as the time is not confirmed (lib/dvb/dvbtime.cpp), and the time
+# is saved periodically to fake-hwclock. "Manual" (which did nothing) has been removed; the default is "Internet, then
+# transponder". Same settings and state in the web interface: /clock (HdsWebControl/ceas_web.py).
 
 import time
 from .Screen import Screen
@@ -22,10 +22,10 @@ from Tools.HdsFormatOra import textOra
 
 HdsCeas.initConfig()
 
-# tm_wday: 0 = luni. Numele zilelor au traducere in toate limbile imaginii; lunile nu, deci data e cu cifre, ca in
-# interfata web (/clock). %A si %B din strftime ar iesi in limba sistemului (C), adica in engleza.
+# tm_wday: 0 = months. Day names have translations in all image languages; months do not, so the date is with digits, like in the
+# web interface (/clock). %A and %B from strftime would come out in the system language (C), i.e., in English.
 def N_(text):
-	"""Marcaj pentru xgettext (--keyword=N_), fara efect: numele se traduc la folosire."""
+	"""Marker for xgettext (--keyword=N_), no effect: names are translated upon use."""
 	return text
 
 
@@ -33,15 +33,15 @@ _ZILE = (N_("Monday"), N_("Tuesday"), N_("Wednesday"), N_("Thursday"), N_("Frida
 
 
 def textDataOra(t):
-	"""„Duminică, 27.12.2026, 03:22:10” din time.struct_time; fara linie lunga, data si ora despartite prin virgula."""
+	""""Sunday, 27.12.2026, 03:22:10" from time.struct_time; without long line, date and time separated by comma."""
 	return "%s, %s" % (_(_ZILE[t.tm_wday]), textOra("%d.%m.%Y, %H:%M:%S", t))
 
 
-# Skinul ecranului dupa marimea textului (config.osd.fontscale, skin.py mareste fontul, nu si caseta): tastele colorate
-# se latesc si cresc cu procentul (la 115 % "Sincronizeaza acum" trecea pe doua randuri si se taia), iar randul cu ora
-# receptorului creste (cozile literelor se taiau). Un text care incape la 100 % incape si marit. Valorile din lista au
-# secondfont dat, ca sa creasca si ele cu procentul: Regular 20, aproape cat etichetele (22), ca in listele de setari ale
-# skinului (32 / 30); cu Regular 16 (cat punea C++-ul fara el) valorile erau mult mai mici decat etichetele.
+# Screen skin based on text size (config.osd.fontscale, skin.py scales the font, not the box): colored buttons widen
+# and grow with the percentage (at 115 % "Sync now" would go to two lines and get cut off), and the receiver time row
+# grows (letter tails were cut off). A text that fits at 100 % also fits when enlarged. Values in the list have
+# secondfont set, so they also grow with the percentage: Regular 20, almost like the labels (22), as in the skin's settings
+# lists (32 / 30); with Regular 16 (what C++ put without it) the values were much smaller than the labels.
 SKIN_TIME = """
 	<screen resolution="1920,1080" position="center,center" size="900,560" title="Data, ora și fusul orar">
 		<widget name="config" position="30,30" size="840,270" scrollbarMode="showOnDemand" font="Regular;22" secondfont="Regular;20" itemHeight="38" />
@@ -55,7 +55,7 @@ SKIN_TIME = """
 
 
 def skinTime(procent=None):
-	"""Skinul ecranului la marimea textului data (implicit cea aleasa); la 100 % (si sub) cel de dinainte."""
+	"""Screen skin at the given text size (default is the chosen one); at 100 % (and below) the previous one."""
 	if procent is None:
 		try:
 			import skin
@@ -108,7 +108,7 @@ class Time(Screen, ConfigListScreen):
 		self.list = []
 		if "timezone" in config.content.items:
 			self.list.append(getConfigListEntry(_("Fus orar"), config.timezone.val))
-			# Da = fusul se afla dupa internet la fiecare pornire; un fus ales aici il trece singur pe Nu (Components/HdsFusTara.py)
+			# Yes = timezone is found via internet at every boot; a timezone chosen here automatically switches it to No (Components/HdsFusTara.py)
 			automat = config.timezone.content.items.get("automat")
 			if automat is not None:
 				self.list.append(getConfigListEntry(_("Fus orar după internet"), automat))
@@ -136,7 +136,7 @@ class Time(Screen, ConfigListScreen):
 		self["stare"].setText("\n".join(r for r in randuri if r))
 
 	def _fusAlesPeLoc(self):
-		"""omul a schimbat fusul in lista: randul Fus orar dupa internet trece pe loc pe Nu (se vede inainte de Salveaza)"""
+		"""user changed the timezone in the list: the "Timezone via internet" row switches immediately to No (visible before Save)"""
 		if "timezone" not in config.content.items:
 			return
 		cur = self["config"].getCurrent()
@@ -155,8 +155,8 @@ class Time(Screen, ConfigListScreen):
 		self.createSetup()
 
 	def syncNow(self):
-		# numele serverului e verificat și dat programului NTP ca un singur argument, fără interpretor de
-		# comenzi (Components/HdsCeas.py), în afara firului principal, cu limită de timp
+		# server name is verified and passed to the NTP program as a single argument, without command
+		# interpreter (Components/HdsCeas.py), outside the main thread, with a timeout
 		for x in self["config"].list:
 			x[1].save()
 		configfile.save()
@@ -164,7 +164,7 @@ class Time(Screen, ConfigListScreen):
 		self.updateCurrentTime()
 
 	def keySave(self):
-		# fusul ales de om ramane (config.timezone.automat Nu); Da pus acum porneste aflarea dupa internet
+		# timezone chosen by the user remains (config.timezone.automatic No); Yes set now starts finding via internet
 		afla = False
 		automat = config.timezone.content.items.get("automat") if "timezone" in config.content.items else None
 		if automat is not None:

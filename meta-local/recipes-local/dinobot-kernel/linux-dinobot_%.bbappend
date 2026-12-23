@@ -33,6 +33,8 @@
 KERNEL_EXTRA_ARGS:append:u57 = " CFLAGS_MODULE=-mlong-calls"
 KERNEL_EXTRA_ARGS:append:u571 = " CFLAGS_MODULE=-mlong-calls"
 KERNEL_EXTRA_ARGS:append:u53 = " CFLAGS_MODULE=-mlong-calls"
+KERNEL_EXTRA_ARGS:append:u55 = " CFLAGS_MODULE=-mlong-calls"
 MACHINE_KERNEL_PR:append:u57 = ".hds1"
 MACHINE_KERNEL_PR:append:u571 = ".hds1"
 MACHINE_KERNEL_PR:append:u53 = ".hds1"
+MACHINE_KERNEL_PR:append:u55 = ".hds1"
