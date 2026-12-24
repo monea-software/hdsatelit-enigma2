@@ -16,7 +16,7 @@ Imaginea gata construită și pașii de instalare de pe stick: https://stb.hdsat
 | `skin/usr/` | skinul HDSatelit (rețeta `hdsatelit-skin`) |
 
 Sunt fișierele din care s-a construit versiunea 0.8.2. Arborele git al dosarului `enigma2/` este
-`99548bdff9f4097304e272a75254eb500e511d1e`, același cu cel construit (`git rev-parse HEAD:enigma2`). Depozitul are câte un comit pe versiune.
+`e5b8a3e51c16deabd5ec5cd636e25d26461ebd14`, același cu cel construit (`git rev-parse HEAD:enigma2`). Depozitul are câte un comit pe versiune.
 
 ## Construirea
 
@@ -71,7 +71,7 @@ navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-22 19:58:41 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2026-12-24 01:15:59 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` adaugă și fișierele pe care `.gitignore` din cod le-ar sări; `git config` e numai pentru `git commit` pe un
@@ -138,7 +138,7 @@ https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `99548bdff9f4097304e272a75254eb500e511d1e`,
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `e5b8a3e51c16deabd5ec5cd636e25d26461ebd14`,
 the same as the one that was built (`git rev-parse HEAD:enigma2`). The repository has one commit per version.
 
 ## Building
@@ -195,7 +195,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-22 19:58:41 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2026-12-24 01:15:59 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`
@@ -281,13 +281,13 @@ contact@hdsatelit.com
 | `h9se` | `h9se` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `hd51` | `hd51` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `hds-ceas-pornire` | `hds-ceas-pornire` | `v0.8.2-corectura1` | `b99e8ff27831` | `b45ed574c8d9` |
-| `multibox` | `multibox` | `v0.8.1-strat-0d46d39453ad` | `f378e3981e2e` | `0d46d39453ad` |
+| `multibox` | `multibox` | `v0.8.2-multiboxse` | `b99e8ff27831` | `c50f6f02cd85` |
 | `multiboxpro` | `multiboxpro` | `v0.8.2-multiboxpro` | `b99e8ff27831` | `1dc7efe29df5` |
-| `multiboxse` | `multiboxse` | `v0.8.1-strat-0d46d39453ad` | `f378e3981e2e` | `0d46d39453ad` |
+| `multiboxse` | `multiboxse` | `v0.8.2-multiboxse` | `b99e8ff27831` | `c50f6f02cd85` |
 | `mutant51` | `mutant51` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
-| `novaler4k` | `novaler4k` | `v0.8.1-strat-0d46d39453ad` | `f378e3981e2e` | `0d46d39453ad` |
+| `novaler4k` | `novaler4k` | `v0.8.2-multiboxse` | `b99e8ff27831` | `c50f6f02cd85` |
 | `novaler4kpro` | `novaler4kpro` | `v0.8.2-multiboxpro` | `b99e8ff27831` | `1dc7efe29df5` |
-| `novaler4kse` | `novaler4kse` | `v0.8.1-strat-0d46d39453ad` | `f378e3981e2e` | `0d46d39453ad` |
+| `novaler4kse` | `novaler4kse` | `v0.8.2-multiboxse` | `b99e8ff27831` | `c50f6f02cd85` |
 | `protek4kx2` | `protek4kx2` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `pulse4k` | `pulse4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `pulse4kmini` | `pulse4kmini` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -336,8 +336,8 @@ contact@hdsatelit.com
 
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
-| `enigma2` | `99548bdff9f4097304e272a75254eb500e511d1e` |
-| `meta-local` | `87ea6aab77d6ca12fca96067530712d0e3e4e6cc` |
+| `enigma2` | `e5b8a3e51c16deabd5ec5cd636e25d26461ebd14` |
+| `meta-local` | `d995b332b307d02180508fdee9fc9bbfaa5e89d3` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

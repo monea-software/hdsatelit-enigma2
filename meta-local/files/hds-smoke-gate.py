@@ -464,7 +464,6 @@ NOVALER_MACHINES = {'novaler4k': 'multibox', 'novaler4kpro': 'multiboxpro',
 
 
 MV200_MACHINES = {
-    **NOVALER_MACHINES,
     'zgemmah8se': 'h8se', 'zgemmah9combo': 'h9combo',
     'zgemmah9twinse': 'h9combose', 'zgemmah92hse': 'h9se',
     'pulse4k': 'pulse4k', 'pulse4kmini': 'pulse4kmini',
@@ -473,8 +472,8 @@ MV200_MACHINES = {
 
 
 def check_novaler_kernel(root, model):
-    if model in NOVALER_MACHINES:
-        return check_mv200_kernel(root, model)
+    # Novaler variant of the layer: the Novaler machines keep their own kernel (no NOK1212A 4.4.176 ABI).
+    return None
 
 
 def check_mv200_kernel(root, model):
