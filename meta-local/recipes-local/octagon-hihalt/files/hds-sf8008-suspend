@@ -1,0 +1,41 @@
+#!/bin/sh
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+# Diagnostic, nu remediere confirmata a ceasului fizic.
+# rc exporta runlevel inaintea apelului. Nu interogam utmp la oprire.
+
+hds_mesaj() {
+    printf '%s\n' "[HDS suspend SF8008] $*" >&2
+}
+
+hds_nod() {
+    hds_valoare=indisponibil
+    if [ -r "$2" ]; then
+        IFS= read -r hds_valoare < "$2" || :
+    fi
+    hds_mesaj "$1=$hds_valoare"
+}
+
+hds_mesaj "intrare runlevel=${runlevel-lipsa} RUNLEVEL=${RUNLEVEL-lipsa} actiune=${1-lipsa}"
+case "${runlevel-}" in
+    0) ;;
+    *) hds_mesaj "ramura=omisa"; exit 0 ;;
+esac
+
+# Pastram pregatirea furnizorului si continuarea chiar daca sysfs este deja montat.
+mount -t sysfs sys /sys
+hds_montare=$?
+hds_mesaj "sysfs=$hds_montare"
+hds_nod afisaj /proc/stb/fp/power4x7suspend
+hds_nod culoare /proc/stb/fp/ledsuspendledcolor
+hds_nod trezire /proc/stb/fp/wakeup_time
+hds_nod wol /proc/stb/power/wol
+hds_ora=$(date +%s 2>/dev/null) || hds_ora=indisponibil
+# O data plauzibila nu este o dovada a sincronizarii orei.
+hds_mesaj "ora_epoch=$hds_ora"
+hds_mesaj "ramura=hihalt"
+/usr/bin/hihalt
+hds_rezultat=$?
+hds_mesaj "revenire_hihalt=$hds_rezultat"
+# Lasam rc sa continue exact ca in contractul original, inclusiv dupa eroare.
+exit "$hds_rezultat"
