@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+// Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+// HK1 BOX S905X3 (Amlogic S905X3, 4 GB, placa de referinta u219, Ethernet gigabit cu PHY extern RTL8211F, fara tuner).
+// Scris de HD Satelit (AML1312A, 13.12.2026) peste dts-ul generic CoreELEC sm1_s905x3_4g_1gbit din acelasi nucleu
+// (oe-alliance-kernels/linux-amlogic, common_drivers), asa cum dts-ul GT Combo din arch/ include pe cel din common_drivers.
+// Valorile cutiei au fost citite de pe un HK1 BOX (fdt.dtb al Androidului: amlogic-dt-id sm1_s905x3_u219, memorie
+// 0xed800000, ethernet internal_phy = 0 cu mc_val 0x1621 = RGMII, PHY 0x001cc916 = RTL8211F); de aici numai diferentele.
+// compatible are „hk1,hk1box” ca garda de model (HdsPazaModel, enigma2.sh) sa recunoasca placa; „amlogic, g12a” ramane
+// numele familiei pe care il cer driverele Amlogic.
+#include "../../../../../common_drivers/arch/arm64/boot/dts/amlogic/sm1_s905x3_4g_1gbit.dts"
+
+/ {
+	model = "HK1 BOX S905X3";
+	compatible = "hk1,hk1box", "amlogic, g12a";
+	coreelec-dt-id = "sm1_s905x3_hk1box";
+
+	/* Demuxul Amlogic (adaptorul DVB 0) fara niciun port TS: cutia n-are tuner, iar tunerele USB si SAT>IP intra prin
+	 * gtx_vtuner in demuxul software de pe acest adaptor. Portul ts1 paralel din dtsi-ul comun e scos: pinii lui (GPIOZ)
+	 * sunt pe HK1 BOX ai Ethernetului RGMII. aml_dvb.c citeste tsN numai daca exista. */
+	dvb-demux {
+		status = "okay";
+		/delete-property/ ts1;
+		/delete-property/ ts1_control;
+		/delete-property/ ts1_invert;
+		/delete-property/ pinctrl-names;
+		/delete-property/ pinctrl-0;
+	};
+};
+
+&demux {
+	status = "okay";
+};
+
+&amhdmitx {
+	vend_data {
+		vendor_name = "HK1";
+		product_desc = "HK1 BOX";
+	};
+};

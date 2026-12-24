@@ -1,134 +1,47 @@
-# HD Satelit 0.8.2 beta pentru Amiko Viper 4K V20
+**English** · [Română](README.ro.md) · [Italiano](README.it.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Polski](README.pl.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [العربية](README.ar.md)
 
-Sursa imaginii Enigma2 HD Satelit 0.8.2 (beta) pentru receptorul de satelit Amiko Viper 4K V20, făcută de Monea
-Software pentru HD Satelit. Interfața e enigma2 pe Python 3, cu skinul HDSatelit și interfața web proprie.
+# HD Satelit: Enigma2 for receivers, media players, Windows, Linux, standalone OS and TVs
 
-Imaginea gata construită și pașii de instalare de pe stick: https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
+**Version 0.8.2 beta**
 
-[English below](#hd-satelit-082-beta-for-the-amiko-viper-4k-v20)
+HD Satelit is a free Enigma2 image: the software that a satellite, cable or terrestrial TV receiver runs on. You install
+it on your receiver and you have live TV, the TV guide, recordings, subtitles, radio and apps in one place, on the TV and
+in the browser of your phone or computer. The same interface also runs on media players and on computers. HD Satelit
+is made by Monea Software.
 
-## Ce e în depozit
-
-| Dosarul | Ce conține |
+| Where | Now |
 |---|---|
-| `enigma2/` | codul imaginii: enigma2 și modulele HD Satelit (rețeta `enigma2-hdsatelit`) |
-| `meta-local/` | stratul OpenEmbedded HD Satelit: distribuția `hdsatelit`, imaginea `hdsatelit-image` și celelalte rețete |
-| `skin/usr/` | skinul HDSatelit (rețeta `hdsatelit-skin`) |
+| Satellite, cable and terrestrial receivers | dozens of models from Vu+, Dreambox, Zgemma, Octagon, Amiko, GigaBlue, Qviart, AB-COM and other manufacturers: beta on most of them, alpha on the others ([list of receivers](https://stb.hdsatelit.com/en/receptoare/)) |
+| Media players and TV boxes | alpha: GT Media GT Combo C20, STARNET Twin 4000, XConn X-Cyber; in progress: HK1 BOX S905X3, HK1 RBOX R1, Mecool K5 |
+| Windows | alpha ([HD Satelit for PC](https://stb.hdsatelit.com/en/pc/)) |
+| Linux | alpha ([HD Satelit for PC](https://stb.hdsatelit.com/en/pc/)) |
+| HD Satelit OS, the standalone system for computers | in progress |
+| TVs | in progress; for now, a smart TV with an IPTV app can play the channels of your receiver ([how to do it](https://stb.hdsatelit.com/en/ajutor/12-telefonul-si-interfata-web/playlisturi-pentru-playerele-din-casa/)) |
 
-Sunt fișierele din care s-a construit versiunea 0.8.2. Arborele git al dosarului `enigma2/` este
-`99548bdff9f4097304e272a75254eb500e511d1e`, același cu cel construit (`git rev-parse HEAD:enigma2`). Depozitul are câte un comit pe versiune.
+Beta: it runs and testing goes on, so you may still find mistakes. Alpha: for testers only, because testing is just
+beginning. In progress: there is nothing to download yet.
 
-## Construirea
+## Download
 
-Pe Linux, Ubuntu 24.04 (sau un container cu el), cu pachetele de la sfârșitul secțiunii, cu localizarea
-`en_US.UTF-8` și cu `/bin/sh` legat la `bash`. Receptorul: mașina `u57`, numele imaginii `viper4kv20`. Memoria:
-navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
+- **For your receiver:** find the model in the [list of receivers](https://stb.hdsatelit.com/en/receptoare/). It
+  shows how far each one has got, and the page of the model has the image and the installation steps.
+- **For Windows and Linux:** [HD Satelit for PC](https://stb.hdsatelit.com/en/pc/).
+- **Which models already have the new version:** the [launch list](https://stb.hdsatelit.com/en/lansare/).
+- **Everything about the image:** the website, [stb.hdsatelit.com](https://stb.hdsatelit.com/en/).
 
-1. Mediul de construire OE-Alliance, ramura `6.0`, la comiterea folosită:
+## Help and forum
 
-   ```
-   git clone -b 6.0 https://github.com/oe-alliance/build-enviroment.git
-   cd build-enviroment
-   git checkout 1535ababccf743f9936117cee074ce1863fc829f
-   git submodule update --init --recursive
-   ```
-
-   Comiterile submodulelor la construire:
-
-   | Submodulul | Comiterea |
-   |---|---|
-   | `bitbake` | `1763256342ae4d7f8028e8222400c6fc8c24d4a3` |
-   | `meta-oe-alliance` | `87fb81188909919291203c000561328eff2468ef` |
-   | `meta-openembedded` | `533d0a63ac2a38e77746e32458e09461f12737b6` |
-   | `meta-qt5.15` | `1da7e2dd0b88ad95e4e3bab84d765d4f7efdb6e9` |
-   | `openembedded-core` | `ae5cafacec8e99c5a27fa5b3b378eefc595910ef` |
-
-2. Stratul HD Satelit în locul lui `meta-local`, apoi dosarul de construire (`builds/hdsatelit/release/u57`):
-
-   ```
-   rm -rf meta-local
-   cp -a /calea/spre/hdsatelit-enigma2/meta-local meta-local
-   make MACHINEBUILD=viper4kv20 DISTRO=hdsatelit init
-   ```
-
-   Pentru alt receptor pui mașina lui în locul lui `MACHINEBUILD=viper4kv20`, de pildă `make MACHINE=dm820 DISTRO=hdsatelit init`
-   (dosarul de construire e atunci `builds/hdsatelit/release/dm820`). Rețetele celorlalți producători din `meta-local/` le
-   sare singur BBMASK-ul din `conf/distro/hdsatelit.conf`, când stratul lor OE-Alliance nu e în `bblayers.conf`.
-
-   `make init` poate scrie „Remote branch HEAD not found” și „distro-versions repo not available, using fallback
-   versions”: sunt fără urmări. El pune în `site.conf` (în rădăcina mediului) `BB_NUMBER_THREADS` și `PARALLEL_MAKE`
-   cât numărul de procesoare; cu mai puțin de ~3 GB de memorie pe fir, coboară-le acolo (noi am construit cu 8).
-
-3. Sursele locale cerute de rețete: `enigma2-hdsatelit` ia codul din depozitul git `/hds/hdsatelit-image`, ramura
-   `main`, iar `hdsatelit-skin` ia skinul din `/hds/skin`:
-
-   ```
-   sudo mkdir -p /hds && sudo chown "$USER" /hds
-   cp -a /calea/spre/hdsatelit-enigma2/skin/usr /hds/skin
-   cp -a /calea/spre/hdsatelit-enigma2/enigma2 /hds/hdsatelit-image
-   cd /hds/hdsatelit-image
-   git init -b main
-   git config user.name "HD Satelit"
-   git config user.email build@hdsatelit.invalid
-   git add -A -f
-   GIT_COMMITTER_DATE="2026-12-22 19:58:41 +0200" git commit -m "HD Satelit 0.8.2"
-   ```
-
-   `-f` adaugă și fișierele pe care `.gitignore` din cod le-ar sări; `git config` e numai pentru `git commit` pe un
-   sistem fără nume git (numele nu intră în imagine). Data comiterii intră în `/etc/image-version`
-   (versiunea arătată pe receptor); cu data de mai sus iese la fel ca în imaginea publicată.
-
-4. Construirea:
-
-   ```
-   cd /calea/spre/build-enviroment/builds/hdsatelit/release/u57
-   source env.source
-   bitbake hdsatelit-image
-   ```
-
-   Rezultatul: `tmp/deploy/images/u57/hdsatelit-0.8.2-viper4kv20-<data>_mmc.zip`.
-
-Componentele fabricantului receptorului (driverele și bibliotecile Dinobot) sunt arhive binare închise. Le descarcă
-rețetele OE-Alliance la construire; nu sunt în acest depozit.
-
-Pachetele Ubuntu folosite pentru construire:
-
-```
-apt-get install -y python3-html5lib autoconf automake bison bzip2 chrpath cmake coreutils cpio curl cvs debianutils default-jre default-jre-headless diffstat flex g++ gawk gcc gcc-12 gcc-multilib g++-multilib gettext git gzip help2man info iputils-ping java-common libc6-dev libc6-dev-i386 libglib2.0-dev libncurses-dev libperl4-corelibs-perl libproc-processtable-perl libsdl1.2-dev libserf-dev libtool libxml2-utils make ncurses-bin patch perl pkg-config psmisc python3 python3-git python3-jinja2 python3-pexpect python3-pip python3-setuptools quilt socat sshpass subversion tar texi2html texinfo unzip wget xsltproc xterm xz-utils zip zlib1g-dev zstd fakeroot lz4 git-lfs file locales
-```
-
-## Licența
-
-Codul din `enigma2/` are licența GNU GPL, versiunea 2 (GPL-2.0-only); textul licenței e în [LICENSE](LICENSE). El
-pornește din sursa enigma2 publicată de Dream Multimedia în starea din 14 septembrie 2011, derivată sub GPLv2 așa cum
-permite licența originală a acelei versiuni. Detalii în [enigma2/LICENSE](enigma2/LICENSE), textul original în
-[enigma2/LICENSE.original-2011](enigma2/LICENSE.original-2011), autorii în [enigma2/AUTHORS](enigma2/AUTHORS) și
-[enigma2/CREDITS](enigma2/CREDITS).
-
-Fiecare rețetă din `meta-local/` are licența scrisă în ea (`LICENSE = ...`); programele altora aduse de rețete au
-licența lor.
-Componentele HD Satelit `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin`, `hdsatelit-watchdog` și `hk1rboxr1-ddr` sunt publicate sub licența GPLv2, ca restul imaginii (hotărârea din
-23.10.2026). În rețetele versiunii 0.8.2 scrie încă `LICENSE = "CLOSED"`; se corectează în versiunea următoare.
-Tot așa, nota din [enigma2/README.md](enigma2/README.md) după care skinul HDSatelit e „declarat deocamdată închis” nu
-mai e valabilă: skinul, din `skin/` și din `enigma2/HDSatelit/`, e sub GPLv2.
-
-„Enigma” și „Dreambox” sunt mărci ale Dream Property GmbH. HD Satelit e un proiect independent, fără legătură cu
-Dream Multimedia sau cu fabricantul receptorului.
-
-## Contact
-
-contact@hdsatelit.com
+- The [online help](https://stb.hdsatelit.com/en/ajutor/) explains every screen of the receiver and every page of the web
+  interface.
+- On the [forum](https://stb.hdsatelit.com/forum/) you can ask questions, report problems and suggest changes. You
+  write in your language and the others read in theirs. Please also give the model of your receiver and the version of
+  the image.
 
 ---
 
-# HD Satelit 0.8.2 beta for the Amiko Viper 4K V20
+## For developers
 
-Source code of the HD Satelit Enigma2 image 0.8.2 (beta) for the Amiko Viper 4K V20 satellite receiver, made by
-Monea Software for HD Satelit. The user interface is enigma2 on Python 3, with the HDSatelit skin and its own web
-interface.
-
-The ready-built image and the steps to install it from a USB stick:
-https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
+From here on, the page is about the source code: what is in this repository and how the image is built.
 
 ## What is in this repository
 
@@ -137,14 +50,19 @@ https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
 | `enigma2/` | the image code: enigma2 and the HD Satelit modules (recipe `enigma2-hdsatelit`) |
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
+| `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `99548bdff9f4097304e272a75254eb500e511d1e`,
-the same as the one that was built (`git rev-parse HEAD:enigma2`). The repository has one commit per version.
+The branch `main` has the newest published code of the image and, in `meta-local/`, the build layers of all the published
+models together, each file at its newest version. The git tree of the `enigma2/` folder is `e5b8a3e51c16deabd5ec5cd636e25d26461ebd14`,
+the same as the one that was built (`git rev-parse HEAD:enigma2`). Every published build has its own tag, with exactly
+the files it was made from. The table [Published models and variants](#published-models-and-variants),
+at the end of this page, says which tag belongs to which model: to build a model exactly as it was published, start from its tag and from the README there.
 
 ## Building
 
 On Linux, Ubuntu 24.04 (or a container running it), with the packages listed at the end of this section, the
-`en_US.UTF-8` locale and `/bin/sh` linked to `bash`. The receiver: machine `u57`, image name `viper4kv20`. Memory:
+`en_US.UTF-8` locale and `/bin/sh` linked to `bash`. The example below is for the Amiko Viper 4K V20:
+machine `u57`, image name `viper4kv20`; step 2 says how to choose another receiver. Memory:
 the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
 
 1. The OE-Alliance build environment, branch `6.0`, at the commit that was used:
@@ -195,7 +113,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-22 19:58:41 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2026-12-24 01:15:59 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`
@@ -212,7 +130,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
 
    The result: `tmp/deploy/images/u57/hdsatelit-0.8.2-viper4kv20-<date>_mmc.zip`.
 
-The receiver manufacturer's components (the Dinobot drivers and libraries) are closed binary archives. The OE-Alliance
+The receiver manufacturer's components (in the example, the Dinobot drivers and libraries) are closed binary archives. The OE-Alliance
 recipes download them during the build; they are not in this repository.
 
 The Ubuntu packages used for the build:
@@ -231,13 +149,15 @@ the authors in [enigma2/AUTHORS](enigma2/AUTHORS) and [enigma2/CREDITS](enigma2/
 
 Each recipe in `meta-local/` states its license (`LICENSE = ...`); the third-party programs brought in by the recipes
 keep their own licenses.
-The HD Satelit components `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin`, `hdsatelit-watchdog` and `hk1rboxr1-ddr` are published under the GPLv2 license, like the rest of the image
+The HD Satelit components `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin` and `hdsatelit-watchdog` are published under the GPLv2 license, like the rest of the image
 (decision of 23.10.2026). The recipes of version 0.8.2 still say `LICENSE = "CLOSED"`; this is corrected in the
 next version. Likewise, the note in [enigma2/README.md](enigma2/README.md) that the HDSatelit skin is "declared closed
 for now" no longer applies: the skin, in `skin/` and in `enigma2/HDSatelit/`, is under the GPLv2.
+The closed files brought in by `ssv6051-firmware` and `hk1rboxr1-ddr` belong to the chip manufacturers. They are not under the
+GPLv2: they are used as they are, without source code.
 
 "Enigma" and "Dreambox" are trademarks of Dream Property GmbH. HD Satelit is an independent project, not affiliated
-with Dream Multimedia or with the receiver manufacturer.
+with Dream Multimedia or with the receiver manufacturers.
 
 ## Contact
 
@@ -245,9 +165,9 @@ contact@hdsatelit.com
 
 <!-- HDS-MODELE:inceput -->
 
-## Modele si variante publicate / Published models and variants
+## Published models and variants
 
-| Cheie / Key | Masina / Machine | Eticheta / Tag | Imagine / Image | Strat / Layer |
+| Key | Machine | Tag | Image | Layer |
 |---|---|---|---|---|
 | `ax51` | `ax51` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `dagsmv200` | `dagsmv200` | `v0.8.1-strat-e5a992c01241` | `f378e3981e2e` | `e5a992c01241` |
@@ -333,12 +253,12 @@ contact@hdsatelit.com
 
 <!-- HDS-ARBORI:inceput -->
 
-## Arbori publicati / Published trees
+## Published trees
 
-| Dosar / Directory | Arbore git / Git tree |
+| Directory | Git tree |
 |---|---|
-| `enigma2` | `99548bdff9f4097304e272a75254eb500e511d1e` |
-| `meta-local` | `4f115f332be9ba66c5b1cf19a848803fb5aaf24a` |
+| `enigma2` | `e5b8a3e51c16deabd5ec5cd636e25d26461ebd14` |
+| `meta-local` | `6b6bbbe653f68f872e3b5b771db151aae4d69b79` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
