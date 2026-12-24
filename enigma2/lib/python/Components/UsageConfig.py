@@ -1279,6 +1279,13 @@ def InitUsageConfig():
 	except Exception as eroare:
 		print("[UsageConfig] HdsSamba: %s" % eroare)
 
+	# HD Satelit Windows (0.8.1): accesul din retea la programul de pe calculator, oprit din fabrica (Components/HdsAccesReteaPC.py)
+	try:
+		from Components import HdsAccesReteaPC
+		HdsAccesReteaPC.initConfig()
+	except Exception as eroare:
+		print("[UsageConfig] HdsAccesReteaPC: %s" % eroare)
+
 	# HDSatelit: track collection during viewing (off / only watched channel /
 	# entire transponder, untested), row in setup.xml and web page /search (Components/HdsPisteCanale.py).
 	try:

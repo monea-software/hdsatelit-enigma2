@@ -51,12 +51,11 @@ De aici încolo, pagina e despre codul sursă: ce e în acest depozit și cum se
 | `skin/usr/` | skinul HDSatelit (rețeta `hdsatelit-skin`) |
 | `pc/` | numai la etichetele programelor pentru calculator: cum se construiesc și componentele lor de la alții |
 
-Ramura `main` are codul cel mai nou publicat al imaginii și, în `meta-local/`, straturile de construire ale tuturor modelelor
-publicate la un loc, fiecare fișier la versiunea lui cea mai nouă. Arborele git al dosarului `enigma2/` este
-`e5b8a3e51c16deabd5ec5cd636e25d26461ebd14`, același cu cel construit (`git rev-parse HEAD:enigma2`). Fiecare construcție publicată are eticheta ei,
-cu exact fișierele din care a ieșit. Tabelul [Published models and variants](README.md#published-models-and-variants),
-de la sfârșitul paginii în engleză, spune ce etichetă are fiecare model: ca să construiești un model exact cum a
-fost publicat, pornești de la eticheta lui și de la README-ul de acolo.
+Sunt fișierele din care s-a construit versiunea 0.8.2. Arborele git al dosarului `enigma2/` este
+`87975b6bc9ae3b1c97808a9e996462419878957c`, același cu cel construit (`git rev-parse HEAD:enigma2`).
+Fiecare construcție publicată are eticheta ei. Tabelul [Published models and variants](README.md#published-models-and-variants),
+de la sfârșitul paginii în engleză, spune ce etichetă are fiecare model: ca să construiești unul, pornești de la
+eticheta lui și de la README-ul de acolo.
 
 ## Construirea
 

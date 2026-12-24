@@ -1,5 +1,0 @@
-# OE-Alliance 6.0, BSP MV200 din 29.11.2026.
-KV = "4.4.176"
-SRCDATE = "20261125"
-SRC_URI[md5sum] = "bbb1e73ed08be3c7b0fcb60ce156a853"
-SRC_URI[sha256sum] = "d6d5ad60fa6b7b80219ae4024195cfce697ac2e85d441f3b328bf51ea34b9fc1"

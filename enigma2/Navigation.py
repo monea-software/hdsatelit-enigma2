@@ -55,6 +55,24 @@ RAR_TAMPON_S = 0.5  # Eduard 23.11.2026: 2 pe secunda (IPF1 pusese 5)
 _EV_TAMPON = getattr(iPlayableService, "evBuffering", None)
 _EV_SERVICIU_NOU = tuple(e for e in (getattr(iPlayableService, "evStart", None), getattr(iPlayableService, "evEnd", None)) if e is not None)
 
+def _fluxFaraPlaca(ref):
+	"""PCL2412A: on a PC, the reference given to the native player for a network address kept as 1:0:1:...:http or for a recording (1:0:0:...:/file.ts):
+	type 1 needs the demultiplexer of a board, which a computer does not have; also for ServiceApp (5001-5003), when it is not there. A channel of the
+	tuner (no path) and any other reference come back unchanged."""
+	cale = (ref.getPath() or "").lower()
+	if ref.type not in (1, 5001, 5002, 5003) or not cale.startswith(("http://", "https://", "/")) or cale.endswith("/"):
+		return ref
+	from Components.HdsResursePC import pePC
+	if not pePC():
+		return ref
+	if ref.type != 1:
+		from Components.HdsIptvSurse import serviceAppPornit
+		if serviceAppPornit():
+			return ref
+	text = ref.toString()
+	return eServiceReference("4097" + text[text.index(":"):])
+
+
 class _MainLoop:
 	"""Queue plugin callbacks on the same reactor that drives the UI."""
 	def run_in_mainloop(self, callback, *args, **kwargs):
@@ -530,6 +548,8 @@ class Navigation:
 				native = referintaHlsNativa(playref)
 				if native is playref:
 					self._hdsHlsNativ = None
+			if native is playref and getattr(playref, "type", None) in (1, 5001, 5002, 5003):
+				native = _fluxFaraPlaca(playref)
 			if native is playref and getattr(playref, "type", None) == 5002:
 				native = self._hdsLinieLenta(playref)
 			if native is playref and getattr(playref, "type", None) in (5002, 4097):

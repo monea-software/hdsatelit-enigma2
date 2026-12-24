@@ -85,7 +85,7 @@ ET = '8001'
 GAZDA = '127.0.0.1'
 # 0.7.0: with the "Streams for other devices on the home network" setting enabled, the server listens on all interfaces
 # but only accepts private addresses (adresa_permisa); if disabled, only 127.0.0.1, as before.
-GAZDA_RETEA = '0.0.0.0'
+GAZDA_RETEA = os.environ.get('HDS_ASCULTA_ADRESA') or '0.0.0.0'  # WIN1112E: the tests on the computer listen only locally
 PORT = 8001
 SESIUNI_MAX = 2              # network clients (VLC, Kodi, phone, other receiver) suddenly
 # 0.7.8: receiver relays (Stream Relay for TV, DAB+, DVB-T2), requested from 127.0.0.1 or from the receiver's address

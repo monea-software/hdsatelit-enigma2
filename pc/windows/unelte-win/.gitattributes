@@ -1,0 +1,5 @@
+compileaza_dash.sh text eol=lf
+impacheteaza.sh text eol=lf
+sync_python.sh text eol=lf
+gstreamer-dash-seek.patch text eol=lf
+*.sh text eol=lf

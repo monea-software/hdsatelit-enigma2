@@ -1258,6 +1258,11 @@ class InfoBarChannelSelection:
 		# throw ValueError if we didn't first verify it is actually there.
 		if self.startupService in self.onShown:
 			self.onShown.remove(self.startupService)
+		# A desktop starts at its main menu; receiver startup choices stay stored unchanged.
+		import os
+		if os.name == "nt" and os.environ.get("HDS_PC") == "1":
+			self.mainMenu()
+			return
 		print('[InfoBar] startupService: alegere=%r lastservice=%r' % (config.usage.hds_pornire.value, config.tv.lastservice.value))
 		alegere = config.usage.hds_pornire.value
 		if not alegere:
@@ -3150,6 +3155,9 @@ class InfoBarSeek:
 		print("unpause")
 		if self.seekstate == self.SEEK_STATE_PLAY:
 			return 0
+		reia = getattr(self, "hdsReiaPc", None)     # InfoBarTimeshift
+		if reia is not None and reia():
+			return
 		self.setSeekState(self.SEEK_STATE_PLAY)
 
 	def doSeek(self, pts):
@@ -3624,6 +3632,7 @@ class InfoBarTimeshift:
 
 		ts.stopTimeshift()
 		self.timeshift_enabled = 0
+		self.hdsCurataPauza()
 
 		# disable actions
 		self.__seekableStatusChanged()
@@ -3646,6 +3655,45 @@ class InfoBarTimeshift:
 
 		if back:
 			self.ts_rewind_timer.start(200, 1)
+
+	def hdsReiaPc(self):
+		"""PCL2412A: on a PC what the pause of a tuner channel has saved cannot be shown yet (it needs the demultiplexer of a board), and going on left
+		an empty screen: the channel is opened again, from what is on air. True when done; False on a receiver and for anything else."""
+		ts = self.getTimeshift()
+		if ts is None or not self.timeshift_enabled or not ts.isTimeshiftActive():
+			return False
+		from Components.HdsResursePC import pePC
+		if not pePC():
+			return False
+		ref = self.session.nav.getCurrentlyPlayingServiceReference()
+		self.setSeekState(self.SEEK_STATE_PLAY)
+		ts.stopTimeshift()
+		self.timeshift_enabled = 0
+		self.session.nav.playService(ref, forceRestart = True)
+		self.hdsCurataPauza()
+		return True
+
+	def hdsCurataPauza(self):
+		"""PCL2412A: on a PC, the files of the pauses that are over (Windows does not delete an open file, so each pause left its own)."""
+		from Components.HdsResursePC import pePC
+		if not pePC():
+			return
+
+		def sterge():
+			import os
+			loc = config.usage.timeshift_path.value or "/media/hdd/"
+			try:
+				nume = [n for n in os.listdir(loc) if n.startswith("timeshift.")]
+			except OSError:
+				nume = []
+			for n in nume:
+				try:
+					os.remove(os.path.join(loc, n))
+				except OSError:
+					pass          # still in use: at the next pause
+		self.hdsCeasPauza = eTimer()
+		self.hdsCeasPauza.callback.append(sterge)
+		self.hdsCeasPauza.start(5000, True)
 
 	def rewindService(self):
 		self.setSeekState(self.makeStateBackward(int(config.seek.enter_backward.value)))

@@ -1166,6 +1166,13 @@ eServiceFactoryMP3::eServiceFactoryMP3()
 		for (unsigned int i = 0; i < sizeof(felurileFilmelor) / sizeof(felurileFilmelor[0]); ++i)
 			extensions.push_back(felurileFilmelor[i].extensie);
 		sc->addServiceFactory(eServiceFactoryMP3::id, this, extensions);
+#ifdef _WIN32
+		// Imported IPTV playlists also use these player IDs. The native Windows
+		// backend handles them when receiver-only external players are absent.
+		std::list<std::string> internetExtensions;
+		sc->addServiceFactory(5001, this, internetExtensions);
+		sc->addServiceFactory(5002, this, internetExtensions);
+#endif
 		// An explicit software choice survives a plugin replacing the ordinary player.
 		std::list<std::string> softwareExtensions;
 		sc->addServiceFactory(HDS_SOFTWARE_VIDEO_HANDLER, this, softwareExtensions);
@@ -1182,6 +1189,10 @@ eServiceFactoryMP3::~eServiceFactoryMP3()
 	if (sc)
 	{
 		sc->removeServiceFactory(eServiceFactoryMP3::id);
+#ifdef _WIN32
+		sc->removeServiceFactory(5001);
+		sc->removeServiceFactory(5002);
+#endif
 		sc->removeServiceFactory(HDS_SOFTWARE_VIDEO_HANDLER);
 	}
 }
@@ -1537,7 +1548,13 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 		if (sinkImagine)
 			g_object_set (G_OBJECT (m_gst_playbin), "video-sink", sinkImagine, NULL);
 		else
+		{
+			/* LNX1112A: PC (no dvbvideosink): without a board the picture is decoded by GStreamer, so GST_PLAY_FLAG_NATIVE_VIDEO
+			   (the sink takes the compressed video) is dropped, otherwise playbin cannot negotiate and the film does not start. */
+			flags &= ~0x40;
+			g_object_set (G_OBJECT (m_gst_playbin), "flags", flags, NULL);
 			eDebug("eServiceMP3::dvbvideosink is missing: playbin chooses the picture sink by rank");
+		}
 		/* Prefer the selected ALSA output when available. */
 		GstElement *sinkSunet = sinkSunetBluetooth();
 		if (!sinkSunet)
@@ -1666,6 +1683,7 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 		{
 			/* LOT2212Q: without its thread nothing would start or stop the film. The pipeline is still in NULL: it is dropped, and
 			   start() tells the player, as for a decoder without memory above. */
+			stopListeningToBus();
 			m_bus_notifier = 0;
 			gst_object_unref(m_fir->pipeline);
 			film.reset();
@@ -1682,6 +1700,7 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 
 eServiceMP3::~eServiceMP3()
 {
+	stopListeningToBus();
 	m_bus_notifier = 0;	/* the descriptor belongs to the bus, which goes away with the pipeline */
 	m_vorbire.reset();
 	if (m_state == stRunning)
@@ -2220,8 +2239,7 @@ RESULT eServiceMP3::stop()
 	}
 	/* nothing of GStreamer reaches this service any more; the film thread stops the pipeline */
 	m_poarta->inchide();
-	if (m_bus_notifier)
-		m_bus_notifier->stop();
+	stopListeningToBus();
 	std::unique_lock<std::mutex> l(m_fir->lacat);
 	m_fir->reper_ceas = -1;
 	++m_fir->generatie_ceas;
@@ -4262,10 +4280,26 @@ GstBusSyncReply eServiceMP3::gstBusSyncHandler(GstBus *bus, GstMessage *message,
 	return GST_BUS_PASS;
 }
 
+void eServiceMP3::stopListeningToBus()
+{
+	if (m_bus_notifier)
+		m_bus_notifier->stop();
+#ifdef _WIN32
+	/* before the film thread frees the bus: the number of a closed event may come back as a socket */
+	if (m_bus_eveniment > 0)
+		hds_poll_eveniment(m_bus_eveniment, 0);
+	m_bus_eveniment = -1;
+#endif
+}
+
 void eServiceMP3::listenToBus(GstBus *bus)
 {
 	GPollFD ready = { -1, 0, 0 };	/* left so when the bus has no descriptor (no free ones in the process) */
 	gst_bus_get_pollfd(bus, &ready);
+#ifdef _WIN32
+	m_bus_eveniment = (int)ready.fd;	/* a Windows event, not a socket */
+	hds_poll_eveniment(m_bus_eveniment, 1);
+#endif
 	m_bus_notifier = eSocketNotifier::create(eApp, ready.fd, eSocketNotifier::Read);
 	CONNECT(m_bus_notifier->activated, eServiceMP3::busReady);
 }

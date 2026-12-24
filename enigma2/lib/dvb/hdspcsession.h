@@ -24,6 +24,11 @@ void hdsPcLog(const char *fmt, ...);
 GstElement *hdsPcVideoSink();
 void hdsPcVideoClear();
 
+/* marimea ultimului cadru video predat ferestrei (0 = niciun cadru); folosita de eTSMPEGDecoder::getVideoWidth/Height pe imaginea pentru PC */
+long long hdsPcVideoPts();   /* PTS-ul (90 kHz) al ultimului cadru predat, 0 = niciunul */
+int hdsPcVideoWidth();
+int hdsPcVideoHeight();
+
 class eHdsPcSession
 {
 public:
