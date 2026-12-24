@@ -1,0 +1,18 @@
+Firmware proprietar pentru hardware USB. Nu este cod Enigma2.
+
+Si2165: extras ca date din driverul oficial Hauppauge 36075, fara executare.
+Sursa: https://hauppauge.s3.amazonaws.com/drivers/driver10_6_0_119_36075.exe
+Pagina producatorului: https://www.hauppauge.de/site/support/support_930.html
+Structura Linux: versiune 0x9a, 39 blocuri principale, CRC 0xcc0a, 5768 octeti.
+Antetul este verificat fata de argumentele incarcatorului din driverul producatorului.
+Copiile x86/x64 ale celor 5760 octeti de date sunt identice.
+SHA256 dvb-demod-si2165.fw: b8b4ce5996b9482401b47a29af8d2ffc8712292e13c47a03785985e5e40021e9
+
+XC3028: aceleasi surse si clasificare proprietara ca retetele firmware OE-Alliance.
+Sursa: https://github.com/BjornLee/linux-firmware
+Commit: 13f0b6bda7b567d29c747196aa65ad82b18651ca
+SHA256 xc3028-v27.fw: 33a29f7e684a018435aef36a3cdd7ef979ba0145f8069f412fa24a75ca45fad8
+SHA256 xc3028L-v36.fw: d9d46737eaa38217fa979c0132a68d5dfa6c1c73457893ea7e9fef0a00f856b4
+
+Clasificare: LicenseRef-Proprietary. Drepturile raman la producatorii firmware-ului.
+Acest fisier documenteaza provenienta, nu acorda drepturi suplimentare.

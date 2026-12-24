@@ -1,0 +1,38 @@
+From: Monea Software pentru HD Satelit
+Subject: [PATCH] armv7: nucleele generice in locul celor NEON pe 64 de biti
+
+CTranslate2 4.9.2 ia orice __ARM_NEON drept AArch64: pe armv7 (32 de biti, cu NEON) include
+cpu/vec_neon.h, care foloseste intrinseci care exista numai pe AArch64 (vaddvq_f32, vmaxvq_f32 ...),
+si nu se compileaza. Pe armv7 se aleg nucleele generice (cpu/vec.h); inmultirile de matrice raman pe
+ruy, care are nuclee NEON pe 32 de biti (int8 si float). Pe AArch64 nu se schimba nimic.
+
+Upstream-Status: Pending
+Signed-off-by: Monea Software pentru HD Satelit
+
+---
+diff --git a/src/cpu/cpu_isa.h b/src/cpu/cpu_isa.h
+index 4f42bdf..96dd66b 100644
+--- a/src/cpu/cpu_isa.h
++++ b/src/cpu/cpu_isa.h
+@@ -70,7 +70,7 @@ namespace ctranslate2 {
+   switch (cpu::get_cpu_isa()) {                               \
+     CPU_ISA_DEFAULT(cpu::CpuIsa::AVX, SINGLE_ARG(STMTS))      \
+   }
+-#elif defined(__ARM_NEON)
++#elif defined(__ARM_NEON) && defined(__aarch64__)
+ #  define CPU_ISA_DISPATCH(STMTS)                             \
+   switch (cpu::get_cpu_isa()) {                               \
+     CPU_ISA_DEFAULT(cpu::CpuIsa::NEON, SINGLE_ARG(STMTS))     \
+diff --git a/src/cpu/kernels.cc b/src/cpu/kernels.cc
+index c1f4855..66eda38 100644
+--- a/src/cpu/kernels.cc
++++ b/src/cpu/kernels.cc
+@@ -11,7 +11,7 @@
+ #elif defined(__AVX__)
+ #  define TARGET_ISA CpuIsa::AVX
+ #  include "cpu/vec_avx.h"
+-#elif (defined(__ARM_NEON) && !defined(CT2_WITH_CPU_DISPATCH)) || defined(USE_NEON)
++#elif (defined(__ARM_NEON) && defined(__aarch64__) && !defined(CT2_WITH_CPU_DISPATCH)) || defined(USE_NEON)
+ #  define TARGET_ISA CpuIsa::NEON
+ #  include "cpu/vec_neon.h"
+ #else

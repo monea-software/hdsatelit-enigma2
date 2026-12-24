@@ -1,0 +1,262 @@
+#!/bin/sh
+# Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# hds-servere-media (JLF1312A, 0.8.2): porneste si opreste serverele media optionale ale receptorului, pe care omul le
+# alege in Meniu > Setari > Retea > Servere media (Screens/HdsServereMedia.py) sau in pagina web /servere-media:
+#   dlna      MiniDLNA (implicit) sau Gerbera: televizorul si telefonul vad filmele, muzica si pozele (DLNA/UPnP);
+#   muzica    Navidrome: muzica in navigator si in aplicatiile Subsonic;
+#   filme     Jellyfin: filmele in navigator si in aplicatiile Jellyfin (numai pe receptoarele cu sistem pe 64 de biti).
+# Programele sunt pachetele lor din feed (minidlna, gerbera, navidrome, jellyfin-server); scriptul nu le schimba, numai
+# le da configurarea si dosarele. Starea omului sta in /etc/hds-servere-media:
+#   pornite         id-urile serverelor pornite, cate unul pe rand (raman pornite dupa repornire: /etc/init.d/hds-servere-media)
+#   dlna-motor      minidlna sau gerbera (lipsa = minidlna)
+#   dosare-video, dosare-muzica, dosare-poze   cate o cale pe rand; lipsa sau gol = dosarele gasite singure (movie/, music/,
+#                   picture/ de pe discurile si stickurile puse, si /media/hdd/movie ca la inregistrari)
+# Datele serverelor (baza de date, copertile) stau pe disc, nu in memoria interna: <primul disc Linux>/hds-servere-media/<id>;
+# fara disc numai DLNA porneste, cu datele in /var/lib/hds-servere-media/dlna (mici); Jellyfin si Navidrome cer disc.
+# Serverele pornesc cu prioritate mica (nice 15) si cu oom_score_adj 900: cand memoria se termina, nucleul opreste
+# serverul, nu interfata.
+#
+# Folosire: hds-servere-media start|stop|restart <id>   porneste/opreste si tine minte (pornite)
+#           hds-servere-media pornire|oprire             toate cele pornite (init.d)
+#           hds-servere-media stare                      id<TAB>pornit|oprit|lipsa<TAB>pid<TAB>port<TAB>program
+#           hds-servere-media dosare <video|muzica|poze> dosarele folosite acum, cate unul pe rand
+#           hds-servere-media date <id>                  dosarul de date ales
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+ETC=${HDS_SM_ETC:-/etc/hds-servere-media}
+RUN=${HDS_SM_RUN:-/var/run/hds-servere-media}
+MEDIA=${HDS_SM_MEDIA:-/media}
+VARLIB=${HDS_SM_VARLIB:-/var/lib/hds-servere-media}
+ROOT=${HDS_SM_ROOT:-}   # numai probele: radacina programelor
+NUME=$(cat /proc/sys/kernel/hostname 2>/dev/null || echo hdsatelit)
+IDS="dlna muzica filme"
+
+port() {
+	case "$1" in
+	dlna) if [ "$(motor)" = gerbera ]; then echo 49200; else echo 8200; fi ;;
+	muzica) echo 4533 ;;
+	filme) echo 8096 ;;
+	esac
+}
+
+motor() {
+	m=$(head -n1 "$ETC/dlna-motor" 2>/dev/null)
+	[ "$m" = gerbera ] && echo gerbera || echo minidlna
+}
+
+program() {
+	case "$1" in
+	dlna) if [ "$(motor)" = gerbera ]; then echo "$ROOT/usr/bin/gerbera"; else echo "$ROOT/usr/sbin/minidlnad"; fi ;;
+	muzica) echo "$ROOT/usr/bin/navidrome" ;;
+	filme) echo "$ROOT/usr/lib/jellyfin/jellyfin" ;;
+	esac
+}
+
+# discurile si stickurile montate sub /media (si /run/media), fara duplicate (acelasi dispozitiv montat de doua ori)
+montari() {
+	awk -v m="$MEDIA" '($2 ~ "^" m "/" || $2 ~ "^/run/media/") && $1 ~ "^/dev/" { if (!(($1) in v)) { v[$1]=1; print $2 "\t" $3 } }' /proc/mounts 2>/dev/null
+}
+
+# primul disc cu sistem de fisiere Linux (baza de date are nevoie de drepturi si de blocari de fisiere)
+discDate() {
+	montari | while IFS="	" read -r punct fs; do
+		case "$fs" in ext2|ext3|ext4|btrfs|xfs|f2fs) [ -w "$punct" ] && { echo "$punct"; break; } ;; esac
+	done
+}
+
+date_() {
+	d=$(discDate)
+	if [ -n "$d" ]; then echo "$d/hds-servere-media/$1"; else echo "$VARLIB/$1"; fi
+}
+
+dosare() {
+	f="$ETC/dosare-$1"
+	if [ -s "$f" ]; then
+		grep -v '^[[:space:]]*$' "$f" | while read -r c; do [ -d "$c" ] && echo "$c"; done
+		return
+	fi
+	case "$1" in
+	video) sub="movie video videos filme Movies Video" ;;
+	muzica) sub="music muzica Music audio" ;;
+	poze) sub="picture pictures poze Pictures photos" ;;
+	esac
+	montari | while IFS="	" read -r punct fs; do
+		for s in $sub; do [ -d "$punct/$s" ] && echo "$punct/$s"; done
+	done | awk '!v[$0]++'
+}
+
+pidfisier() { echo "$RUN/$1.pid"; }
+
+viu() {
+	p=$(cat "$(pidfisier "$1")" 2>/dev/null)
+	[ -n "$p" ] && [ -d "/proc/$p" ] && echo "$p"
+}
+
+blandete() {
+	# argumentele: pid
+	echo 900 > "/proc/$1/oom_score_adj" 2>/dev/null
+	renice -n 15 -p "$1" >/dev/null 2>&1
+}
+
+conf_minidlna() {
+	dd=$1
+	c="$dd/minidlna.conf"
+	{
+		echo "# scris de hds-servere-media; se rescrie la fiecare pornire"
+		echo "port=8200"
+		echo "friendly_name=HD Satelit ($NUME)"
+		echo "db_dir=$dd/cache"
+		echo "log_dir=$dd"
+		echo "log_level=general,artwork,database,inotify,scanner,metadata,http,ssdp,tivo=warn"
+		echo "inotify=yes"
+		echo "notify_interval=300"
+		echo "album_art_names=Cover.jpg/cover.jpg/AlbumArtSmall.jpg/albumartsmall.jpg/AlbumArt.jpg/albumart.jpg/Album.jpg/album.jpg/Folder.jpg/folder.jpg/Thumb.jpg/thumb.jpg/poster.jpg"
+		echo "serial=$(cat /sys/class/net/eth0/address 2>/dev/null | tr -d ':')"
+		echo "model_name=HD Satelit"
+		dosare video | while read -r d; do echo "media_dir=V,$d"; done
+		dosare muzica | while read -r d; do echo "media_dir=A,$d"; done
+		dosare poze | while read -r d; do echo "media_dir=P,$d"; done
+	} > "$c"
+	echo "$c"
+}
+
+porneste() {
+	id=$1
+	prog=$(program "$id")
+	[ -x "$prog" ] || { echo "lipsa $prog" >&2; return 3; }
+	[ -n "$(viu "$id")" ] && return 0
+	# Jellyfin si Navidrome tin baza si copertile numai pe disc (sute de MB): fara disc Linux montat nu pornesc
+	case "$id" in muzica|filme) [ -n "$(discDate)" ] || { echo "fara disc pentru $id" >&2; return 6; } ;; esac
+	dd=$(date_ "$id")
+	mkdir -p "$dd" "$RUN" || return 4
+	pf=$(pidfisier "$id")
+	log="$dd/server.log"
+	case "$id" in
+	dlna)
+		if [ "$(motor)" = gerbera ]; then
+			if [ ! -f "$dd/config.xml" ]; then
+				"$prog" --create-config --home "$dd" > "$dd/config.xml" 2>>"$log"
+				# numele vazut pe televizor si telefon, ca la MiniDLNA
+				sed -i "s#<name>Gerbera</name>#<name>HD Satelit ($NUME)</name>#" "$dd/config.xml"
+			fi
+			set --
+			for d in $(dosare video) $(dosare muzica) $(dosare poze); do set -- "$@" --add-file "$d"; done
+			# fara --daemon: pid-ul e al nostru (cu --daemon pidfile-ul nu se potrivea); portul 49200, nu 49152 (primul port
+			# al bibliotecii UPnP, luat deja pe .133 la proba din 13.12)
+			# Gerbera asculta pe o singura interfata (implicit prima, eth0): pe un receptor pe Wi-Fi cu cablul scos nu se vedea
+			# (.133, 14.12.2026); se da interfata rutei implicite
+			ifc=$(ip route 2>/dev/null | awk '/^default/ {print $5; exit}')
+			[ -n "$ifc" ] && set -- --interface "$ifc" "$@"
+			nice -n 15 "$prog" --home "$dd" --config "$dd/config.xml" --port 49200 --logfile "$log" "$@" >/dev/null 2>&1 &
+			echo $! > "$pf"
+		else
+			c=$(conf_minidlna "$dd")
+			mkdir -p "$dd/cache"
+			nice -n 15 "$prog" -f "$c" -P "$pf" >>"$log" 2>&1
+		fi
+		;;
+	muzica)
+		m=$(dosare muzica | head -n1)
+		[ -n "$m" ] || m=$dd/muzica
+		mkdir -p "$m"
+		ND_MUSICFOLDER="$m" ND_DATAFOLDER="$dd" ND_PORT=4533 ND_ENABLETRANSCODINGCONFIG=false ND_LOGLEVEL=warn \
+			nice -n 15 "$prog" >>"$log" 2>&1 &
+		echo $! > "$pf"
+		;;
+	filme)
+		mkdir -p "$dd/date" "$dd/cache" "$dd/jurnal"
+		DOTNET_gcServer=0 DOTNET_GCHeapHardLimitPercent=0x32 nice -n 15 "$prog" --datadir "$dd/date" \
+			--cachedir "$dd/cache" --logdir "$dd/jurnal" --ffmpeg /usr/bin/ffmpeg >>"$log" 2>&1 &
+		echo $! > "$pf"
+		;;
+	*) return 2 ;;
+	esac
+	i=0
+	while [ $i -lt 20 ]; do
+		p=$(viu "$id")
+		[ -n "$p" ] && { blandete "$p"; return 0; }
+		sleep 1; i=$((i + 1))
+	done
+	return 5
+}
+
+opreste() {
+	id=$1
+	p=$(viu "$id")
+	[ -n "$p" ] || { rm -f "$(pidfisier "$id")"; return 0; }
+	kill "$p" 2>/dev/null
+	i=0
+	while [ -d "/proc/$p" ] && [ $i -lt 15 ]; do sleep 1; i=$((i + 1)); done
+	[ -d "/proc/$p" ] && kill -9 "$p" 2>/dev/null
+	rm -f "$(pidfisier "$id")"
+	return 0
+}
+
+tine() {   # tine id da|nu
+	mkdir -p "$ETC"
+	touch "$ETC/pornite"
+	grep -vx "$1" "$ETC/pornite" > "$ETC/pornite.nou" 2>/dev/null
+	[ "$2" = da ] && echo "$1" >> "$ETC/pornite.nou"
+	mv "$ETC/pornite.nou" "$ETC/pornite"
+}
+
+valid() {
+	for i in $IDS; do [ "$i" = "$1" ] && return 0; done
+	echo "server necunoscut: $1 (dlna, muzica, filme)" >&2
+	return 2
+}
+
+case "$1" in
+start)
+	valid "$2" || exit 2
+	tine "$2" da
+	porneste "$2"
+	;;
+stop)
+	valid "$2" || exit 2
+	tine "$2" nu
+	opreste "$2"
+	;;
+restart)
+	valid "$2" || exit 2
+	opreste "$2"
+	porneste "$2"
+	;;
+pornire)
+	# la pornirea receptorului discurile se monteaza dupa noi: cel mult 90 s asteptam un disc Linux, ca datele si dosarele
+	# sa fie cele de pe disc (nu /var/lib, nu dosare goale)
+	if [ -s "$ETC/pornite" ]; then
+		i=0
+		while [ -z "$(discDate)" ] && [ $i -lt ${HDS_SM_ASTEPTARE:-90} ]; do sleep 3; i=$((i + 3)); done
+	fi
+	r=0
+	for id in $(cat "$ETC/pornite" 2>/dev/null); do valid "$id" 2>/dev/null && { porneste "$id" || r=$?; }; done
+	exit $r
+	;;
+oprire)
+	for id in $IDS; do opreste "$id"; done
+	;;
+stare)
+	pornite=$(cat "$ETC/pornite" 2>/dev/null)
+	for id in $IDS; do
+		prog=$(program "$id")
+		p=$(viu "$id")
+		if [ ! -x "$prog" ]; then s=lipsa
+		elif [ -n "$p" ]; then s=pornit
+		elif echo "$pornite" | grep -qx "$id"; then s=cazut
+		else s=oprit; fi
+		printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$s" "$p" "$(port "$id")" "$(basename "$prog")"
+	done
+	;;
+dosare)
+	dosare "$2"
+	;;
+date)
+	date_ "$2"
+	;;
+*)
+	echo "folosire: $0 start|stop|restart <dlna|muzica|filme> | pornire | oprire | stare | dosare <video|muzica|poze> | date <id>" >&2
+	exit 2
+	;;
+esac

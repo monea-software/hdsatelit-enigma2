@@ -50,36 +50,6 @@ static int translateComfortKey(SDL_Keycode key)
 		return KEY_YELLOW;
 	case SDLK_b:
 		return KEY_BLUE;
-	/* HD Satelit Windows / PC: restul telecomenzii pe tastatura */
-	case SDLK_F1: return KEY_RED;
-	case SDLK_F2: return KEY_GREEN;
-	case SDLK_F3: return KEY_YELLOW;
-	case SDLK_F4: return KEY_BLUE;
-	case SDLK_l: return KEY_LIST;
-	case SDLK_v: return KEY_TV;
-	case SDLK_d: return KEY_RADIO;
-	case SDLK_k: return KEY_RECORD;
-	case SDLK_o: return KEY_OPTION;
-	case SDLK_z: return KEY_ZOOM;
-	case SDLK_n: return KEY_NEXT;
-	case SDLK_c: return KEY_CHANNELUP;
-	case SDLK_x: return KEY_CHANNELDOWN;
-	case SDLK_u: return KEY_VIDEO;
-	case SDLK_TAB: return KEY_TV;
-	case SDLK_HOME: return KEY_HOME;
-	/* tastele media ale tastaturilor si telecomenzile MCE/FLIRC (care apar ca taste media prin SDL) */
-	case SDLK_AUDIOPLAY: return KEY_PLAYPAUSE;
-	case SDLK_AUDIOSTOP: return KEY_STOP;
-	case SDLK_AUDIONEXT: return KEY_NEXTSONG;
-	case SDLK_AUDIOPREV: return KEY_PREVIOUSSONG;
-	case SDLK_AUDIOMUTE: return KEY_MUTE;
-	case SDLK_MUTE: return KEY_MUTE;
-	case SDLK_VOLUMEUP: return KEY_VOLUMEUP;
-	case SDLK_VOLUMEDOWN: return KEY_VOLUMEDOWN;
-	case SDLK_AUDIOFASTFORWARD: return KEY_FASTFORWARD;
-	case SDLK_AUDIOREWIND: return KEY_REWIND;
-	case SDLK_PAGEUP: return KEY_CHANNELUP;
-	case SDLK_PAGEDOWN: return KEY_CHANNELDOWN;
 	default:
 		return KEY_RESERVED;
 	}
@@ -89,35 +59,7 @@ static int translateComfortKey(SDL_Keycode key)
  * eSDLInputDevice
  */
 
-/* handleCode(long) primea un pointer ca long: pe Windows (LLP64) long are 32 de biti si pointerul se taia (cadere la prima tasta).
- * Evenimentul se tine acum aici (un singur fir il foloseste: cel principal) si se trimite un numar. */
-static SDL_KeyboardEvent s_ultimaTasta;
-
-static bool padText(SDL_Keycode key)
-{
-	return (key >= SDLK_KP_DIVIDE && key <= SDLK_KP_PERIOD && key != SDLK_KP_ENTER)
-		|| key == SDLK_KP_EQUALS;
-}
-
-static int padNavigation(SDL_Keycode key)
-{
-	switch (key) {
-	case SDLK_KP_0: return KEY_INSERT;
-	case SDLK_KP_1: return KEY_END;
-	case SDLK_KP_2: return KEY_DOWN;
-	case SDLK_KP_3: return KEY_PAGEDOWN;
-	case SDLK_KP_4: return KEY_LEFT;
-	case SDLK_KP_5: return KEY_RESERVED;
-	case SDLK_KP_6: return KEY_RIGHT;
-	case SDLK_KP_7: return KEY_HOME;
-	case SDLK_KP_8: return KEY_UP;
-	case SDLK_KP_9: return KEY_PAGEUP;
-	case SDLK_KP_PERIOD: return KEY_DELETE;
-	default: return -1;
-	}
-}
-
-eSDLInputDevice::eSDLInputDevice(eRCDriver *driver) : eRCDevice("SDL", driver), m_escape(false), m_keyboard(false)
+eSDLInputDevice::eSDLInputDevice(eRCDriver *driver) : eRCDevice("SDL", driver), m_escape(false)
 {
 }
 
@@ -127,75 +69,27 @@ eSDLInputDevice::~eSDLInputDevice()
 
 void eSDLInputDevice::handleCode(long arg)
 {
-	(void)arg;
-	const SDL_KeyboardEvent *event = &s_ultimaTasta;
+	const SDL_KeyboardEvent *event = (const SDL_KeyboardEvent *)arg;
 	const SDL_Keysym *key = &event->keysym;
-	/* Comenzile ferestrei se consuma in firul SDL, inclusiv in modul text. */
-	static bool altEnter = false;
-	bool enter = key->sym == SDLK_RETURN || key->sym == SDLK_KP_ENTER;
-	if (key->sym == SDLK_F11 || (enter && ((key->mod & KMOD_ALT) || altEnter))) {
-		if (enter) altEnter = event->type == SDL_KEYDOWN;
-		return;
-	}
 	int km = input->getKeyboardMode();
 	int flags = (event->type == SDL_KEYDOWN) ? eRCKey::flagMake : eRCKey::flagBreak;
 
 	if (event->repeat)
 		flags = eRCKey::flagRepeat;
 
-	int code = KEY_RESERVED;
-	auto held = m_pressed.find(key->sym);
-	if (event->type == SDL_KEYUP) {
-		// Sensul apasarii ramane acelasi dupa deschiderea altui ecran.
-		if (held == m_pressed.end())
-			return;
-		code = held->second;
-		m_pressed.erase(held);
-	} else if (held != m_pressed.end()) {
-		code = held->second;
-	} else {
-	if (km != eRCInput::kmNone && ((key->sym == SDLK_v && (key->mod & KMOD_CTRL)) ||
-		(key->sym == SDLK_INSERT && (key->mod & KMOD_SHIFT)))) {
-		m_pressed[key->sym] = KEY_RESERVED;
-		char *text = SDL_GetClipboardText();
-		if (text) {
-			handleText(text);
-			SDL_free(text);
-		}
-		return;
-	}
-	if (key->sym == SDLK_F4 && (key->mod & KMOD_ALT)) {
-		code = KEY_EXIT;
-	} else {
 	if (km != eRCInput::kmNone) {
 		/* in modul text, caracterele tiparibile vin prin SDL_TEXTINPUT (handleText) */
-		bool printable = (key->sym >= SDLK_SPACE && key->sym < SDLK_DELETE) ||
-			(padText(key->sym) && ((key->mod & KMOD_NUM) || padNavigation(key->sym) < 0));
-		bool altGr = (key->mod & KMOD_RALT) != 0;
-		if (printable && (altGr || !(key->mod & (KMOD_CTRL | KMOD_ALT | KMOD_GUI)))) {
-			m_pressed[key->sym] = KEY_RESERVED;
+		bool printable = key->sym >= SDLK_SPACE && key->sym < SDLK_DELETE;
+		if (printable && !(key->mod & (KMOD_CTRL | KMOD_ALT | KMOD_GUI)))
 			return;
-		}
 	}
 
-	int pad = (key->mod & KMOD_NUM) ? -1 : padNavigation(key->sym);
-	if (pad >= 0)
-		code = pad;
-	else if (km == eRCInput::kmNone)
+	int code = KEY_RESERVED;
+	if (km == eRCInput::kmNone)
 		code = translateComfortKey(key->sym);
-	if (code == KEY_RESERVED && pad < 0)
+	if (code == KEY_RESERVED)
 		code = translateKey(key->sym);
-	}
-	m_pressed[key->sym] = code;
-	}
-	if (code == KEY_RESERVED || code == KEY_LEFTSHIFT || code == KEY_RIGHTSHIFT ||
-		code == KEY_LEFTCTRL || code == KEY_RIGHTCTRL || code == KEY_LEFTALT ||
-		code == KEY_RIGHTALT || code == KEY_LEFTMETA || code == KEY_RIGHTMETA ||
-		code == KEY_CAPSLOCK || code == KEY_NUMLOCK || code == KEY_SCROLLLOCK)
-		return;
-	m_keyboard = true;
 	input->keyPressed(eRCKey(this, code, flags));
-	m_keyboard = false;
 }
 
 void eSDLInputDevice::handleText(const char *utf8)
@@ -228,10 +122,10 @@ void eSDLInputDevice::handleText(const char *utf8)
 				m_escape = true;
 				continue;
 			}
+			if (cp > 255)
+				continue;
 		}
-		m_keyboard = true;
 		input->keyPressed(eRCKey(this, cp, eRCKey::flagMake | eRCKey::flagAscii));
-		m_keyboard = false;
 	}
 }
 
@@ -246,7 +140,7 @@ int eSDLInputDevice::translateKey(SDL_Keycode key)
 	case SDLK_BACKSPACE: return KEY_BACKSPACE;
 	case SDLK_TAB: return KEY_TAB;
 	case SDLK_CLEAR: return KEY_CLEAR;
-	case SDLK_RETURN: return KEY_OK;
+	case SDLK_RETURN: return KEY_ENTER;
 	case SDLK_PAUSE: return KEY_PAUSE;
 	case SDLK_ESCAPE: return KEY_ESC;
 	case SDLK_SPACE: return KEY_SPACE;
@@ -315,7 +209,7 @@ int eSDLInputDevice::translateKey(SDL_Keycode key)
 	case SDLK_KP_MULTIPLY: return KEY_KPASTERISK;
 	case SDLK_KP_MINUS: return KEY_KPMINUS;
 	case SDLK_KP_PLUS: return KEY_KPPLUS;
-	case SDLK_KP_ENTER: return KEY_OK;
+	case SDLK_KP_ENTER: return KEY_KPENTER;
 	case SDLK_KP_EQUALS: return KEY_KPEQUAL;
 	case SDLK_UP: return KEY_UP;
 	case SDLK_DOWN: return KEY_DOWN;
@@ -336,7 +230,7 @@ int eSDLInputDevice::translateKey(SDL_Keycode key)
 	case SDLK_F8: return KEY_F8;
 	case SDLK_F9: return KEY_F9;
 	case SDLK_F10: return KEY_F10;
-	case SDLK_F11: return KEY_RESERVED;
+	case SDLK_F11: return KEY_F11;
 	case SDLK_F12: return KEY_F12;
 	case SDLK_F13: return KEY_F13;
 	case SDLK_F14: return KEY_F14;
@@ -388,10 +282,9 @@ void eSDLInputDriver::keyPressed(const SDL_KeyboardEvent *key)
 	if (!enabled || input->islocked())
 		return;
 
-	s_ultimaTasta = *key;
 	std::list<eRCDevice*>::iterator i(listeners.begin());
 	while (i != listeners.end()) {
-		(*i)->handleCode(0);
+		(*i)->handleCode((long)key);
 		++i;
 	}
 }

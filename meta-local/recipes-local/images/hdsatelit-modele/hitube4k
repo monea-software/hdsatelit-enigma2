@@ -1,0 +1,29 @@
+# HD Satelit: model guard rules for Hitube 4K / Hitube 4K Combo (machine u55, MACHINEBUILD hitube4k), NOT CONFIRMED
+# (HTB1912A, 19.12.2026). u55.conf of meta-dinobot (OE-Alliance 6.0, MACHINEBUILDS dinobotu55 hitube4k iziboxone4k
+# iziboxx3): Hi3798MV200, NAND with UBI (dinobot-ubi.inc), MTD_KERNEL mtd10 and MTD_ROOTFS mtd11 (dinobot-oem.inc, the
+# hitube4k rows), IMAGEDIR dinobot/u55.
+# Read on a real Hitube 4K Combo in Algeria (assistance AS661, 07.12.2026, receiver cd459e8b) that runs an HD Satelit 0.8.0
+# built from our source by someone else, with exactly these rules in /etc/hdsatelit-model and the interface up (satellite
+# zap, both tuners DVB-S2X and DVB-C/T/T2): /proc/stb/info/boxtype u55, chip 3798mv200, rootfs ubi0:rootfs of 427.7 MB.
+# The same lines are kept here so the guard of 0.8.1 sees the same rules the receivers already pass.
+# No stocare=nand: that key moves the guard to the Vu+ reading (chip from /proc/stb/info/chipset, /proc/mtd), which was
+# never run on a HiSilicon NAND board; the HiSilicon reading (/proc/msp/sys, boxtype) is what passes on these receivers.
+# confirmat=nu puts the guard of enigma2.sh in the second step: the chip, the board type and the place of the kernel and
+# of the system decide; hw, the partition table and kernel_kib are only warnings shown by the interface (the table below
+# is not measured on the board: kernel:8M matches kernel_kib, the rest is the Dinobot layout).
+# upd_path=/dinobot/u55: IMAGEDIR of dinobot-oem.inc, also the hitube4k row of the showiframe name table (HdsRecuperare.py).
+# The image recipe (hdsatelit-image.bb) reads this file when MACHINEBUILD=hitube4k.
+format=1
+distro=hdsatelit
+model=Hitube 4K
+machine=u55
+machinebuild=hitube4k
+chip=Hi3798MV200
+boxtype=u55
+hw=-
+partitions=fastboot:1M,bootargs:1M,baseparam:4M,pqparam:4M,logo:4M,deviceinfo:4M,loader:32M,trustedcore:8M,kernel:8M,rootfs
+kernel_part=mtd10
+kernel_kib=8192
+rootfs_part=mtd11
+upd_path=/dinobot/u55
+confirmat=nu

@@ -1,0 +1,16 @@
+Allow the resolver header written by the VPN screen.
+
+Upstream-Status: Inappropriate [receiver VPN compatibility]
+--- a/libc.in
++++ b/libc.in
+@@ -228,6 +228,10 @@
+ 		exit 0
+ 	fi
+ 	read line <"$resolv_conf"
++	# The VPN screen maintains the same resolver with its own header.
++	case "$line" in
++	"# DNS Managed by WireGuard VPN ["*) line="$signature";;
++	esac
+ 	if [ "$line" != "$signature" ]; then
+ 		if [ "$CMD" != u ]; then
+ 			warn "signature mismatch: $resolv_conf"

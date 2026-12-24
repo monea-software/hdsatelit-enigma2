@@ -1,0 +1,36 @@
+From: HD Satelit
+Subject: [PATCH] Keep hardware video rectangles in physical display coordinates
+Upstream-Status: Inappropriate [HDS framebuffer platform]
+
+--- a/xbmc/cores/VideoPlayer/DVDCodecs/Video/RendererSTB.cpp
++++ b/xbmc/cores/VideoPlayer/DVDCodecs/Video/RendererSTB.cpp
+@@ -4,6 +4,9 @@
+  */
+ 
+ #include "RendererSTB.h"
++#include "ServiceBroker.h"
++#include "windowing/GraphicContext.h"
++#include "windowing/WinSystem.h"
+ 
+ #include "cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodec.h"
+ #include "cores/VideoPlayer/VideoRenderers/RenderFactory.h"
+@@ -160,10 +163,18 @@
+                                 static_cast<int32_t>(std::lround(m_sourceRect.y1)),
+                                 static_cast<int32_t>(std::lround(m_sourceRect.Width())),
+                                 static_cast<int32_t>(std::lround(m_sourceRect.Height()))};
+-  const struct stbp_rect destination{static_cast<int32_t>(std::lround(m_destRect.x1)),
++  struct stbp_rect destination{static_cast<int32_t>(std::lround(m_destRect.x1)),
+                                      static_cast<int32_t>(std::lround(m_destRect.y1)),
+                                      static_cast<int32_t>(std::lround(m_destRect.Width())),
+                                      static_cast<int32_t>(std::lround(m_destRect.Height()))};
++  const auto& resolution = CServiceBroker::GetWinSystem()->GetGfxContext().GetResInfo();
++  if (resolution.iWidth > 0 && resolution.iHeight > 0)
++  {
++    destination.x = static_cast<int32_t>(std::lround(static_cast<double>(destination.x) * resolution.iScreenWidth / resolution.iWidth));
++    destination.y = static_cast<int32_t>(std::lround(static_cast<double>(destination.y) * resolution.iScreenHeight / resolution.iHeight));
++    destination.width = static_cast<int32_t>(std::lround(static_cast<double>(destination.width) * resolution.iScreenWidth / resolution.iWidth));
++    destination.height = static_cast<int32_t>(std::lround(static_cast<double>(destination.height) * resolution.iScreenHeight / resolution.iHeight));
++  }
+   const auto result = m_session->SetVideoRect(source, destination);
+   CLog::Log(LOGDEBUG, LOGVIDEO,
+             "STB renderer rect: session={} source={},{},{}x{} destination={},{},{}x{} result={}",

@@ -1,0 +1,19 @@
+Subject: [PATCH] decoder: no version line on stdout
+
+uavs3d_create() printed its version on stdout. A library must not write there:
+the software video relay of the image runs ffmpeg ... -f mpegts pipe:1, so the
+stream began with this text, and the ffprobe size probe read it instead of the
+height (measured on SF8008, 29.11.2026).
+
+Upstream-Status: Pending
+---
+--- a/source/decoder/uavs3d.c
++++ b/source/decoder/uavs3d.c
+@@ -1057,7 +1057,6 @@
+ {
+     uavs3d_dec_t *ctx;
+ 
+-    printf("libuavs3d(%2d): %s_%s, %s\n", BIT_DEPTH, VERSION_STR, VERSION_TYPE, VERSION_SHA1);
+ 
+ #if CHECK_RAND_STRM
+     srand((int)time(0));

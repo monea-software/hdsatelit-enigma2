@@ -1,0 +1,72 @@
+From: HD Satelit <contact@hdsatelit.com>
+Subject: [PATCH] qtdemux: reject sample parsing after a corrupt table entry
+
+qtdemux_parse_samples() advances stbl_index and the stsz/stsc/stco/stts
+readers before it can find a corrupt entry, and corrupt_file returns
+without restoring them. Every later call (each seek after the error)
+starts from that partial state: the readers move past what
+qtdemux_stbl_init() checked and the unchecked reads run off the end of
+the copied atoms. Seen on a receiver as a crash in
+gst_byte_reader_get_uint32_be_unchecked after four "This file is
+corrupt" errors during fast forward.
+
+Remember the failure and answer every later request with the same error,
+without reading, until the sample table is initialized again or freed.
+
+Upstream-Status: Pending
+Signed-off-by: HD Satelit <contact@hdsatelit.com>
+
+diff --git a/gst/isomp4/qtdemux.c b/gst/isomp4/qtdemux.c
+index 70e9b73..ebf0eff 100644
+--- a/gst/isomp4/qtdemux.c
++++ b/gst/isomp4/qtdemux.c
+@@ -2602,6 +2602,8 @@ gst_qtdemux_stream_flush_samples_data (QtDemuxStream * stream)
+ 
+   stream->sample_index = -1;
+   stream->stbl_index = -1;
++  /* the sample table readers are gone with the table */
++  stream->stbl_broken = FALSE;
+   stream->n_samples = 0;
+   stream->cur_global_pts = 0;
+ 
+@@ -10766,6 +10768,7 @@ static gboolean
+ qtdemux_stbl_init (GstQTDemux * qtdemux, QtDemuxStream * stream, GNode * stbl)
+ {
+   stream->stbl_index = -1;      /* no samples have yet been parsed */
++  stream->stbl_broken = FALSE;
+   stream->sample_index = -1;
+ 
+   /* time-to-sample atom */
+@@ -11134,6 +11137,11 @@ qtdemux_parse_samples (GstQTDemux * qtdemux, QtDemuxStream * stream, guint32 n)
+     goto out_of_samples;
+ 
+   GST_OBJECT_LOCK (qtdemux);
++  /* A failed parse has advanced the readers and may have only partly filled
++   * the current sample. Reject even requests for that sample. */
++  if (G_UNLIKELY (stream->stbl_broken))
++    goto corrupt_file;
++
+   if (n <= stream->stbl_index)
+     goto already_parsed;
+ 
+@@ -11542,6 +11550,7 @@ out_of_samples:
+   }
+ corrupt_file:
+   {
++    stream->stbl_broken = TRUE;
+     GST_OBJECT_UNLOCK (qtdemux);
+     GST_ELEMENT_ERROR (qtdemux, STREAM, DEMUX,
+         (_("This file is corrupt and cannot be played.")), (NULL));
+diff --git a/gst/isomp4/qtdemux.h b/gst/isomp4/qtdemux.h
+index e357034..ca1a80b 100644
+--- a/gst/isomp4/qtdemux.h
++++ b/gst/isomp4/qtdemux.h
+@@ -497,6 +497,8 @@ struct _QtDemuxStream
+ 
+   gboolean chunks_are_samples;  /* TRUE means treat chunks as samples */
+   gint64 stbl_index;
++  /* the sample table readers stopped in the middle of an entry (corrupt file): no further parsing */
++  gboolean stbl_broken;
+   /* stco */
+   guint co_size;
+   GstByteReader co_chunk;

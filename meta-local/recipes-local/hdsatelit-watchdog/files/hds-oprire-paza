@@ -1,0 +1,107 @@
+#!/bin/sh
+# Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# hds-oprire-paza: paza opririi si a repornirii receptorului (AVH0112A, asistenta AS348, 01.12.2026).
+#
+# Ce repara: pe un Vu+ Zero 4K cu 0.8.0 alegerea altei imagini din multiboot (si orice repornire) se agata dupa
+# "Switching to runlevel: 6": un script de oprire (K19avahi-daemon, cu pid-ul gol ramas dupa o cadere de curent) omora
+# chiar scriptul `rc 6`, S90reboot nu mai rula, iar receptorul ramanea viu, fara interfata, pana il scotea omul din priza.
+#
+# Cum: legatura K00hds-oprire-paza din rc0.d si rc6.d o ruleaza `rc` primul, la oprire (0) si la repornire (6). Scriptul
+# porneste in fundal un ceas, in sesiunea si in grupul lui `rc`, cu SIGTERM, SIGHUP, SIGINT si SIGQUIT ignorate:
+#   - un `kill 0` (SIGTERM catre grupul lui rc, cazul AS348) nu-l opreste;
+#   - sendsigs (killall5 -15, apoi -9) nu-l atinge: killall5 lasa in pace procesele din sesiunea lui, adica a lui rc;
+#   - daca oprirea se termina normal, receptorul reporneste (sau se stinge) inainte ca ceasul sa ajunga la capat.
+# Daca dupa PAZA_S secunde receptorul tot n-a repornit: asteapta cat ruleaza ofgwrite sau opkg (o scriere de imagine sau o
+# instalare nu se taie; cel mult ASTEPTARE_MAX_S), scrie un rand in hds-caderi.log, sync (cel mult 10 s), apoi
+# `reboot -f` (la 6) sau `poweroff -f` (la 0), iar daca nici asa nu se intampla nimic, sysrq s, u si b (sau o).
+#
+# Setarea: Meniu > Sistem & Dispozitive > Paznicul receptorului > "Repornește forțat când oprirea se agață" (si pagina
+# web /watchdog), config.hds_paznic.repornire_fortata, implicit Da (randul lipseste din settings); Nu = nimic de aici.
+# Se ruleaza numai din `rc` (runlevel exportat de rc sau RUNLEVEL dat de init = 0 sau 6). Chemat de mana sau de opkg nu
+# face nimic: pachetul nu foloseste update-rc.d, deci nicio instalare nu-l cheama cu "stop".
+# Variabilele HDS_OPRIRE_* sunt numai pentru probele de pe PC (teste/test_jrn_avh_oprire_paza_080.py); init nu le pune.
+
+PAZA_S=${HDS_OPRIRE_PAZA_S:-120}
+ASTEPTARE_MAX_S=${HDS_OPRIRE_ASTEPTARE_MAX_S:-1800}
+DUPA_S=${HDS_OPRIRE_DUPA_S:-15}
+PAS_S=${HDS_OPRIRE_PAS_S:-5}
+SETARI=${HDS_OPRIRE_SETARI:-/etc/enigma2/settings}
+JURNAL=${HDS_OPRIRE_JURNAL:-/home/root/logs/hds-caderi.log}
+SYSRQ=${HDS_OPRIRE_SYSRQ:-/proc/sysrq-trigger}
+SYSRQ_PORNIT=${HDS_OPRIRE_SYSRQ_PORNIT:-/proc/sys/kernel/sysrq}
+SH=${HDS_OPRIRE_SH:-/bin/sh}
+REPORNESTE=${HDS_OPRIRE_REPORNESTE:-reboot}
+STINGE=${HDS_OPRIRE_STINGE:-poweroff}
+
+ocupat() {
+	pidof ofgwrite > /dev/null 2>&1 || pidof ofgwrite_bin > /dev/null 2>&1 || pidof opkg > /dev/null 2>&1
+}
+
+ceas() {
+	nivel=$1
+	t=0
+	while [ "$t" -lt "$PAZA_S" ]; do
+		sleep "$PAS_S"
+		t=$((t + PAS_S))
+	done
+	asteptat=0
+	while ocupat && [ "$asteptat" -lt "$ASTEPTARE_MAX_S" ]; do
+		sleep "$PAS_S"
+		asteptat=$((asteptat + PAS_S))
+	done
+	if [ "$nivel" = 0 ]; then
+		fel="oprirea"
+	else
+		fel="repornirea"
+	fi
+	mkdir -p "${JURNAL%/*}" 2>/dev/null
+	printf '%s %s receptorului (rc %s) nu s-a terminat in %s s: %s fortata de paza opririi\n' \
+		"$(date '+%Y-%m-%d %H:%M:%S')" "$fel" "$nivel" "$PAZA_S" "$fel" >> "$JURNAL" 2>/dev/null
+	sync &
+	s=$!
+	i=0
+	while kill -0 "$s" 2>/dev/null && [ "$i" -lt 10 ]; do
+		sleep 1
+		i=$((i + 1))
+	done
+	if [ "$nivel" = 0 ]; then
+		$STINGE -f
+	else
+		$REPORNESTE -f
+	fi
+	sleep "$DUPA_S"
+	echo 1 > "$SYSRQ_PORNIT" 2>/dev/null
+	echo s > "$SYSRQ" 2>/dev/null
+	sleep 2
+	echo u > "$SYSRQ" 2>/dev/null
+	sleep 2
+	if [ "$nivel" = 0 ]; then
+		echo o > "$SYSRQ" 2>/dev/null
+	else
+		echo b > "$SYSRQ" 2>/dev/null
+	fi
+}
+
+case "$1" in
+	stop) ;;
+	ceas)
+		ceas "$2"
+		exit 0
+		;;
+	*) exit 0 ;;
+esac
+
+nivel=${runlevel:-$RUNLEVEL}
+case "$nivel" in
+	0|6) ;;
+	*) exit 0 ;;
+esac
+grep -qx 'config.hds_paznic.repornire_fortata=false' "$SETARI" 2>/dev/null && exit 0
+
+# Semnalele se ignora INAINTE de a porni ceasul (altfel un `kill 0` venit imediat il poate prinde inainte de trap); un shell
+# neinteractiv pornit cu ele ignorate le tine ignorate (si sleep). Fara setsid: ceasul ramane in sesiunea lui rc.
+trap '' TERM HUP INT QUIT
+$SH "$0" ceas "$nivel" < /dev/null > /dev/null 2>&1 &
+exit 0

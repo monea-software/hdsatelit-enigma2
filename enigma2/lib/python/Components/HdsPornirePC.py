@@ -37,7 +37,6 @@ HDS_SLOT = "usr/sbin/hds-slot"
 NUME_ETICHETA_STICK = "HDSUPDATE"
 CANAL_IMPLICIT = "public"
 ADRESA_SERVER = "https://stb.hdsatelit.com"
-UA = "hdsatelit-receptor/1"  # the same as HdsImagineOnline: the site refuses the default name of Python (403)
 MARIME_BLOC = 4 * 1024 * 1024
 
 
@@ -243,196 +242,8 @@ def parseaza_lsblk(text):
 	return rez
 
 
-def pe_windows():
-	"""True in programul „HD Satelit Windows” (lansatorul pune HDS_PROGRAM); stickurile merg atunci prin PowerShell/diskpart, nu prin lsblk/sfdisk."""
-	return os.name == "nt"
-
-
-# ------------------------------------------------------------------------------------------------------ Windows (WIN1112C, 11.12.2026)
-POWERSHELL = "powershell.exe"
-RE_DISC_WIN = re.compile(r"^\\\\\.\\PhysicalDrive(\d+)$")
-
-
-def parseaza_discuri_windows(text):
-	"""Iesirea lui `Get-Disk | Select Number,FriendlyName,Size,BusType,IsSystem,IsBoot | ConvertTo-Json`: [{dev, numar, marime, nume, usb, montat, sistem}].
-	Un singur disc vine ca obiect, nu ca lista. Sistem = discul pornit sau cu sistemul (nu se scrie niciodata)."""
-	try:
-		d = json.loads(text)
-	except Exception:
-		return []
-	if isinstance(d, dict):
-		d = [d]
-	rez = []
-	for x in d or []:
-		try:
-			n = int(x.get("Number"))
-		except Exception:
-			continue
-		bus = str(x.get("BusType") or "")
-		rez.append({"dev": "\\\\.\\PhysicalDrive%d" % n, "numar": n, "marime": int(x.get("Size") or 0),
-			"nume": " ".join(str(x.get("FriendlyName") or "").split()) or ("Disc %d" % n), "usb": bus.upper() == "USB",
-			"montat": [], "sistem": bool(x.get("IsSystem")) or bool(x.get("IsBoot"))})
-	return rez
-
-
-def stickuri_windows(ruleaza=ruleaza_implicit, minim=0):
-	rc, out = ruleaza([POWERSHELL, "-NoProfile", "-NonInteractive", "-Command",
-		"Get-Disk | Select-Object Number,FriendlyName,Size,BusType,IsSystem,IsBoot | ConvertTo-Json -Compress"], 60)
-	if rc != 0:
-		return []
-	return [d for d in parseaza_discuri_windows(out) if d["usb"] and not d["sistem"] and d["marime"] >= minim]
-
-
-def script_diskpart(numar, litera="", marime_mb=0):
-	"""Textul pentru `diskpart /s`: curata discul `numar`, o partitie primara activa (cel mult `marime_mb`, FAT32 nu merge peste 32 GB), FAT32 cu eticheta
-	HDSUPDATE si litera ceruta (sau prima libera). Numarul vine DOAR din lista stickurilor sigure."""
-	numar = int(numar)
-	rand = ["select disk %d" % numar, "clean", "create partition primary" + (" size=%d" % int(marime_mb) if marime_mb else ""), "active",
-		"format fs=fat32 quick label=%s" % NUME_ETICHETA_STICK, "assign" + (" letter=%s" % litera if litera else "")]
-	return "\r\n".join(rand) + "\r\n"
-
-
-def _elevat(cmd_ps, fisier_rezultat, timeout=600, proba=False):
-	"""Ruleaza o comanda PowerShell cu drepturi de administrator (fereastra UAC, o singura data, numai la scriere). Cu proba=True nu cere drepturi
-	(probele nu scriu pe discuri adevarate)."""
-	verb = "" if proba else "-Verb RunAs "
-	# codul de iesire al comenzii elevate se intoarce (Start-Process -Wait singur ar da mereu 0)
-	linie = "$p = Start-Process %s-Wait -PassThru -WindowStyle Hidden powershell.exe -ArgumentList '-NoProfile','-NonInteractive','-Command',%s; exit $p.ExitCode" % (
-		verb, "'" + (cmd_ps.replace("'", "''") + "; exit $LASTEXITCODE") + "'")
-	return ruleaza_implicit([POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", linie], timeout)
-
-
-def litera_disc_windows(numar, ruleaza=ruleaza_implicit):
-	rc, out = ruleaza([POWERSHELL, "-NoProfile", "-NonInteractive", "-Command",
-		"(Get-Partition -DiskNumber %d | Get-Volume | Where-Object DriveLetter | Select-Object -First 1).DriveLetter" % int(numar)], 60)
-	out = (out or "").strip()
-	return out[:1].upper() if rc == 0 and out[:1].isalpha() else ""
-
-
-def scrie_stick_receptor_windows(disc, zip_cale, ruleaza=ruleaza_implicit, proba=False, dosar_tinta=None):
-	"""Stick FAT32 (cel mult 32 GB formatat) cu continutul arhivei zip. `disc` = {numar, dev,...} din lista sigura. Formatarea cere administrator (UAC);
-	copierea arhivei nu. Cu `dosar_tinta` (proba) se sare formatarea si se extrage intr-un dosar. (ok, text)"""
-	if not zipfile.is_zipfile(zip_cale):
-		return False, N_("Arhiva imaginii nu e validă.")
-	if dosar_tinta is None:
-		import tempfile
-		dp = os.path.join(tempfile.gettempdir(), "hds-diskpart-%d.txt" % disc["numar"])
-		with open(dp, "w", encoding="ascii") as f:
-			f.write(script_diskpart(disc["numar"], "", 32000))
-		rc, out = _elevat("diskpart /s '%s'" % dp, None, 900, proba)
-		try:
-			os.remove(dp)
-		except OSError:
-			pass
-		if rc != 0:
-			return False, N_("Nu am putut formata stickul (ai refuzat cererea de administrator?).")
-		lit = ""
-		for _i in range(20):
-			lit = litera_disc_windows(disc["numar"], ruleaza)
-			if lit:
-				break
-			time.sleep(0.5)
-		if not lit:
-			return False, N_("Stickul s-a formatat, dar Windows nu i-a dat o literă.")
-		dosar_tinta = lit + ":\\"
-	try:
-		with zipfile.ZipFile(zip_cale) as z:
-			z.extractall(dosar_tinta)
-	except Exception as e:  # noqa
-		return False, N_("Nu am putut pune imaginea pe stick: %s") % type(e).__name__
-	return True, N_("Stickul e gata. Pune-l în receptor și pornește-l cu stickul introdus.")
-
-
-# Ajutorul care scrie bloc cu bloc pe \\.\PhysicalDriveN primeste imaginea printr-un socket pe 127.0.0.1 (nu are voie sa citeasca fisierul programului: ruleaza ca administrator)
-_AJUTOR_PS = r"""
-$ErrorActionPreference='Stop'
-$c=New-Object System.Net.Sockets.TcpClient('127.0.0.1',%(port)d); $ns=$c.GetStream()
-$fs=New-Object System.IO.FileStream('%(tinta)s',[System.IO.FileMode]::%(mod)s,[System.IO.FileAccess]::ReadWrite,[System.IO.FileShare]::ReadWrite,4194304)
-$sha=[System.Security.Cryptography.SHA256]::Create(); $b=New-Object byte[] 4194304; $tot=0
-while($true){ $h=New-Object byte[] 4; $r=0; while($r -lt 4){$k=$ns.Read($h,$r,4-$r); if($k -le 0){break}; $r+=$k}; if($r -lt 4){break}
- $n=[BitConverter]::ToInt32($h,0); if($n -le 0){break}; $r=0; while($r -lt $n){$k=$ns.Read($b,$r,$n-$r); if($k -le 0){break}; $r+=$k}
- $pad=$n; if($pad %% 512 -ne 0){ $pad=$n+(512-$n %% 512); for($i=$n;$i -lt $pad;$i++){$b[$i]=0} }
- $fs.Write($b,0,$pad); $sha.TransformBlock($b,0,$n,$null,0) | Out-Null; $tot+=$n }
-$sha.TransformFinalBlock($b,0,0) | Out-Null; $fs.Flush(); $fs.Seek(0,[System.IO.SeekOrigin]::Begin) | Out-Null
-$sha2=[System.Security.Cryptography.SHA256]::Create(); $ramas=$tot
-while($ramas -gt 0){ $m=[Math]::Min(4194304,$ramas); $r=$fs.Read($b,0,[int]([Math]::Ceiling($m/512.0)*512)); if($r -le 0){break}; $sha2.TransformBlock($b,0,$m,$null,0)|Out-Null; $ramas-=$m }
-$sha2.TransformFinalBlock($b,0,0)|Out-Null; $fs.Close()
-$o=[BitConverter]::ToString($sha.Hash).Replace('-','').ToLower()+' '+[BitConverter]::ToString($sha2.Hash).Replace('-','').ToLower()+' '+$tot
-$w=New-Object System.IO.StreamWriter($ns); $w.Write($o); $w.Flush(); $c.Close()
-"""
-
-
-def scrie_imagine_windows(sursa, tinta, progres=None, proba=False):
-	"""Scrie imaginea (brut sau .xz) pe discul `tinta` (\\\\.\\PhysicalDriveN) printr-un ajutor PowerShell cu administrator; ajutorul o citeste inapoi si
-	trimite sumele (scrisa, citita). Cu proba=True `tinta` poate fi un fisier si ajutorul ruleaza fara administrator. (ok, text)"""
-	import socket
-	srv = socket.socket()
-	srv.bind(("127.0.0.1", 0))
-	srv.listen(1)
-	srv.settimeout(300)
-	port = srv.getsockname()[1]
-	script = _AJUTOR_PS % {"port": port, "tinta": tinta.replace("'", "''"), "mod": "Create" if proba else "Open"}
-	m = RE_DISC_WIN.match(tinta)
-	if m and not proba:
-		# Windows nu lasa scrierea bruta peste un disc cu volume montate: discul (stickul ales, USB, fara sistem) se goleste intai, in acelasi script cu drepturi
-		script = "$ErrorActionPreference='Stop'\nClear-Disk -Number %d -RemoveData -RemoveOEM -Confirm:$false\n" % int(m.group(1)) + script
-	import base64
-	cod = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
-	rez = {}
-
-	def lanseaza():
-		verb = "" if proba else "-Verb RunAs "
-		rez["rc"] = ruleaza_implicit([POWERSHELL, "-NoProfile", "-NonInteractive", "-Command",
-			"Start-Process %s-Wait -WindowStyle Hidden powershell.exe -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','%s'" % (verb, cod)], 3600)[0]
-	import threading
-	fir = threading.Thread(target=lanseaza)
-	fir.daemon = True
-	fir.start()
-	try:
-		conn, _a = srv.accept()
-	except Exception:
-		return False, N_("Nu am putut porni scrierea pe stick (ai refuzat cererea de administrator?).")
-	import struct
-	h = hashlib.sha256()
-	scris = 0
-	try:
-		deschide = lzma.open if sursa.endswith(".xz") else open
-		with deschide(sursa, "rb") as s:
-			while True:
-				b = s.read(MARIME_BLOC)
-				if not b:
-					break
-				conn.sendall(struct.pack("<i", len(b)) + b)
-				h.update(b)
-				scris += len(b)
-				if progres:
-					progres(scris, 0)
-		conn.sendall(struct.pack("<i", 0))
-		conn.settimeout(1800)
-		raspuns = b""
-		while True:
-			x = conn.recv(4096)
-			if not x:
-				break
-			raspuns += x
-	except Exception as e:  # noqa
-		return False, N_("Scrierea s-a oprit: %s") % type(e).__name__
-	finally:
-		conn.close()
-		srv.close()
-	fir.join(60)
-	parti = raspuns.decode("ascii", "replace").split()
-	if len(parti) != 3 or int(parti[2]) != scris:
-		return False, N_("Scrierea pe stick nu s-a terminat.")
-	if parti[0] != h.hexdigest() or parti[1] != h.hexdigest():
-		return False, N_("Ce am scris nu se potrivește cu imaginea; stickul nu e bun.")
-	return True, ""
-
-
 def stickuri(rad=None, ruleaza=ruleaza_implicit, minim=0):
 	"""Writeable sticks: USB or removable, at least `minimum` bytes, not containing the running system."""
-	if pe_windows():
-		return stickuri_windows(ruleaza, minim)
 	rc, out = ruleaza(["lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,RM,TRAN,TYPE,MODEL,MOUNTPOINTS,HOTPLUG"])
 	if rc != 0:
 		return []
@@ -474,7 +285,7 @@ def citeste_lista(canal=CANAL_IMPLICIT, deschide=None):
 		pass
 	import urllib.request
 	url = "%s/feed/%s/imagini.json" % (ADRESA_SERVER, canal)
-	with (deschide or urllib.request.urlopen)(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=30) as f:
+	with (deschide or urllib.request.urlopen)(url, timeout=30) as f:
 		return json.loads(f.read().decode("utf-8"))
 
 
@@ -488,7 +299,7 @@ def descarca(adresa, dest, sha256, marime=0, deschide=None, progres=None):
 	parte = dest + ".partial"
 	os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
 	avem = os.path.getsize(parte) if os.path.exists(parte) else 0
-	cerere = urllib.request.Request(adresa, headers=dict({"Range": "bytes=%d-" % avem} if avem else {}, **{"User-Agent": UA}))
+	cerere = urllib.request.Request(adresa, headers={"Range": "bytes=%d-" % avem} if avem else {})
 	try:
 		with (deschide or urllib.request.urlopen)(cerere, timeout=60) as r:
 			cod = getattr(r, "status", 200)
@@ -526,9 +337,6 @@ def scrie_stick_receptor(dev, zip_cale, rad=None, ruleaza=ruleaza_implicit, mont
 	sigure = stickuri_sigure if stickuri_sigure is not None else [d["dev"] for d in stickuri(rad, ruleaza)]
 	if dev not in sigure:
 		return False, N_("Discul ales nu e un stick care se poate scrie.")
-	if pe_windows():
-		m = RE_DISC_WIN.match(dev)
-		return scrie_stick_receptor_windows({"numar": int(m.group(1)), "dev": dev}, zip_cale, ruleaza) if m else (False, N_("Discul ales nu e valid."))
 	if not zipfile.is_zipfile(zip_cale):
 		return False, N_("Arhiva imaginii nu e valida.")
 	montare = montare or "/tmp/hds-stick-receptor"
@@ -603,9 +411,6 @@ def scrie_os_pe_stick(dev, img_cale, rad=None, ruleaza=ruleaza_implicit, progres
 	sigure = stickuri_sigure if stickuri_sigure is not None else [d["dev"] for d in stickuri(rad, ruleaza)]
 	if dev not in sigure:
 		return False, N_("Discul ales nu e un stick care se poate scrie.")
-	if pe_windows():
-		ok, text = scrie_imagine_windows(img_cale, dev, progres=progres)
-		return (True, N_("HD Satelit OS e pe stick. Pornește calculatorul de pe el (meniul de pornire al calculatorului).")) if ok else (False, text)
 	ruleaza(["sh", "-c", "for p in %s?* ; do umount \"$p\" 2>/dev/null; done; true" % dev])
 	ok, text = scrie_imagine(img_cale, dev, progres=progres)
 	if not ok:

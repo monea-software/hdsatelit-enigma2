@@ -906,14 +906,10 @@ class HdsAbout(InformationBase):
 		try:
 			from Components import HdsSoftCsa
 			eticheta = _("Descifrare software (CSA-ALT)")
-			stare_csa = HdsSoftCsa.stare()
-			text_csa = HdsSoftCsa.textStare(_, s=stare_csa)
-			if sys.platform == 'win32' and stare_csa.get('biblioteca'):
-				text_csa = _("Disponibilă") + ' (libdvbcsa %s); ' % stare_csa.get('versiune', '') + text_csa
-			l.append(" • %s%s" % ((eticheta + ":").ljust(max(25, len(eticheta) + 3)), text_csa))
+			l.append(" • %s%s" % ((eticheta + ":").ljust(max(25, len(eticheta) + 3)), HdsSoftCsa.textStare(_)))
 		except Exception as e:
 			print("[Information] SoftCSA: %r" % (e,))
-		l.append(rand(_("Sistem de operare") if sys.platform == 'win32' else _("Nucleu Linux"), about.getKernelVersionString()))
+		l.append(rand(_("Nucleu Linux"), about.getKernelVersionString()))
 		l.append(rand(_("Timp funcționare"), about.getUptimeString()))
 		# channel boot base (Components/HdsBazaPornire.py): version that came with the image and, when newer, the one
 		# taken from stb.hdsatelit.com; web page /information/about takes this text. An error here does not clear the screen.
@@ -1089,9 +1085,6 @@ class HdsReceiverInfo(InformationBase):
 		self.onClose.append(self._inchideDetalii)
 
 	def _dupaPopulate(self):
-		import sys
-		if sys.platform == 'win32':
-			return
 		# populate() has just published and used what is in memory; nothing to wait for if it was there
 		if self.detaliiAfisate or self.generatieDetalii < 0 or self.ceasDetalii is not None:
 			return
@@ -1153,11 +1146,6 @@ class HdsReceiverInfo(InformationBase):
 			print("[Information] detaliile hardware: %r" % (e,))
 
 	def populate(self):
-		import sys
-		if sys.platform == 'win32':
-			from Components.HdsWindowsInfo import textPagina
-			self["text"].setText(textPagina('receptor', _))
-			return
 		cpu_model, cpu_cores = about.getCPUInfo()
 		ram_total, ram_avail = about.getRAMInfo()
 		ram_used = max(ram_total - ram_avail, 0)
@@ -1410,11 +1398,6 @@ class HdsMemoryInfo(InformationBase):
 			self.populate()
 
 	def populate(self):
-		import sys
-		if sys.platform == 'win32':
-			from Components.HdsWindowsInfo import textPagina
-			self["text"].setText(textPagina('memorie', _))
-			return
 		l = []
 		mem = {}
 		try:
@@ -1680,11 +1663,6 @@ class HdsStorageInfo(InformationBase):
 			self.populate()
 
 	def populate(self):
-		import sys
-		if sys.platform == 'win32':
-			from Components.HdsWindowsInfo import textPagina
-			self["text"].setText(textPagina('stocare', _))
-			return
 		l = []
 		tot, free, used = about.getStorageInfo("/")
 		l.append(_("Memoria internă a receptorului"))
@@ -1894,11 +1872,6 @@ class HdsNetworkInfo(InformationBase):
 		r.instance.show()
 
 	def populate(self):
-		import sys
-		if sys.platform == 'win32':
-			from Components.HdsWindowsInfo import textPagina
-			self["text"].setText(textPagina('retea', _))
-			return
 		l = []
 		# top, before the plates: address to write in browser (same rows also in /information/network)
 		adresa, nume = _interfataWeb()

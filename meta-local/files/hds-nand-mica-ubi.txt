@@ -1,0 +1,23 @@
+# Only actual package names matched in the rootfs go into the automatic list.
+# Keep vendor utilities, storage discovery, Wi-Fi, tuners and resolver support.
+recomandari da
+
+radacina @imagine
+radacina vuplus-*? airdigital-*? *oscam*? *ncam*? pcsc-*? python3-cryptography python3-pyopenssl ofgwrite
+
+scot enigma2-hdsatelit-oaweather-compat enigma2-hdsatelit-youtube enigma2-plugin-extensions-* hdsatelit-opensubtitles
+scot enigma2-plugin-systemplugins-diseqctester
+scot shared-mime-info hdsatelit-fonturi-emoji
+scot sg3-utils sdparm parted util-linux-sfdisk exfatprogs fuse-exfat ntfs-3g mtools
+scot openvpn wireguard-tools openssl3-compat
+scot python3-pillow python3-future python3-trio python3-treq python3-requests python3-pexpect python3-pyusb
+scot python3-puremagic python3-netifaces python3-twisted python3-twisted-conch python3-twisted-mail
+scot python3-twisted-words python3-twisted-names python3-mutagen python3-sqlite3 python3-tmdbsimple
+scot gstreamer1.0-libav gstreamer1.0-plugins-good-meta gstreamer1.0-plugins-base-meta gstreamer1.0-plugins-bad-*
+scot gstreamer1.0-plugins-ugly-* gstreamer1.0-plugin-hds-* gstreamer1.0-plugins-good-* ffmpeg hds-software-video
+scot libdvdnav4 libdvdread8 libdreamdvd0 libfaad2 libtwolame0 twolame
+scot hdsatelit-bluetooth-usb bluez5
+
+taiere-permisa hdsatelit-base packagegroup-* enigma2-hdsatelit
+taiere-permisa initscripts
+scot hds-edge-tts python3-pygobject python3-pycairo

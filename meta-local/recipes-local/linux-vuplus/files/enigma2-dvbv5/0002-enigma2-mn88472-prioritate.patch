@@ -1,0 +1,186 @@
+From 95833a73844e2aedd26dc4a93cda06b0c24cb832 Mon Sep 17 00:00:00 2001
+From: Monea Software <moneasoftware@gmail.com>
+Date: Sun, 29 Nov 2026 03:59:05 +0200
+Subject: [PATCH] XBD2: Xbox MN88472, PLP implicit si masuratori prin
+ frontendul USB
+
+AS274/AS277/AS278: un utilizator, Vu+ Duo 4K, 0.8.0, cablu cu imagine,
+DVB-T2 fara canale si bare SNR/AGC lipsa. Reprodus pe PC: implicitul
+NO_STREAM_ID_FILTER ajunge PLP 255 in MN88472 vechi. Trimite PLP 0 numai
+acestui driver, pastreaza PLP explicit; anunta T2 dupa DTV_ENUM_DELSYS.
+Citeste prioritar statisticile DVBv5 pe MN88472 si goleste memoria/BER
+la acord. Nu schimba tunerele cu masuratori vechi valide.
+
+Probe XBD2 8/8; C++ ARM BUN frontend.cpp si hdsvtuner.cpp (sintaxa).
+142 probe vecine: aceleasi 4 esecuri istorice inainte si dupa; vtuner
+14/15, eticheta istorica de provenienta lipseste si pe HEAD.
+Fara bitbake, receptoare ori confirmare de receptie DVB-T2 reala.
+
+Co-Authored-By: ChatGPT (codex)
+---
+ lib/dvb/frontend.cpp  | 21 +++++++++++++++++++--
+ lib/dvb/frontend.h    |  1 +
+ lib/dvb/hdsterestru.h |  9 +++++++++
+ lib/dvb/hdsvtuner.cpp |  4 +++-
+ lib/dvb/hdsvtuner.h   | 10 ++++++++++
+ 5 files changed, 42 insertions(+), 3 deletions(-)
+
+diff --git a/lib/dvb/frontend.cpp b/lib/dvb/frontend.cpp
+index 95574578b..9dda2f22a 100644
+--- a/lib/dvb/frontend.cpp
++++ b/lib/dvb/frontend.cpp
+@@ -541,6 +541,7 @@ eDVBFrontend::eDVBFrontend(int adap, int fe, int &ok, bool simulate, eDVBFronten
+ 	m_hds_acordare.goleste();
+ 	m_hds_sistem_pus = -1;
+ 	m_hds_antena_oprita = false;
++	m_hds_mn88472 = false;
+ 
+ 	ok = !openFrontend();
+ 	closeFrontend();
+@@ -561,6 +562,7 @@ int eDVBFrontend::openFrontend()
+ 	m_state=stateIdle;
+ 	m_tuning=0;
+ 	m_hds_citiri.goleste(); /* tuner deschis din nou: nimic tinut de dinainte (hdscitirifrontend.h) */
++	m_hds_stat.goleste();
+ 	/* nucleul poate fi pe alt sistem dupa redeschidere: prima acordare il pune din nou, iar setVoltage de mai jos scrie
+ 	   din nou alimentarea antenei */
+ 	m_hds_sistem_pus = -1;
+@@ -615,6 +617,7 @@ int eDVBFrontend::openFrontend()
+ 			}
+ 			if (m_simulate_fe)
+ 				m_simulate_fe->m_type = m_type;
++			m_hds_mn88472 = strstr(fe_info.name, "MN88472") != 0;
+ 			eDebugNoSimulate("detected %s frontend", "satellite\0cable\0    terrestrial"+fe_info.type*10);
+ 			m_delsys_types = 1 << m_type;
+ #if HAVE_DVB_API_VERSION >= 5
+@@ -672,6 +675,8 @@ int eDVBFrontend::openFrontend()
+ 			if (m_simulate_fe)
+ 			{
+ 				m_simulate_fe->m_delsys_types = m_delsys_types;
++				m_simulate_fe->m_dvbt2 = m_dvbt2;
++				m_simulate_fe->m_hds_mn88472 = m_hds_mn88472;
+ 				m_simulate_fe->m_multistream = m_multistream;
+ 				m_simulate_fe->m_dvb_api = m_dvb_api;
+ 			}
+@@ -1011,6 +1016,8 @@ unsigned int eDVBFrontend::hdsCitesteBrut(int fel, bool direct, int &err)
+ 	{
+ 		case hdscitiri::BER:
+ 			return hdscitiri::cere(m_hds_citiri, hdscitiri::BER, direct, ceas, [fd, this](unsigned int &v) {
++				if (m_hds_mn88472 && !hdsstat::erori(hdsIoctlStat, fd, m_hds_stat, v))
++					return 0;
+ 				uint32_t x = 0;
+ 				int r = ::ioctl(fd, FE_READ_BER, &x);
+ 				v = x;
+@@ -1023,6 +1030,12 @@ unsigned int eDVBFrontend::hdsCitesteBrut(int fel, bool direct, int &err)
+ 				return 0; }, err);
+ 		case hdscitiri::SNR:
+ 			return hdscitiri::cere(m_hds_citiri, hdscitiri::SNR, direct, ceas, [fd, this](unsigned int &v) {
++				m_hds_stat.snr_dvb5 = false;
++				if (m_hds_mn88472 && !hdsstat::calitate(hdsIoctlStat, fd, v))
++				{
++					m_hds_stat.snr_dvb5 = true;
++					return 0;
++				}
+ 				uint16_t x = 0;
+ 				int r = ::ioctl(fd, FE_READ_SNR, &x);
+ 				v = x;
+@@ -1037,7 +1050,9 @@ unsigned int eDVBFrontend::hdsCitesteBrut(int fel, bool direct, int &err)
+ 				}
+ 				return 0; }, err);
+ 		case hdscitiri::NIVEL:
+-			return hdscitiri::cere(m_hds_citiri, hdscitiri::NIVEL, direct, ceas, [fd](unsigned int &v) {
++			return hdscitiri::cere(m_hds_citiri, hdscitiri::NIVEL, direct, ceas, [fd, this](unsigned int &v) {
++				if (m_hds_mn88472 && !hdsstat::nivel(hdsIoctlStat, fd, v))
++					return 0;
+ 				uint16_t x = 0;
+ 				int r = ::ioctl(fd, FE_READ_SIGNAL_STRENGTH, &x);
+ 				v = x;
+@@ -2808,7 +2823,7 @@ void eDVBFrontend::setFrontend(bool recvEvents)
+ 			p[n].cmd = DTV_GUARD_INTERVAL,	p[n++].u.data = parm_u_ofdm_guard_interval;
+ 			p[n].cmd = DTV_HIERARCHY,	p[n++].u.data = parm_u_ofdm_hierarchy_information;
+ 			p[n].cmd = DTV_INVERSION,	p[n++].u.data = parm_inversion;
+-			int plp = hdster::plpNormalizat(oparm.ter.system, oparm.ter.plp_id);
++			int plp = hdster::plpPentruDriver(oparm.ter.system, oparm.ter.plp_id, m_hds_mn88472);
+ 			if (plp >= 0)
+ 			{
+ 				p[n].cmd = DTV_STREAM_ID;
+@@ -3310,6 +3325,8 @@ RESULT eDVBFrontend::prepare_terrestrial(const eDVBFrontendParametersTerrestrial
+ 
+ RESULT eDVBFrontend::tune(const iDVBFrontendParameters &where)
+ {
++	m_hds_stat.goleste();
++	m_hds_citiri.goleste();
+ 	m_hds_timpi_zap = TimpiZap();
+ 	if (!m_simulate)
+ 		m_hds_timpi_zap.pornire_ms = hdsjurnal::monotonMs();
+diff --git a/lib/dvb/frontend.h b/lib/dvb/frontend.h
+index f74540c1d..18565aabe 100644
+--- a/lib/dvb/frontend.h
++++ b/lib/dvb/frontend.h
+@@ -155,6 +155,7 @@ private:
+ 	/* XBS8: de unde a venit calitatea si contoarele erorilor cand driverul da numai statistici DVBv5
+ 	   (lib/dvb/hdsstatdvb5.h) */
+ 	hdsstat::Stare m_hds_stat;
++	bool m_hds_mn88472;
+ 	unsigned int hdsCitesteBrut(int fel, bool direct, int &err);
+ 	int hdsCiteste(int type, bool direct);
+ 
+diff --git a/lib/dvb/hdsterestru.h b/lib/dvb/hdsterestru.h
+index 405f8d5f1..63e73e062 100644
+--- a/lib/dvb/hdsterestru.h
++++ b/lib/dvb/hdsterestru.h
+@@ -56,6 +56,15 @@ namespace hdster
+ 		return (sistemNormalizat(sistem) == SISTEM_T2 && plp >= 0 && plp <= 255) ? plp : PLP_IMPLICIT;
+ 	}
+ 
++	/* MN88472 din nucleele vechi scrie stream_id direct intr-un registru de 8 biti:
++	   NO_STREAM_ID_FILTER devine PLP 255. Implicitul acestui demodulator este PLP 0.
++	   Identificam driverul din FE_GET_INFO, nu din descrierea aleasa pentru interfata. */
++	inline int plpPentruDriver(int sistem, int plp, bool mn88472)
++	{
++		int ales = plpNormalizat(sistem, plp);
++		return mn88472 && sistem == SISTEM_T2 && ales < 0 ? 0 : ales;
++	}
++
+ 	/* DTV_BANDWIDTH_HZ: Auto (si orice valoare necunoscuta) e 0, adica: driverul o afla */
+ 	inline unsigned int latimeHz(int bandwidth)
+ 	{
+diff --git a/lib/dvb/hdsvtuner.cpp b/lib/dvb/hdsvtuner.cpp
+index 55cc0067c..fce23476c 100644
+--- a/lib/dvb/hdsvtuner.cpp
++++ b/lib/dvb/hdsvtuner.cpp
+@@ -162,7 +162,9 @@ eDVBUsbAdapter::eDVBUsbAdapter(int nr)
+ 	if (nume.empty())
+ 		nume = "USB frontend";
+ 
+-	type = hdsvtuner::tipVtuner(fe_info.type, (fe_info.caps & FE_CAN_2G_MODULATION) != 0);
++	type = hdsvtuner::tipVtuner(fe_info.type, (fe_info.caps & FE_CAN_2G_MODULATION) != 0,
++		prop[0].u.buffer.data, prop[0].u.buffer.len < sizeof(prop[0].u.buffer.data) ?
++		prop[0].u.buffer.len : sizeof(prop[0].u.buffer.data));
+ 	if (!type)
+ 	{
+ 		eWarning("[eDVBUsbAdapter] adapter%d: tipul 0x%x nu e suportat", nr, fe_info.type);
+diff --git a/lib/dvb/hdsvtuner.h b/lib/dvb/hdsvtuner.h
+index ed50c4106..7540f217f 100644
+--- a/lib/dvb/hdsvtuner.h
++++ b/lib/dvb/hdsvtuner.h
+@@ -116,6 +116,16 @@ namespace hdsvtuner
+ 		}
+ 	}
+ 
++	/* FE_GET_INFO descrie sistemul curent, de exemplu DVB-C dupa cablu. Sistemele
++	   enumerate de frontend au prioritate pentru anuntarea unui tuner T2 combinat. */
++	inline const char *tipVtuner(int fe_type, bool poate2g, const unsigned char *delsys, unsigned int n)
++	{
++		for (unsigned int i = 0; i < n; ++i)
++			if (delsys[i] == 16) /* SYS_DVBT2 */
++				return "DVB-T2";
++		return tipVtuner(fe_type, poate2g);
++	}
++
+ 	/* sistemele de livrare (DTV_ENUM_DELSYS, numerele din linux/dvb/frontend.h) ca text pentru lista; fara dubluri */
+ 	inline std::string textSisteme(const unsigned char *delsys, int n, const char *tip)
+ 	{
+-- 
+2.56.0.windows.1
+

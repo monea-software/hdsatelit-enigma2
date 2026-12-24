@@ -1,0 +1,27 @@
+Subject: [PATCH] get_buffer: optional file backing for large software video planes
+
+The receiver's separate transcoder can place large reference planes in unlinked
+mapped files. The ordinary player has no environment flag and keeps its original
+zeroed allocation. Frame layout and alignment remain those of the default pool.
+
+Upstream-Status: Inappropriate [HD Satelit software player]
+---
+--- a/libavcodec/get_buffer.c
++++ b/libavcodec/get_buffer.c
+@@ -33,6 +33,7 @@
+ #include "avcodec.h"
+ #include "internal.h"
+ #include "libavutil/refstruct.h"
++#include "hdsframecache.h"
+ 
+ typedef struct FramePool {
+     /**
+@@ -122,7 +123,7 @@
+                 pool->pools[i] = av_buffer_pool_init(size[i] + 16 + STRIDE_ALIGN - 1,
+                                                      CONFIG_MEMORY_POISONING ?
+                                                         NULL :
+-                                                        av_buffer_allocz);
++                                                        hds_frame_alloc);
+                 if (!pool->pools[i]) {
+                     ret = AVERROR(ENOMEM);
+                     goto fail;

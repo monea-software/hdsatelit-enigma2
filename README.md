@@ -52,10 +52,11 @@ From here on, the page is about the source code: what is in this repository and 
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `87975b6bc9ae3b1c97808a9e996462419878957c`,
-the same as the one that was built (`git rev-parse HEAD:enigma2`).
-Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
-at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
+The branch `main` has the newest published code of the image and, in `meta-local/`, the build layers of all the published
+models together, each file at its newest version. The git tree of the `enigma2/` folder is `e5b8a3e51c16deabd5ec5cd636e25d26461ebd14`,
+the same as the one that was built (`git rev-parse HEAD:enigma2`). Every published build has its own tag, with exactly
+the files it was made from. The table [Published models and variants](#published-models-and-variants),
+at the end of this page, says which tag belongs to which model: to build a model exactly as it was published, start from its tag and from the README there.
 
 ## Building
 
@@ -256,8 +257,8 @@ contact@hdsatelit.com
 
 | Directory | Git tree |
 |---|---|
-| `enigma2` | `87975b6bc9ae3b1c97808a9e996462419878957c` |
-| `meta-local` | `fara` |
+| `enigma2` | `e5b8a3e51c16deabd5ec5cd636e25d26461ebd14` |
+| `meta-local` | `6b6bbbe653f68f872e3b5b771db151aae4d69b79` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

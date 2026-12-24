@@ -1,0 +1,40 @@
+# HD Satelit: model guard rules for Uclan Ustym 4K S2 OTT X (machine ustym4ks2ottx), UNCONFIRMED (MDD1912B, 19.12.2026)
+# confirmat=nu puts the guard of enigma2.sh in the second step: chip, board type and the kernel/rootfs location decide;
+# board (hw), partition table and kernel size are warnings only, shown by the interface.
+# Machine ustym4ks2ottx is in the vendor layer meta-uclan of OE-Alliance: HiSilicon Hi3798MV300 (SOC_FAMILY hisi3798mv300),
+# kernel linux-uclan 4.4.176 (defconfig ustym4ks2ottx), driver package ustym4ks2ottx-hiko 20230804. The values come from
+# the vendor's public packages (source.mynonpublic.com/uclan), checked by SHA-256 against the meta-uclan recipes:
+#   boxtype  /proc/stb/info/boxtype from hi-dvb.ko (ustym4ks2ottx-hiko-20230804, sha256 604b6e5c...) = "ustym4ks2ottx"
+#            (the only model name in the module; built from HiSTBLinuxV100R005C00SPC070-hi3798mv300);
+#   chip     hi_common.ko writes "CHIP_VERSION: %sV%x" in /proc/msp/sys (Hi3798M + version): Hi3798MV300 on this SoC.
+#            NOT MEASURED on a box (deduced from the format and SOC_FAMILY, as for sx88v2); to be replaced by a tester;
+#   hw       header of deviceinfo.bin from ustym4ks2ottx-partitions-20230217 (sha256 9937a28c...):
+#            MAGICNUM=deviceinfo OUI=00000003 HW=00000001;
+#   partitions, kernel_part, rootfs_part: bootargs.bin of the same package (blkdevparts identical to SF8008/SX88V2,
+#            root=/dev/mmcblk0p16 rootsubdir=linuxrootfs1, kernel=/dev/mmcblk0p12, MACHINEBUILD=ustym4ks2ottx OEM=uclan
+#            MODEL=ustym4ks2ottx); MTD_KERNEL and MTD_ROOTFS from ustym4ks2ottx.conf (meta-uclan);
+#   kernel_kib 16384: linuxkernel1 is 16 MB.
+# Kernel and rootfs live in the partitions named linuxkernel1 and userdata (rootfs in the subfolder linuxrootfs1 of
+# userdata), as on SF8008: kernel_name and rootfs_name are given to the guard (enigma2.sh and Components/HdsPazaModel.py).
+# The board type comes from the driver of the running image (hi-dvb.ko always reports "ustym4ks2ottx"), so it proves the
+# driver, not the box; the box's own sign is MODEL= in its bootargs (Components/HdsPazaModel.informatiiPornire), shown for
+# information only: not measured on a box.
+# upd_path is missing on purpose: recovery is the vendor recovery archive (usb_update.bin), as on SF8008.
+# emmc_min_kib is not set: nobody measured the internal memory size for us.
+# Replace with the values from a tester's report; after confirmation the line confirmat=nu goes away.
+# The image recipe (hdsatelit-image.bb) reads this file when MACHINEBUILD=ustym4ks2ottx.
+format=1
+distro=hdsatelit
+model=Uclan Ustym 4K S2 OTT X
+machine=ustym4ks2ottx
+machinebuild=ustym4ks2ottx
+chip=Hi3798MV300
+boxtype=ustym4ks2ottx
+hw=00000001
+partitions=boot:1M,bootargs:1M,bootoptions:1M,baseparam:3M,pqparam:4M,logo:4M,deviceinfo:4M,softwareinfo:4M,loaderdb:4M,loader:32M,trustedcore:8M,linuxkernel1:16M,linuxkernel2:16M,linuxkernel3:16M,linuxkernel4:16M,userdata
+kernel_name=linuxkernel1
+rootfs_name=userdata
+kernel_part=mmcblk0p12
+kernel_kib=16384
+rootfs_part=mmcblk0p16
+confirmat=nu

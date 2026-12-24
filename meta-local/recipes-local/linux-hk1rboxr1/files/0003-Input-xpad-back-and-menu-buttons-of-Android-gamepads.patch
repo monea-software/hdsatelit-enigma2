@@ -1,0 +1,75 @@
+From: Monea Eduard <contact@hdsatelit.com>
+Date: Wed, 23 Dec 2026 21:10:00 +0200
+Subject: [PATCH] Input: xpad: the back arrow and menu buttons of the gamepads for
+ Android TV boxes
+
+Gamepads sold for Android TV boxes present themselves as a wired Xbox 360 pad
+(045e:028e) and have two small buttons more, a back arrow and three lines. They
+are sent in byte 14 of the report (0x20 and 0x40), which the protocol of the
+original keeps at zero up to the end, so the driver threw them away. Read raw
+from USB on such a pad ("TGZ Controller").
+Send them as KEY_BACK and KEY_MENU, only when nothing else is in the reserved
+bytes. The two keys are declared from the start for a pad with the ids of
+Microsoft but another maker, otherwise when one of them first comes.
+
+Upstream-Status: Pending
+Signed-off-by: Monea Eduard <contact@hdsatelit.com>
+---
+--- a/drivers/input/joystick/xpad.c
++++ b/drivers/input/joystick/xpad.c
+@@ -909,6 +909,32 @@
+  *		http://www.free60.org/wiki/Gamepad
+  */
+ 
++/*
++ * Gamepads sold for Android TV boxes present themselves as a wired Xbox 360
++ * pad and have two buttons more, a back arrow and a menu, sent in byte 14 of
++ * the report, which the protocol of the original keeps at zero up to the end.
++ * Anything else found there belongs to another device and is left alone.
++ */
++static void xpad360_android_keys(struct usb_xpad *xpad, struct input_dev *dev,
++				 const unsigned char *data)
++{
++	u8 keys = data[14];
++
++	if (xpad->xtype != XTYPE_XBOX360 || data[1] != 0x14 ||
++	    (keys & ~(BIT(5) | BIT(6))) || memchr_inv(data + 15, 0, 5))
++		return;
++
++	if (!test_bit(KEY_BACK, dev->keybit)) {
++		if (!keys)
++			return;
++		input_set_capability(dev, EV_KEY, KEY_BACK);
++		input_set_capability(dev, EV_KEY, KEY_MENU);
++	}
++
++	input_report_key(dev, KEY_BACK, keys & BIT(5));
++	input_report_key(dev, KEY_MENU, keys & BIT(6));
++}
++
+ static void xpad360_process_packet(struct usb_xpad *xpad, struct input_dev *dev,
+ 				   u16 cmd, unsigned char *data)
+ {
+@@ -979,6 +1005,8 @@
+ 		input_report_abs(dev, ABS_RZ, data[5]);
+ 	}
+ 
++	xpad360_android_keys(xpad, dev, data);
++
+ 	input_sync(dev);
+ 
+ 	/* XBOX360W controllers can't be turned off without driver assistance */
+@@ -2016,6 +2044,13 @@
+ 			input_set_capability(input_dev, EV_KEY, xpad360_btn[i]);
+ 		if (xpad->mapping & MAP_SHARE_BUTTON)
+ 			input_set_capability(input_dev, EV_KEY, KEY_RECORD);
++		/* the ids of the Microsoft pad with another maker: a clone */
++		if (xpad->xtype == XTYPE_XBOX360 &&
++		    input_dev->id.vendor == 0x045e && xpad->udev->manufacturer &&
++		    !strstr(xpad->udev->manufacturer, "Microsoft")) {
++			input_set_capability(input_dev, EV_KEY, KEY_BACK);
++			input_set_capability(input_dev, EV_KEY, KEY_MENU);
++		}
+ 	} else {
+ 		for (i = 0; xpad_btn[i] >= 0; i++)
+ 			input_set_capability(input_dev, EV_KEY, xpad_btn[i]);

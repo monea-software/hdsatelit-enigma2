@@ -1,0 +1,83 @@
+Subject: [PATCH] dash: return fragment times in the current period clock
+
+The segment list and seek targets use absolute presentation time. The
+adaptive demux base expects fragment timestamps relative to the period
+and adds the period start itself. A non-zero Period start was therefore
+added twice, even after correcting the repeat index on seek. The media
+downloads succeeded but qtdemux discarded samples before the segment.
+
+Keep seek and URL template calculations in their existing clock. Convert
+only the fragment timestamp outputs consumed by the adaptive demux base.
+The end of a period is its duration in this clock, including timelines
+with an open repeat. The newer adaptive demux path already uses this
+contract and is left unchanged.
+
+Upstream-Status: Pending
+
+--- a/ext/dash/gstmpdclient.c
++++ b/ext/dash/gstmpdclient.c
+@@ -1019,7 +1019,7 @@
+       gst_mpdparser_init_active_stream_segments (stream);
+       /* here we should have a single segment for each representation, whose URL is encoded in the baseURL element */
+       if (!gst_mpd_client_add_media_segment (stream, NULL, 1, 0, 0,
+-              PeriodEnd - PeriodStart, 0, PeriodEnd - PeriodStart)) {
++              PeriodEnd - PeriodStart, PeriodStart, PeriodEnd - PeriodStart)) {
+         return FALSE;
+       }
+     } else {
+@@ -1034,7 +1034,7 @@
+       /* build segment list */
+       i = mult_seg->startNumber;
+       start = 0;
+-      start_time = 0;
++      start_time = PeriodStart;
+ 
+       GST_LOG ("Building media segment list using this template: %s",
+           stream->cur_seg_template->media);
+@@ -1867,7 +1867,7 @@
+ 
+   if (!stream->segments) {
+     stream_period = gst_mpd_client_get_stream_period (client);
+-    *ts = stream_period->start + stream_period->duration;
++    *ts = stream_period->duration;
+   } else {
+     segment_idx = gst_mpd_client_get_segments_counts (client, stream) - 1;
+     if (segment_idx >= stream->segments->len) {
+@@ -1880,14 +1880,15 @@
+     if (currentChunk->repeat >= 0) {
+       *ts =
+           currentChunk->start + (currentChunk->duration * (1 +
+-              currentChunk->repeat));
++              currentChunk->repeat)) -
++          gst_mpd_client_get_period_start_time (client);
+     } else {
+       /* 5.3.9.6.1: negative repeat means repeat till the end of the
+        * period, or the next update of the MPD (which I think is
+        * implicit, as this will all get deleted/recreated), or the
+        * start of the next segment, if any. */
+       stream_period = gst_mpd_client_get_stream_period (client);
+-      *ts = stream_period->start + stream_period->duration;
++      *ts = stream_period->duration;
+     }
+   }
+ 
+@@ -1914,7 +1915,8 @@
+ 
+     *ts =
+         currentChunk->start +
+-        (currentChunk->duration * stream->segment_repeat_index);
++        (currentChunk->duration * stream->segment_repeat_index) -
++        gst_mpd_client_get_period_start_time (client);
+   } else {
+     GstClockTime duration =
+         gst_mpd_client_get_segment_duration (client, stream, NULL);
+@@ -2070,7 +2072,8 @@
+ 
+     fragment->timestamp =
+         currentChunk->start +
+-        stream->segment_repeat_index * currentChunk->duration;
++        stream->segment_repeat_index * currentChunk->duration -
++        gst_mpd_client_get_period_start_time (client);
+     fragment->duration = currentChunk->duration;
+     if (currentChunk->SegmentURL) {
+       if (currentChunk->SegmentURL->mediaRange) {

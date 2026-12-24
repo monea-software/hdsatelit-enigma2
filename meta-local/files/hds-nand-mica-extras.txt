@@ -1,0 +1,10 @@
+# The 400-505 MiB root partitions, only when the whole system does not leave 20% and 80 MiB free (hds-nand-budget.py forma).
+# Order of removal (coordinator, 21.12.2026): the browser with its libraries, text recognition with its models, the calibration
+# pictures. The languages, the help and the menu search stay inside: a user without a stick reads the menu in his own language.
+# Media codecs and USB tools stay in NAND too.
+recomandari da
+radacina @imagine
+limbi toate
+# Larger UBI models also install these extras before splitting the two destinations.
+scot hds-navigator enigma2-plugin-extensions-hdsatelit-browser hds-ocr* hds-calibration-assets
+taiere-permisa enigma2-hdsatelit hdsatelit-base packagegroup-*

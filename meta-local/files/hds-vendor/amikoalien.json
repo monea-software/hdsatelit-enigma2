@@ -1,0 +1,550 @@
+{
+  "format": 1,
+  "ready": true,
+  "model": "amikoalien",
+  "reason": "Binarele from the public Open Vision 7.7 r435 image for spark7162 (images.openvision.dedyn.io, 14.07.2023) (nucleu 2.6.32.81_stm24_0218), cu sumele verificate de pregateste-binare-spark.py.",
+  "sources": [
+    {
+      "package": "linux-spark-bin",
+      "kind": "local",
+      "name": "spark7162-amikoalien (HDS_SPARK_BIN_DIR)",
+      "sha256": "a08f9589292bb8a0f8709db8fdd26386b6cac75cce1c9749b4321f843a91992f"
+    }
+  ],
+  "packages": {
+    "spark-bin-drivere": {
+      "version": "2.6.32.81-r0.1",
+      "source_sha256": "a08f9589292bb8a0f8709db8fdd26386b6cac75cce1c9749b4321f843a91992f"
+    },
+    "spark-bin-firmware": {
+      "version": "2.6.32.81-r0.1",
+      "source_sha256": "a08f9589292bb8a0f8709db8fdd26386b6cac75cce1c9749b4321f843a91992f"
+    }
+  },
+  "files": [
+    {
+      "path": "/boot/audio.elf",
+      "package": "spark-bin-firmware",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "48836caf2f3b1928a0d3299588d58a79c413f2b7ebb0b2b45ff6fa532600bd37"
+    },
+    {
+      "path": "/boot/video.elf",
+      "package": "spark-bin-firmware",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "a43477eb73c7c0c02065113e4b49f2062cbfead2067048181667256fe1d79a03"
+    },
+    {
+      "path": "/lib/firmware/component_7105.fw",
+      "package": "spark-bin-firmware",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "1c51c64538ddfaf8a8ffa4b42a62cb3ce858dc89fecf0f4a124ba1b1ced20495"
+    },
+    {
+      "path": "/lib/firmware/component_7105_hdk7105.fw",
+      "package": "spark-bin-firmware",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "d4929bffb185f197d6ca40047cdd1e919abcf5d5d207e4caac58aa3a9e023a58"
+    },
+    {
+      "path": "/lib/firmware/component_7105_mb680.fw",
+      "package": "spark-bin-firmware",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "39b6615a3396fa28d83cf5a4ede0950c1a606fc1d21c73657565873324e85e08"
+    },
+    {
+      "path": "/lib/firmware/component.fw",
+      "package": "spark-bin-firmware",
+      "kind": "symlink",
+      "target": "component_7105_hdk7105.fw"
+    },
+    {
+      "path": "/lib/firmware/downmix.fw",
+      "package": "spark-bin-firmware",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/lib/firmware/fdma_STx7105_0.elf",
+      "package": "spark-bin-firmware",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "15d9563bc2186fd179c26849f5c7fe22e4d1ce0913e4de51cf0c931751c44fef"
+    },
+    {
+      "path": "/lib/firmware/fdma_STx7105_1.elf",
+      "package": "spark-bin-firmware",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "83d6592261a36f191d90c33529e3f1a4934304ab272dc1fd49ad4526b3f1e31e"
+    },
+    {
+      "path": "/lib/firmware/fdvo0.fw",
+      "package": "spark-bin-firmware",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "83c942f03fe4976862c0fad9ad44d09ec6980c895fe5f8c79ba05973fb2c977b"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/avs/avs.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "a96d5a64ab0b59fc202579a88d25c77081ba0ab9a33d700f70491239b551fdb1"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/boxtype/boxtype.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "ed02e57960df9761b1784c72e9fe6c3dc552571dda405269e9db604210562c06"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/bpamem/bpamem.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "7b772dea15075f36e259b0e5c378c6526feefb037b52cc3aaf371d3eaee07677"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/cec/cec.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "1e725213e97347db6bb9bf9e3705018e6c6145cb10e6e8d4e912e7f9cd0eae6f"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/compcache/zram.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "62c4c43f2afa0038d6fa31c55400f2e35ae8f2df85facf4886f0666489a617fa"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/cpu_frequ/cpu_frequ.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "d44144804ee9d5b7993b2fe8c81a53dbbb5cf8ddbc9a874c3976c610c596ca8a"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/dvbt/as102/dvb-as102.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "9ec4d4e37b953a58d20a3c30e3706d4db103c50d6bb7f569790fcee049fdb130"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/dvbt/siano/smsdvb.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "22911693c6f9ed1991aeaa02dadc6a812b801306bc9bcf6345f069157fdfd0c5"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/dvbt/siano/smsmdtv.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "8880d8aa2e5a00c66da06bcf80adeee202d52069803e5825eb619d239d62b625"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/dvbt/siano/smsusb.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "3d520dd8972aa12e358efc0897d15aaef909ccc6b3d3137f0745b2db56292a73"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/e2_proc/e2_proc.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "18c3ec94c4ff7049cc75dd12ae7dc82cfd0b5ab0c1690d1794ed3333e27720e6"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/frontcontroller/aotom_spark/aotom.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "427afe2ae528bf6bb9d3a646fc1b3350b7c5e3e91576e479adc4309558d9db2b"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/frontends/spark7162-fe.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "42647366b5c123e3f34191f8b68284f4c977c4a8e5432e3e200bf04e23065967"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/multicom/embxmailbox/embxmailbox.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "41f08fa06d2277c16ee6e90fcc731ca24f1b36b10d3dbdec4cfe57509d71a7ec"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/multicom/embxshell/embxshell.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "75835782dbabebf8d5b35718994752da2047dbf88d1c693f92fc169c990df09e"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/multicom/embxshm/embxshm.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "431d9d68d2cf5a59c3c28e18c4519eb701ed18f4819946014285a0f1f612e87b"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/multicom/mme/mme_host.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "55a425774d5cc5e3d4401f210e38860618579a36c253b40eb8038d24f57b5c1a"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/media/dvb/stm/allocator/stmalloc.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "125e4ede74d6d112d49f00f28cbbd4bb952a251c5e38d29e3b53f064f5508bb4"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/media/dvb/stm/backend/player2.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "7759683dfb8997feac6fce4aa62d5dd2e9a11915d814dae7da284b340876f432"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/media/dvb/stm/dvb/stmdvb.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "c593ed81f7dc2de8cbceb3057f7d0c0c143a300af8c461af5a4431b7050a3957"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/media/dvb/stm/h264_preprocessor/sth264pp.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "e34ab8f53ec98bac3cf534153c3f194b246195284d77d1a6d46a3c9fdf095818"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/media/dvb/stm/mpeg2_hard_host_transformer/mpeg2hw.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "cda0d08225534e321669ec5b09ce183ec86d14ef88e8cbf7d167e6622824a421"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/media/sysfs/stm/stmsysfs.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "746e080b35617a32e7dff096fef81aa4e5484f8f8c8f71524a57bf4e9582af1e"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/sound/kreplay/kreplay-fdma.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "47e943731067fcf8a5c0ab281c1d91d59e924cd45428e0a07d8cf22bdc72a066"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/sound/kreplay/kreplay.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "b81e9bed97eae4c2a2e6c788180da1b873e6968309d2843dd348b84efc5bb408"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/sound/ksound/ksound.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "80dc85dcf030302d63fbdaa4b8d8d2557d37e747af36428bd18b6db89f71841c"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/sound/ksound/ktone.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "5087756019eae92b6ab920739a79f092d679457b0ac4f5960db5ac478a563dc0"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/sound/pcm_transcoder/pcm_transcoder.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "8c2e89cbd86404fd09590d8dd645da0f8d7517bb8c47988c21775f3f1f9ec860"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/sound/pseudocard/pseudocard.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "ff4ed0ff0e0ddb4fbd5e0277dc2b1e88d71fa5125532aae13200251e01d68d8f"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/sound/silencegen/silencegen.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "5f90affcf7721895dc5ce230bb16fe0e752122fe3cba09bc864ad927ae6d49ed"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/stm/mmelog/mmelog.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "8db1675bc2886e80fe83aae9c8c601d4218b0e1131a3294cfee6c588c8acbde2"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/stm/monitor/stm_monitor.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "6330cd845d2acb2ded0eaaac0b9e2af317ede8f87ee32f27b048414b3e1e1f5b"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/stm/platform/p2div64.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "b0c430c749196f779a3484dd910314f86458529124647c2877c142d69bb60ff8"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/drivers/stm/platform/platform.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "22a559205e9ea86ecf21d58a910648d942cbd7004f4a42496f34f151cfd2cdc1"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/player2/linux/player2-unified.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "f7e528473473c071fc2cf79c3e823d0116830b90386c9163f80cce1206556eea"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/pti/pti.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "9deab37fec6d36c120db91f6026a0ca6621462c11ec6192b7f450d86a1ce996c"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/rfmod/rfmod.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "9ccb407003c05b473dee44e4a855f1e4ab3592ccfb9946ee8be7a8644109fd91"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/simu_button/simu_button.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "275b7ac37601c31acdafffdcb836c6ac2c5a4174f472094209a1628a57bd18ce"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/smartcard/smartcard.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "0601c29c82ff26cdc695f65722f0229087b380bec67ff56c58ee57757760b195"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/stgfb/stmfb/stm_v4l2.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "897ff652bc2f709a2279463f53e20982179491badee2a75a909d362fd0226217"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/stgfb/stmfb/stmcore-display-sti7105.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "93f9ffba39b9e2b2319e217586f239fa8ae883696d088f70d714a45d72661ab9"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/stgfb/stmfb/stmfb.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "59a02c47844b712c36ff8a469262296f0cab271efb4507aff7724246c27689cb"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/stgfb/stmfb/stmvbi.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "aad11052debeb3f756e9d4abc4dbaddd4486a4aa4fee61f13eae5bce38ccaac5"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/extra/stgfb/stmfb/stmvout.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "ff9711a10bf2da0643cb92b5e27c29a9461c7aae2e7eaf492ec1e17d23b05f66"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/kernel/drivers/enigma/enigma.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "90ee71e756e7e502d78cd89598e6d97e38061d1483c37be141fdcffd492f3143"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/kernel/drivers/mtd/devices/block2mtd.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "53df4e3323231efe38277d0276326894e6aeadb14d2e696618ba5c128d9d6376"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/kernel/fs/autofs4/autofs4.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "623fc926dd30772d9dac3bc12eff0b0b14f45cd751c7fcaa0201b6c90a10ee23"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/kernel/fs/cifs/cifs.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "0de5b1faca83aa2349aa8a3850b31a227c80921f0b89b8d73dfdef61f483d7ba"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/kernel/fs/exportfs/exportfs.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "46acf425f7443ddacb3671e068dc7d3eed8980edf20a68d06c8b48fc731c4be6"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/kernel/fs/fuse/fuse.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "028c7e05604aa0e527fdad90cd5543154cac29ad350db29e9313dd421de5a2e2"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/kernel/fs/nfsd/nfsd.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "f37bc2aa11d0a7cc14371e50458afa27dc4d1e79adc922d530f8a3f4bcee3cb4"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/kernel/fs/ntfs/ntfs.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "f7610f60372406d7a7e3fd08a87e1fbab56c05a2fd29c347f6a2afd86d35cf91"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/kernel/fs/yaffs2/yaffs.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "ec6a25aa5c7ca890b4cadc95b298abc99c269e5f68919c94f6540b80f8b91d18"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/kernel/net/ipv6/ipv6.ko",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "6fd63d9e672e3c8fc86e8455fb0be1157457947c0c30184156674e31a6f682c9"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/modules.alias",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "a44b94aa4b052ac1132002db79282eba29c3298be6a36062bec9d5bd76f2fe48"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/modules.alias.bin",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "fd0afce2c6506bbc515a4512be4c65dbe0b25450b0a49dd3e52e48680a9c435a"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/modules.builtin",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "7e4aeb3c2a08e8d962163baaf089f203a94056732f71f02747722d51a7361a85"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/modules.builtin.bin",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "e7f5b57c946bdb23efa5ead8f1ff1734a4922eba028f9b854db9ae175dae2467"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/modules.dep",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "129b1f96939fb2412555cb4dc6f798dbaa9d114aa1825c13f6b3ce3edeec88f9"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/modules.dep.bin",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "7fb54fa7e26f905868dfcec2fe500e6d4083c99e230e13b5e39f8ba4932a038c"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/modules.devname",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/modules.order",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "21c3ceae709cd6f89c823a5250f46d0b9bcff3851ee82070fbec0e9af5e3863f"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/modules.softdep",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "ac2de753255c506934be29e69261f1485f51ee9cf9c2bf467bcc0c4cf95f8713"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/modules.symbols",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "6b88aec86a603fec6dde0bac2311f28783c54ee08a27385a9d43886418ac93a2"
+    },
+    {
+      "path": "/lib/modules/2.6.32.81_stm24_0218/modules.symbols.bin",
+      "package": "spark-bin-drivere",
+      "kind": "file",
+      "algorithm": "sha256",
+      "hash": "4e2723ce744dc056b842d50dd3b84b92008f47ed589a032905bea6893472b476"
+    }
+  ]
+}

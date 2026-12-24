@@ -1,0 +1,2 @@
+
+inherit hds-xbox-kernel

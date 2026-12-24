@@ -1,0 +1,23 @@
+Subject: [PATCH] dvbaudiosink: let DVD LPCM reach the software decoder on H8
+
+The H8 board cannot consume DVD LPCM. When PCM is already being encoded to
+MP3, do not claim DVD LPCM in the hardware sink. playbin can then insert
+dvdlpcmdec and deliver raw audio to the existing PCM path.
+
+Upstream-Status: Inappropriate [board specific]
+---
+diff --git a/gstdvbaudiosink.c b/gstdvbaudiosink.c
+--- a/gstdvbaudiosink.c
++++ b/gstdvbaudiosink.c
+@@ -160,6 +160,11 @@
+ 
+ #define LPCMCAPS \
+ 		"audio/x-private1-lpcm; "
++
++#ifdef HDS_PCM_MP3
++#undef LPCMCAPS
++#define LPCMCAPS ""
++#endif
+ 
+ /* DTSCAPS SUPPORTED IN THIS SINK ARE ONLY THAT FROM
+ * standard DVD's or blurays or older base DTS 5.1.

@@ -1633,8 +1633,6 @@ def descriereRand(catalog, fel, obj, extra):
 			insigna, culoare = _t('De actualizat'), 'chihlimbar'
 		elif p.instalat and extra != 'in-instalate':
 			insigna, culoare = _t('Instalat'), 'bun'
-		elif p.motiv_windows:
-			insigna, culoare = p.motiv_windows, 'chihlimbar'
 		elif p.python2:
 			insigna, culoare = _t(INSIGNA_PYTHON2), 'rau'
 		else:
@@ -1694,11 +1692,9 @@ def descriereRand(catalog, fel, obj, extra):
 		return ('liste', titlu, sub, insigna, culoare, _t('%d din %d') % (aratate, total))
 	if fel == 'actualizeaza':
 		return ('actualizari', _t('Actualizează tot'), _t('Toate extensiile cu o versiune nouă: %d') % extra, None, None, '')
-	if fel == 'rasfoieste':
-		return ('fisier', _t('Browse folders'), _t('Choose a disk'), None, None, '')
 	if fel == 'dinfisier':
 		return ('fisier', _t(N_('Instalează fișiere .ipk')),
-			(_t('Instalează fișiere .ipk') + ' · Windows') if __import__('sys').platform == 'win32' else _t('Fișiere .ipk de pe stick, disc, din /tmp sau din rețea'), None, None, '')
+			_t('Fișiere .ipk de pe stick, disc, din /tmp sau din rețea'), None, None, '')
 	if fel == 'pluginsurse':
 		return ('surse', _t('Mai multe feeduri, automat'), _t('Un plugin din Monea Software le adaugă singur'), None, None, '')
 	# adauga
@@ -1712,7 +1708,7 @@ def detalii(catalog, fel, obj, extra):
 		p = obj
 		s, _adresa, _hds = sursaPachet(catalog, p)
 		rand = [(_t('Versiune'), textVersiuni(p)), (_t('Mărime'), P.marime_text(p.marime or p.marime_instalat)),
-			(_t('Feed'), s)]
+			(_t('Feed'), s), (_t('Categoria'), _t('Limbi'))]
 		if not p.nume.startswith('enigma2-hdsatelit-po-'):
 			baza = re.split(r'-po(?:-|$)|-locale(?:-|$)|-meta-', p.nume, maxsplit=1)[0]
 			rand.append((_t('Extensie'), P.nume_scurt(baza).replace('-', ' ')))
@@ -1844,8 +1840,6 @@ def detalii(catalog, fel, obj, extra):
 		elif p.python2:
 			d.update(insigna=_t(INSIGNA_PYTHON2), culoare='rau', descriere=descrierePython2(catalog, fel, obj, extra),
 				indiciu=_indiciuPython2(catalog, fel, obj, extra))
-		elif p.motiv_windows:
-			d.update(insigna=p.motiv_windows, culoare='chihlimbar', descriere=(d['descriere'] + '\n' + p.motiv_windows).strip())
 		elif p.se_poate_instala:
 			d['indiciu'] = _t('OK instalează')
 		if areSursa(catalog, p):
@@ -1898,11 +1892,9 @@ def detalii(catalog, fel, obj, extra):
 	elif fel == 'actualizeaza':
 		d.update(icoana='actualizari', titlu=_t('Actualizează tot'), descriere=_t('Se instalează versiunea nouă pentru toate '
 			'extensiile de mai jos.'), indiciu=_t('OK actualizează'))
-	elif fel == 'rasfoieste':
-		d.update(icoana='fisier', titlu=_t('Browse folders'), descriere=_t('Choose a disk'), indiciu=_t('OK deschide'))
 	elif fel == 'dinfisier':
 		d.update(icoana='fisier', titlu=_t(N_('Instalează fișiere .ipk')),
-			descriere=(_t('Instalează fișiere .ipk') + ' · Windows') if __import__('sys').platform == 'win32' else _t('Instalezi un fișier .ipk de pe stick, de pe disc sau din memoria receptorului (/tmp). '
+			descriere=_t('Instalezi un fișier .ipk de pe stick, de pe disc sau din memoria receptorului (/tmp). '
 				'Pentru dosarele de rețea, alege Caută și în rețea.'), indiciu=_t('OK deschide'))
 	elif fel == 'pluginsurse':
 		d.update(icoana='surse', titlu=_t('Mai multe feeduri, automat'), descriere=_t('În feedul Monea Software există un plugin '
@@ -2672,8 +2664,6 @@ def _pregatesteFeedVpn():
 def planInstalare(catalog, p, argumente=None, nota=None):
 	"""(plan, None) or (None, (message, color)). `argumente`: opkgArguments (the screen provides its function); `nota`:
 	function of the end that writes the note from surseExterne()."""
-	if p.motiv_windows:
-		return None, (p.motiv_windows, 'chihlimbar')
 	ipaudio = _planIPAudio(catalog, p)
 	if ipaudio is not None:
 		return ipaudio
@@ -2729,8 +2719,7 @@ def planInstalare(catalog, p, argumente=None, nota=None):
 		'icoana': P.ICOANE.get(p.categorie, 'altele'), 'randuri': rand, 'nota': _nota(catalog, [p] + dep, nota),
 		'externe': surseExterne(catalog, [p] + dep), 'notaCuloare': culoareNota(catalog, [p] + dep),
 		'buton': N_('Instalează'), 'argumente': a,
-		'repornire': any(x.categorie not in FARA_REPORNIRE_INSTALARE and
-			not x.nume.startswith('enigma2-hdsatelit-po-') for x in [p] + dep),
+		'repornire': any(x.categorie not in FARA_REPORNIRE_INSTALARE for x in [p] + dep),
 		'pachete': [p.nume], 'tinte': [_tinta(p)],
 		# ASF0312A: the plan made from the catalog can be remade from the new list (Lucrare._planNou); hand-written plans cannot
 		'din_catalog': True, 'feed_vpn': _cereFeedVpn([p] + dep)}
@@ -3108,8 +3097,7 @@ def planActualizare(catalog, pachete, argumente=None, nota=None):
 	plan = {'fel': 'actualizeaza', 'titlu': titlu, 'nume': nume, 'subtitlu': sub, 'icoana': ic, 'randuri': rand,
 		'nota': _nota(catalog, toate, nota), 'externe': surseExterne(catalog, toate),
 		'notaCuloare': culoareNota(catalog, toate), 'buton': N_('Actualizează'), 'argumente': a,
-		'repornire': any(p.categorie not in FARA_REPORNIRE_SCHIMBARE and
-			not p.nume.startswith('enigma2-hdsatelit-po-') for p in pachete),
+		'repornire': any(p.categorie not in FARA_REPORNIRE_SCHIMBARE for p in pachete),
 		'textGata': _t('Gata. Extensiile sunt la zi.') if len(pachete) > 1 else None,
 		'pachete': [p.nume for p in pachete], 'tinte': [_tinta(p) for p in pachete], 'din_catalog': True,
 		'feed_vpn': _cereFeedVpn(toate)}
@@ -3161,8 +3149,7 @@ def planStergere(catalog, p, argumente=None):
 		note.append(_t('Nu se află în niciun feed, deci nu se va mai putea instala din nou de aici.'))
 	return {'fel': 'sterge', 'titlu': _t('Ștergi %s?') % titluPachet(p), 'nume': titluPachet(p), 'subtitlu': descrierePachet(p, scurta=True),
 		'icoana': P.ICOANE.get(p.categorie, 'altele'), 'randuri': rand, 'nota': ' '.join(note), 'externe': [],
-		'buton': N_('Șterge'), 'argumente': a, 'repornire': p.categorie not in FARA_REPORNIRE_SCHIMBARE and
-			not p.nume.startswith('enigma2-hdsatelit-po-'),
+		'buton': N_('Șterge'), 'argumente': a, 'repornire': p.categorie not in FARA_REPORNIRE_SCHIMBARE,
 		'implicitRenunta': True, 'pachete': [p.nume], 'tinte': [_tinta(p)]}, None
 
 
@@ -3987,7 +3974,7 @@ def _textAsteptare():
 def notaImagine(linie):
 	"""OPK1: the text of a line the image added to the opkg output (HdsSurseOpkg.PREFIX_NOTA), else None"""
 	if isinstance(linie, str) and linie.startswith(P.PREFIX_NOTA):
-		return P._curat(_t(linie[len(P.PREFIX_NOTA):]), 300)
+		return P._curat(linie[len(P.PREFIX_NOTA):], 300)
 	return None
 
 
@@ -4309,7 +4296,7 @@ class ProvenientaExtensii(object):
 			return implicit
 
 	def _sincronizeaza(self, dosar):
-		if os.name != 'nt' and hasattr(os, 'O_DIRECTORY'):
+		if hasattr(os, 'O_DIRECTORY'):
 			d = os.open(dosar, os.O_RDONLY | os.O_DIRECTORY)
 			try:
 				os.fsync(d)
@@ -4657,7 +4644,7 @@ class ProvenientaExtensii(object):
 					if os.path.islink(cale) or not os.path.isdir(cale):
 						raise ValueError('configuration directory replaced')
 				else:
-					if os.name != 'nt' and hasattr(os, 'O_DIRECTORY'):
+					if hasattr(os, 'O_DIRECTORY'):
 						fd = os.open(cale, os.O_RDONLY | os.O_DIRECTORY | getattr(os, 'O_NOFOLLOW', 0))
 						try:
 							os.fchown(fd, date['uid'], date['gid'])
@@ -5053,8 +5040,9 @@ MIZOU_FISIERE = {
 
 
 def _mizouCerut(plan):
-	return plan.get('fel') != 'sterge' and (MIZOU_PACHET in (plan.get('pachete') or []) or
-		any(t.get('nume') == MIZOU_PACHET for t in plan.get('tinte') or []))
+	# CNF2312B: only the version whose missing files are known; any other one of the author installs like every package
+	return plan.get('fel') != 'sterge' and any(t.get('nume') == MIZOU_PACHET and t.get('la') == MIZOU_VERSIUNE
+		for t in plan.get('tinte') or [])
 
 
 def _mizouSuma(date):
@@ -5076,7 +5064,7 @@ def _mizouCiteste(cale, maxim=4*1024*1024):
 
 
 def _mizouSincron(dosar):
-	if os.name != 'nt' and hasattr(os, 'O_DIRECTORY'):
+	if hasattr(os, 'O_DIRECTORY'):
 		fd = os.open(dosar, os.O_RDONLY | os.O_DIRECTORY | getattr(os, 'O_NOFOLLOW', 0))
 		try:
 			os.fsync(fd)
@@ -5300,7 +5288,19 @@ class IntegritateMizou(object):
 		if self._versiune() == MIZOU_VERSIUNE:
 			self._sursa()
 		self._pregatesteArhiva()
-		# Recovery of an interrupted attempt precedes any other opkg command.
+		try:
+			self._refaIntrerupta()
+		except (ValueError, KeyError, TypeError) as e:
+			# CNF2312B: a cut copy says nothing any more; refused here, the extension could never be installed again
+			scrieJurnal('copia setarilor Mizou de la instalarea intrerupta: %s' % e, True)
+		self.config = self._configuratia()
+		for rel, (dateConfig, mod) in self.config.items():
+			self._scrie(MIZOU_STOC+'/config/'+rel, dateConfig)
+		self._jurnalConfig(False)
+		self.pregatita = True
+
+	def _refaIntrerupta(self):
+		"""The settings an interrupted attempt lost go back; one changed since then stays as it is."""
 		jurnal = self.cale(MIZOU_STOC+'/config.json')
 		if os.path.lexists(jurnal):
 			salvate = json.loads(_mizouCiteste(jurnal))
@@ -5315,13 +5315,6 @@ class IntegritateMizou(object):
 					raise ValueError('copie Mizou alterata')
 				if not os.path.lexists(self.cale(rel)):
 					self._scrie(rel, dateConfig, meta['mod'], exclusiv=True)
-				elif (_mizouCiteste(self.cale(rel)), stat.S_IMODE(os.stat(self.cale(rel)).st_mode)) != (dateConfig, meta['mod']):
-					raise ValueError('configuratie concurenta; copia Mizou pastrata')
-		self.config = self._configuratia()
-		for rel, (dateConfig, mod) in self.config.items():
-			self._scrie(MIZOU_STOC+'/config/'+rel, dateConfig)
-		self._jurnalConfig(False)
-		self.pregatita = True
 
 	def _jurnalConfig(self, incheiat):
 		date = {'incheiat': incheiat, 'fisiere': {rel: {'suma': _mizouSuma(v[0]), 'mod': v[1]}
@@ -5480,16 +5473,6 @@ class AsteptareZavor(object):
 		return True
 
 
-def _lacatWindows(fd):
-	"""MIC2412G (forum 6520): in HD Satelit Windows the lock of opkg is this byte (HdsOpkgWindows.Manager.locked); fcntl there locks nothing"""
-	import msvcrt
-	try:
-		os.lseek(fd, 0, os.SEEK_SET)
-		msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-	except OSError as e:
-		raise BlockingIOError(errno.EAGAIN, 'lacat ocupat') from e
-
-
 class RecuperareRegistru(object):
 	"""Detach a half-installed or unpacked target only when all opkg metadata is absent.
 
@@ -5509,8 +5492,11 @@ class RecuperareRegistru(object):
 	def _cuZavor(self, functie):
 		# The same POSIX lock used by opkg and HdsPachete, released before
 		# starting the opkg process.
-		if os.name != 'posix' and self.radacina not in ('', '/'):
+		if os.name != 'posix':
+			if self.radacina in ('', '/'):
+				raise ValueError('lacatul opkg indisponibil')
 			return functie()  # Windows PC bench, synthetic roots only
+		import fcntl
 		cale = P._cale(self.radacina, self.conf.lock_file)
 		os.makedirs(os.path.dirname(cale), exist_ok=True)
 		while True:
@@ -5520,11 +5506,7 @@ class RecuperareRegistru(object):
 				if not stat.S_ISREG(os.fstat(fd).st_mode):
 					raise ValueError('lacat opkg invalid')
 				try:
-					if os.name == 'posix':
-						import fcntl
-						fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-					else:
-						_lacatWindows(fd)
+					fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
 				except (BlockingIOError, PermissionError):
 					if self.asteptare is None or not self.asteptare.inca():
 						raise
@@ -5906,7 +5888,13 @@ class ManifesteInstalate(RecuperareRegistru):
 				import fcntl
 				fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
 			else:
-				_lacatWindows(fd)
+				if self.radacina in ('', '/'):
+					raise ValueError('lacat opkg indisponibil')
+				import msvcrt
+				if os.fstat(fd).st_size == 0:
+					os.write(fd, b'0')
+				os.lseek(fd, 0, os.SEEK_SET)
+				msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
 			self._lease = fd
 		except BaseException:
 			os.close(fd)
@@ -5943,8 +5931,39 @@ class ManifesteInstalate(RecuperareRegistru):
 			finally:
 				os.close(fd)
 
+	def _scrieListe(self, schimbari):
+		"""_atomic for every (path, new, old). CNF2312B: the first operation on a new image changes almost all the ~1.000 lists, and each
+		waited twice for the disk (TMS1: 1.800 such waits, 11 s on SF8008). All the new ones reach the disk at once, before any rename."""
+		if not schimbari:
+			return
+		tmp = []
+		try:
+			for cale, date, _anterior in schimbari:
+				fd, t = tempfile.mkstemp(prefix='.hds-registru-', dir=os.path.dirname(cale))
+				tmp.append(t)
+				with os.fdopen(fd, 'wb') as f:
+					f.write(date)
+				os.chmod(t, stat.S_IMODE(os.stat(cale).st_mode))
+			if hasattr(os, 'sync'):
+				os.sync()
+			for t, (cale, _date, anterior) in zip(tmp, schimbari):
+				if self._citeste(cale) != anterior:
+					raise ValueError('registru schimbat concurent')
+				os.replace(t, cale)
+			if os.name == 'posix':
+				d = os.open(os.path.dirname(cale), os.O_RDONLY | os.O_DIRECTORY)
+				try:
+					os.fsync(d)
+				finally:
+					os.close(d)
+		finally:
+			for t in tmp:
+				if os.path.exists(t):
+					os.unlink(t)
+
 	def _revinoListe(self):
 		# A list that opkg changed or removed meanwhile is the good one: it stays as it is.
+		schimbari = []
 		for n, date in self.liste.items():
 			cale = self._lista(n)
 			vechi, nou = bytes.fromhex(date['vechi']), bytes.fromhex(date['nou'])
@@ -5953,7 +5972,8 @@ class ManifesteInstalate(RecuperareRegistru):
 			if not os.path.lexists(cale):
 				continue  # opkg removed the package
 			if self._citeste(cale) == nou:
-				self._atomic(cale, vechi, nou)
+				schimbari.append((cale, vechi, nou))
+		self._scrieListe(schimbari)
 
 	def pregateste(self):
 		self._ia()
@@ -5971,6 +5991,11 @@ class ManifesteInstalate(RecuperareRegistru):
 			try:
 				self.liste = json.loads(self._citeste(self.copie).decode('utf-8'))
 				self._revinoListe()
+				# what _scrieListe had not renamed yet
+				info = P.cale_manifest(self.radacina, self.conf.info_dir, False)[0]
+				for n in os.listdir(info):
+					if n.startswith('.hds-registru-'):
+						os.unlink(os.path.join(info, n))
 			except Exception as e:
 				scrieJurnal('copia listelor ramasa de la operatia intrerupta: %s' % type(e).__name__, True)
 			self._stergeCopia()
@@ -5989,9 +6014,7 @@ class ManifesteInstalate(RecuperareRegistru):
 			for n, date in self.liste.items():
 				if self._citeste(self._lista(n)) != bytes.fromhex(date['vechi']):
 					raise ValueError('inventar schimbat concurent')
-			for n, date in self.liste.items():
-				cale = self._lista(n)
-				self._atomic(cale, bytes.fromhex(date['nou']), bytes.fromhex(date['vechi']))
+			self._scrieListe([(self._lista(n), bytes.fromhex(date['nou']), bytes.fromhex(date['vechi'])) for n, date in self.liste.items()])
 			return True
 		except BaseException:
 			try:
@@ -7377,11 +7400,7 @@ class Lucrare(object):
 		if (self.schimbat or cod == 0) and not self._eroareInstalare:
 			self.schimbat = True
 			inceput = time.monotonic()
-			numePachete = self.plan.get('pachete') or []
-			numaiCataloage = bool(numePachete) and all(n.startswith('enigma2-hdsatelit-po-') for n in numePachete)
-			trebuieRepornire = False if numaiCataloage else (True if self.plan.get('ipaudio') or _mizouCerut(self.plan) else reincarcaPluginuri(self.plugins))
-			if numaiCataloage:
-				self.plan['repornire'] = False
+			trebuieRepornire = True if self.plan.get('ipaudio') or _mizouCerut(self.plan) else reincarcaPluginuri(self.plugins)
 			if fel != 'sterge' and not self.plan.get('ipaudio') and not _mizouCerut(self.plan):
 				try:
 					_vecin('HdsPregatireExtensii').pregateste(nou=True)
@@ -7462,11 +7481,6 @@ class Lucrare(object):
 			self._scrie('eroare', message)
 			scrieJurnal('%s: %s' % (package, message), True)
 		if reusit:
-			if any(P.esteLimba(t['nume']) for t in bune):
-				try:
-					_vecin('HdsLimbaRestaurare')._activeaza(refa=True)
-				except Exception as error:
-					scrieJurnal('activare catalog dupa opkg: %s' % type(error).__name__)
 			if fel in ('instaleaza', 'fisier'):
 				try:
 					from Components.HdsPluginPolicy import clear
@@ -7641,15 +7655,6 @@ def pornesteLucrarea(plan, plugins=None, din_web=True):
 
 
 # ---------------------------------------------------------------- web page catalog
-
-def improspateazaListaPC():
-	"""Reciteste sursa locala la deschidere, fara descarcari sau schimbari la receptoare."""
-	import sys
-	if sys.platform == 'win32' and os.environ.get('HDS_PC') == '1':
-		from Components.HdsOpkgWindows import prepare
-		prepare(refresh=True)
-		catalogVechi()
-
 
 def catalogVechi():
 	_CATALOG['vechi'] = True

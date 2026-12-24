@@ -333,24 +333,6 @@ def pornite(sistem, scripturi):
 		return rez
 	candidati = {}
 	final = '/' + ales.sufix if ales else None
-	import sys
-	if sys.platform == 'win32' and sistem.radacina == '/':
-		from Components.HdsWindowsInfo import procese, proces
-		from types import SimpleNamespace
-		def cale(c):
-			return os.path.normcase(os.path.realpath(sistem.cale(c))).replace('\\', '/') if c else ''
-		scripturi_win = [(s, SimpleNamespace(interpretor=cale(s.interpretor),
-			cai={cale(k): cale(v) for k, v in s.cai.items()})) for s in scripturi]
-		for p in procese():
-			try:
-				pr = SimpleNamespace(exe=cale(proces(p['pid'])['exe']), comm=p['nume'].lower())
-				for s, sw in scripturi_win:
-					if _scriptul_porneste(sw, pr):
-						rez.setdefault(s.nume, []).append(p['pid'])
-						break
-			except OSError:
-				pass
-		return rez
 	try:
 		pids = sorted(int(x) for x in sistem.listeaza('/proc') if x.isdigit())
 	except OSError:

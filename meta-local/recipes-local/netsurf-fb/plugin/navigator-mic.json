@@ -1,0 +1,11 @@
+{
+ "id": "navigator-mic",
+ "fel": "pachet",
+ "titlu": "Navigator web mic",
+ "titlu_tradus": "1",
+ "descriere": "Pagini web simple, direct pe receptor: săgețile mută săgeata, OK deschide, VERDE scrii adresa, EXIT ieși.",
+ "pachet": "enigma2-plugin-extensions-hdsnavigatormic",
+ "dosar": "Extensions/HdsNavigatorMic",
+ "pornire": "Plugins.Extensions.HdsNavigatorMic.plugin:porneste",
+ "culoare": "#3A6EA5"
+}

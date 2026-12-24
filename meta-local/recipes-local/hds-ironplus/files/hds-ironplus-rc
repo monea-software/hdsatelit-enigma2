@@ -1,0 +1,10 @@
+#!/bin/sh
+# HD Satelit (ICP2012A, 20.12.2026): loads the Icone Iron Plus remote table into hisi-ir.ko (see hds-ironplus-keymap).
+# Runs in the background and returns at once, so the boot does not wait for the IR driver.
+case "$1" in
+	start|restart|reload)
+		( /usr/bin/python3 /usr/lib/hds-ironplus/hds-ironplus-keymap.py >/dev/null 2>&1 & ) ;;
+	stop) ;;
+	*) echo "usage: $0 start" ;;
+esac
+exit 0

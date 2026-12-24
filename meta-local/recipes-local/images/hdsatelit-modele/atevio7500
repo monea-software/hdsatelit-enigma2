@@ -1,0 +1,29 @@
+# HD Satelit: model guard rules for the Fortis HS8200 board (machine atevio7500: Atevio 7500 HD, Forever HD 8200 Twin,
+# Octagon SF1028P HD Noblence, Openbox S9 Twin; ST STi7105, SH4), UNCONFIRMED. MDE1912B, 19.12.2026 (R/STUDIU-MDE1912B.md).
+# The image runs ONLY from a USB stick; the NOR (64 MiB) keeps the receiver's loader and system, and nothing of ours is there.
+# - stocare=nand: the board's flash table is /proc/mtd (the guard reads chip and board type from /proc/stb/info/chipset and
+#   /proc/stb/info/boxtype, as on the S 8120).
+# - chip=STi7105 and boxtype=atevio7500: the strings of e2_proc.ko of the Open Vision 7.7 r435 atevio7500 image (the module we ship).
+# - kernel_part/rootfs_part (mtd90/mtd91) and kernel_name/rootfs_name (HDS_USB_kernel/HDS_USB_rootfs) name partitions that do
+#   not exist on the board, like hdscard1/hdscard2 on the STARNET Twin 4000: the guard always sees the external start (no
+#   kernel/system location read, so no proof of a different receiver) and no image writer finds a partition to write.
+# - partitions: the mtd_partition table of the kernel we ship (Open Vision atevio7500 uImage, 2.6.32.81_stm24_0218), the NOR
+#   of the board: boot 384K, kernel 3200K (the receiver's own kernel, mtd1), ROOT_FS, Device, APP 128K each, Real_ROOT 29M,
+#   Config 1M, User 30M. Only read and compared (a warning while unconfirmed); the image never writes there.
+# kernel_kib=0: not measured. confirmat=nu: until a tester starts the image and reads chipset and boxtype.
+format=1
+distro=hdsatelit
+model=Fortis HS8200 (Atevio 7500 HD, Forever HD 8200 Twin)
+machine=atevio7500
+machinebuild=atevio7500
+chip=STi7105
+boxtype=atevio7500
+hw=-
+partitions=boot:384K,kernel:3200K,ROOT_FS:128K,Device:128K,APP:128K,Real_ROOT:29M,Config:1M,User:30M
+kernel_part=mtd90
+kernel_kib=0
+rootfs_part=mtd91
+kernel_name=HDS_USB_kernel
+rootfs_name=HDS_USB_rootfs
+stocare=nand
+confirmat=nu

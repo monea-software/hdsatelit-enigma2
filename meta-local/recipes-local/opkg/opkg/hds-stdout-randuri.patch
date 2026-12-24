@@ -1,0 +1,19 @@
+opkg: pastreaza randurile proprii intregi inaintea scripturilor pachetelor
+
+Un stdout conectat la conducta este tamponat pe blocuri. Un bloc poate
+taia un rand Configuring, iar postinst scrie intre cele doua jumatati.
+Tamponarea pe rand publica mesajul complet inaintea pornirii postinst.
+
+Upstream-Status: Inappropriate [integrarea jurnalului imaginii]
+
+--- a/src/opkg.c
++++ b/src/opkg.c
+@@ -465,6 +465,8 @@ int main(int argc, char *argv[])
+     int noreadfeedsfile;
+     int noloadconf;
+ 
++    setvbuf(stdout, NULL, _IOLBF, 0);
++
+     if (opkg_conf_init())
+         goto err0;
+ 

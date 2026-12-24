@@ -1,0 +1,289 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "osmini4k",
+ "generated_by": "pregateste-vendor-surse.py + fa-catalog-vendor.py Model; referinta din surse, radacina imaginii nu e citita; fara imagine construita",
+ "bootstrap": {
+  "rootfs_read": false,
+  "manifest_read": false,
+  "pkgdata_read": false,
+  "coverage_required": "fa-catalog-vendor.py --acoperire pe prima constructie reala"
+ },
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [],
+ "sources": [
+  {
+   "package": "edision-dvb-modules-osmini4k",
+   "kind": "dl",
+   "name": "osmini4k-drivers-5.15.0-20211228.zip",
+   "sha256": "d3402e5ad18c9cd21ab6b4f6a4fb03ed5ae159896229440bd17844563e75d43a",
+   "recipe": "meta-oe-alliance/meta-brands/meta-edision/recipes-drivers/edision-dvb-modules-osmini4k.bb"
+  },
+  {
+   "package": "edision-libv3d",
+   "kind": "dl",
+   "name": "edision-libv3d-2.0.tar.xz",
+   "sha256": "e46a322e19859c013f76f3e6f827d44fb9b74d01d6294348b3c41915ffa8e23d",
+   "recipe": "meta-oe-alliance/meta-brands/meta-edision/recipes-graphics/libv3d/edision-libv3d_2.0.bb"
+  },
+  {
+   "package": "linux-firmware-dvb-fe-avl62x1",
+   "kind": "git",
+   "name": "github.com.edision-open.linux-firmware.git@824e8de5b7a048eaf49221f7ba788dbb79123715",
+   "sha256": "fe1ff81acf6a9e06ee3e3964b66c6d92b471b5b209dff7cf76ca3aaab4159461",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/linux-firmware-dvb-fe-avl62x1_1.8.27679.bb",
+   "srcrev": "SRCREV fixat in reteta"
+  },
+  {
+   "package": "linux-firmware-dvb-fe-avl68x2",
+   "kind": "git",
+   "name": "github.com.edision-open.linux-firmware.git@824e8de5b7a048eaf49221f7ba788dbb79123715",
+   "sha256": "fe1ff81acf6a9e06ee3e3964b66c6d92b471b5b209dff7cf76ca3aaab4159461",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/linux-firmware-dvb-fe-avl68x2_2.19.27531.bb",
+   "srcrev": "SRCREV fixat in reteta"
+  },
+  {
+   "package": "firmware-mn8847x",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb"
+  }
+ ],
+ "packages": {
+  "edision-dvb-modules-osmini4k": {
+   "source_sha256": "d3402e5ad18c9cd21ab6b4f6a4fb03ed5ae159896229440bd17844563e75d43a",
+   "source": "osmini4k-drivers-5.15.0-20211228.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-edision/recipes-drivers/edision-dvb-modules-osmini4k.bb",
+   "version": "5.15.0+20211228-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-edision/recipes-drivers/edision-dvb-modules-osmini4k.bb",
+     "sha256": "b1afa795b64c42c07859889a6f356aab2fbee70deeb6c7ac48d7caec74d52675"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "edision-libv3d": {
+   "source_sha256": "e46a322e19859c013f76f3e6f827d44fb9b74d01d6294348b3c41915ffa8e23d",
+   "source": "edision-libv3d-2.0.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-edision/recipes-graphics/libv3d/edision-libv3d_2.0.bb",
+   "version": "2.0-r3",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-edision/recipes-graphics/libv3d/edision-libv3d_2.0.bb",
+     "sha256": "8d4830f64d0fcc4e125b65c5a7103d771cccb872e714e5faf0def12e9a883da9"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "firmware-mn8847x": {
+   "source_sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+   "version": "1.0-r0.hds1",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+     "sha256": "736fa9c2ac8313a12d550ad607697c78a6d70110757d5575052f46d7f514a1dd"
+    },
+    {
+     "path": "meta-local-hds-osmini4k/recipes-local/firmware-mn8847x/firmware-mn8847x.bbappend",
+     "sha256": "f30c7fdad8d931f09f01ba9b0c6473306f4e2b70e947bc4772c2d57645600927"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "linux-firmware-dvb-fe-avl62x1": {
+   "source_sha256": "fe1ff81acf6a9e06ee3e3964b66c6d92b471b5b209dff7cf76ca3aaab4159461",
+   "source": "github.com.edision-open.linux-firmware.git@824e8de5b7a048eaf49221f7ba788dbb79123715",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/linux-firmware-dvb-fe-avl62x1_1.8.27679.bb",
+   "version": "1.8.27679-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/linux-firmware-dvb-fe-avl62x1_1.8.27679.bb",
+     "sha256": "129d8fea810b43ec1139e770bb90c863e750e4dc07a47c454d115076ab1e49c7"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "linux-firmware-dvb-fe-avl68x2": {
+   "source_sha256": "fe1ff81acf6a9e06ee3e3964b66c6d92b471b5b209dff7cf76ca3aaab4159461",
+   "source": "github.com.edision-open.linux-firmware.git@824e8de5b7a048eaf49221f7ba788dbb79123715",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/linux-firmware-dvb-fe-avl68x2_2.19.27531.bb",
+   "version": "2.19.27531-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/linux-firmware-dvb-fe-avl68x2_2.19.27531.bb",
+     "sha256": "bf5cc120957c7645550f57de2882ad6e486dc487193faf485a9112e7abe04883"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  }
+ },
+ "files": [
+  {
+   "path": "/etc/modules-load.d/_osmini4k.conf",
+   "package": "edision-dvb-modules-osmini4k",
+   "source": "do_install of edision-dvb-modules.inc: echo of every KOFILES name, in order",
+   "algorithm": "sha256",
+   "hash": "b87d4f9e88a017dcdf442888a5eec1870f25c8eb2917fec1c4513e6533149fe9"
+  },
+  {
+   "path": "/lib/modules/5.15.0/extra/avl6261.ko",
+   "package": "edision-dvb-modules-osmini4k",
+   "source": "osmini4k-drivers-5.15.0-20211228.zip:avl6261.ko",
+   "algorithm": "sha256",
+   "hash": "275e55dc0da2b1313007ebe1cc3428ca1b0382a80c8ae6684773da4c2638e7a7"
+  },
+  {
+   "path": "/lib/modules/5.15.0/extra/avl6862.ko",
+   "package": "edision-dvb-modules-osmini4k",
+   "source": "osmini4k-drivers-5.15.0-20211228.zip:avl6862.ko",
+   "algorithm": "sha256",
+   "hash": "6c4ec43c1f79c9d6d60597d4e8cab3db8be123724de524679d0508fb2bece479"
+  },
+  {
+   "path": "/lib/modules/5.15.0/extra/brcmstb-osmini4k.ko",
+   "package": "edision-dvb-modules-osmini4k",
+   "source": "osmini4k-drivers-5.15.0-20211228.zip:brcmstb-osmini4k.ko",
+   "algorithm": "sha256",
+   "hash": "959a13a4901ec1f35eac120ce29d72b30f1ac6fb5ec5af37041611bf2dceeb24"
+  },
+  {
+   "path": "/lib/modules/5.15.0/extra/ci.ko",
+   "package": "edision-dvb-modules-osmini4k",
+   "source": "osmini4k-drivers-5.15.0-20211228.zip:ci.ko",
+   "algorithm": "sha256",
+   "hash": "2dd2412e68c0a50b5f245e3b74f258530c179f610bdd2781c6d66d9805325279"
+  },
+  {
+   "path": "/lib/modules/5.15.0/extra/si2183.ko",
+   "package": "edision-dvb-modules-osmini4k",
+   "source": "osmini4k-drivers-5.15.0-20211228.zip:si2183.ko",
+   "algorithm": "sha256",
+   "hash": "8040de96da2d0da2056032d7c4eab7bacfe2ade483c8701aa5fb2f655a081276"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "edision-libv3d",
+   "source": "meta-oe-alliance/meta-brands/meta-edision/recipes-graphics/libv3d/edision-libv3d_2.0.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so.2.0"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "edision-libv3d",
+   "source": "meta-oe-alliance/meta-brands/meta-edision/recipes-graphics/libv3d/edision-libv3d_2.0.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so.2.0"
+  },
+  {
+   "path": "/usr/lib/libv3ddriver.so",
+   "package": "edision-libv3d",
+   "source": "meta-oe-alliance/meta-brands/meta-edision/recipes-graphics/libv3d/edision-libv3d_2.0.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so.2.0"
+  },
+  {
+   "path": "/usr/lib/libv3ddriver.so.2",
+   "package": "edision-libv3d",
+   "source": "meta-oe-alliance/meta-brands/meta-edision/recipes-graphics/libv3d/edision-libv3d_2.0.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so.2.0"
+  },
+  {
+   "path": "/usr/lib/libv3ddriver.so.2.0",
+   "package": "edision-libv3d",
+   "source": "edision-libv3d-2.0.tar.xz:edision-libv3d-2.0/lib/libv3ddriver.so.2.0",
+   "algorithm": "sha256",
+   "hash": "5743f8867992a553970f751f1ca17904ac21149606dce278f36aa8083c097b15",
+   "exception": {
+    "reason": "OE-Alliance recipe libv3d.inc (required by edision-libv3d_2.0.bb): patchelf --set-soname libv3ddriver.so on the libv3ddriver.so link, i.e. on its target",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-edision/recipes-graphics/libv3d/libv3d.inc; patchelf-native 0.19.2 (openembedded-core ae5caface, sha256 9c274443ded7d5e1553cf7542b344a57837f5e4d838ff5054407224856e617c3)",
+    "algorithm": "sha256",
+    "hash": "81531b225e70eac8d745d3a77f7ca737645ff2f331bc9f36010c71e7f61adb97"
+   }
+  },
+  {
+   "path": "/usr/lib/libv3dplatform.so",
+   "package": "edision-libv3d",
+   "source": "meta-oe-alliance/meta-brands/meta-edision/recipes-graphics/libv3d/edision-libv3d_2.0.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3dplatform.so.2.0"
+  },
+  {
+   "path": "/usr/lib/libv3dplatform.so.2",
+   "package": "edision-libv3d",
+   "source": "meta-oe-alliance/meta-brands/meta-edision/recipes-graphics/libv3d/edision-libv3d_2.0.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3dplatform.so.2.0"
+  },
+  {
+   "path": "/usr/lib/libv3dplatform.so.2.0",
+   "package": "edision-libv3d",
+   "source": "edision-libv3d-2.0.tar.xz:edision-libv3d-2.0/lib/libv3dplatform.so.2.0",
+   "algorithm": "sha256",
+   "hash": "28e28eb2239bac98bfce1396e4ae4e4a2b8e8c2e4d387083b48acecb1a5dbb47"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88472-02.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:dvb-demod-mn88472-02.fw",
+   "algorithm": "sha256",
+   "hash": "7c5f7cd2675d0c69cae61bc4f0a442d9a0f7907fdc16fbd4c2ca34ab6c8cb94e"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88473-01.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/firmware/mn88472.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88472.fw",
+   "algorithm": "sha256",
+   "hash": "42845f794903eed6a4fd2c5628655dd258cac1c99cc9ba83af5f0adb575d9e19"
+  },
+  {
+   "path": "/lib/firmware/mn88473.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/firmware/availink/dvb-fe-avl62x1.fw",
+   "package": "linux-firmware-dvb-fe-avl62x1",
+   "source": "github.com.edision-open.linux-firmware.git@824e8de5b7a048eaf49221f7ba788dbb79123715:availink/dvb-fe-avl62x1.fw",
+   "algorithm": "sha256",
+   "hash": "8d8f903349619f2429de1b3acc67ac6136e353cf7f5dd6efcb124d3faa03a3c8"
+  },
+  {
+   "path": "/lib/firmware/availink/dvb-fe-avl68x2-dvbc.fw",
+   "package": "linux-firmware-dvb-fe-avl68x2",
+   "source": "github.com.edision-open.linux-firmware.git@824e8de5b7a048eaf49221f7ba788dbb79123715:availink/dvb-fe-avl68x2-dvbc.fw",
+   "algorithm": "sha256",
+   "hash": "3dec69973a7ed812581648a59d0bea81ff050972e97700c601bcaebca84c9ede"
+  },
+  {
+   "path": "/lib/firmware/availink/dvb-fe-avl68x2-dvbsx.fw",
+   "package": "linux-firmware-dvb-fe-avl68x2",
+   "source": "github.com.edision-open.linux-firmware.git@824e8de5b7a048eaf49221f7ba788dbb79123715:availink/dvb-fe-avl68x2-dvbsx.fw",
+   "algorithm": "sha256",
+   "hash": "8b770ab5e8bd644e979b4be9c00c3169434e660341813936c66df2cea5b77b2a"
+  },
+  {
+   "path": "/lib/firmware/availink/dvb-fe-avl68x2-dvbtx.fw",
+   "package": "linux-firmware-dvb-fe-avl68x2",
+   "source": "github.com.edision-open.linux-firmware.git@824e8de5b7a048eaf49221f7ba788dbb79123715:availink/dvb-fe-avl68x2-dvbtx.fw",
+   "algorithm": "sha256",
+   "hash": "f096444a34b8e7b202566ef033b189ae0e2f8a99ad24973867beb0200f0a5667"
+  }
+ ]
+}

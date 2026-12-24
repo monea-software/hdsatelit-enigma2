@@ -39,13 +39,6 @@ _PROGRAMS = ('/usr/bin/opkg', '/bin/opkg', '/usr/sbin/opkg', '/usr/local/bin/opk
 
 def opkgProgram():
 	"""the full path of opkg, or None when the receiver has none"""
-	if os.environ.get('HDS_PROGRAM') == 'linux':
-		program = os.environ.get('HDS_OPKG_PROGRAM', '')
-		return program if os.path.isfile(program) and os.access(program, os.X_OK) else None
-	import sys
-	if sys.platform == 'win32' and os.environ.get('HDS_PC') == '1':
-		program = os.path.join(os.environ.get('HDS_DLL_DIR', '/usr/bin'), 'opkg.exe')
-		return program if os.path.isfile(program) else None
 	for program in _PROGRAMS:
 		if os.path.isfile(program) and os.access(program, os.X_OK):
 			return program
@@ -56,15 +49,9 @@ def isPackageName(name):
 	return isinstance(name, str) and _PACKAGE_NAME.match(name) is not None
 
 
-def _hdsWindows():
-	"""HD Satelit Windows (MIC2412G); the tests on a PC run on Windows too"""
-	return os.name == 'nt' and os.environ.get('HDS_PC') == '1'
-
-
 def packageFile(path, roots = PACKAGE_FILE_ROOTS):
 	"""the real path of an .ipk file that may be installed, else None"""
-	windows = _hdsWindows()        # a file of any disk, chosen by HdsPachete.fisier_ipk_permis
-	if not isinstance(path, str) or not (path.startswith('/') or windows and path[1:2] == ':') or not path.lower().endswith('.ipk'):
+	if not isinstance(path, str) or not path.startswith('/') or not path.lower().endswith('.ipk'):
 		return None
 	if any(ord(c) < 32 or c == '\x7f' for c in path):
 		return None
@@ -77,7 +64,7 @@ def packageFile(path, roots = PACKAGE_FILE_ROOTS):
 	real = os.path.realpath(path)
 	if not real.lower().endswith('.ipk') or not os.path.isfile(real):
 		return None
-	if roots and not windows and not any(real.startswith(root) for root in roots):
+	if roots and not any(real.startswith(root) for root in roots):
 		return None
 	return real
 
@@ -390,8 +377,6 @@ def _legaturaTmp():
 
 def _tmpOpkg(real):
 	"""Let opkg create its own opkg-* directory outside the tree cleaned by postinst scripts."""
-	if _hdsWindows():
-		return None              # HdsOpkgWindows has no --tmp-dir, and for Python every folder of the letter of the program is a mount point
 	for dosar in (os.path.dirname(_TMP_IMPLICIT), '/run'):
 		if _montat(dosar) and os.access(dosar, os.W_OK | os.X_OK):
 			cale = os.path.realpath(dosar)

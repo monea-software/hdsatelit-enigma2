@@ -1,0 +1,6 @@
+#!/bin/sh
+# Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
+# SPDX-License-Identifier: GPL-2.0-only
+ulimit -v 393216 || exit 1
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null || :
+exec /usr/bin/ffprobe "$@"
