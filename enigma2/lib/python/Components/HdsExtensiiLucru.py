@@ -1633,8 +1633,6 @@ def descriereRand(catalog, fel, obj, extra):
 			insigna, culoare = _t('De actualizat'), 'chihlimbar'
 		elif p.instalat and extra != 'in-instalate':
 			insigna, culoare = _t('Instalat'), 'bun'
-		elif p.motiv_windows:
-			insigna, culoare = p.motiv_windows, 'chihlimbar'
 		elif p.python2:
 			insigna, culoare = _t(INSIGNA_PYTHON2), 'rau'
 		else:
@@ -1694,11 +1692,9 @@ def descriereRand(catalog, fel, obj, extra):
 		return ('liste', titlu, sub, insigna, culoare, _t('%d din %d') % (aratate, total))
 	if fel == 'actualizeaza':
 		return ('actualizari', _t('Actualizează tot'), _t('Toate extensiile cu o versiune nouă: %d') % extra, None, None, '')
-	if fel == 'rasfoieste':
-		return ('fisier', _t('Browse folders'), _t('Choose a disk'), None, None, '')
 	if fel == 'dinfisier':
 		return ('fisier', _t(N_('Instalează fișiere .ipk')),
-			(_t('Instalează fișiere .ipk') + ' · Windows') if __import__('sys').platform == 'win32' else _t('Fișiere .ipk de pe stick, disc, din /tmp sau din rețea'), None, None, '')
+			_t('Fișiere .ipk de pe stick, disc, din /tmp sau din rețea'), None, None, '')
 	if fel == 'pluginsurse':
 		return ('surse', _t('Mai multe feeduri, automat'), _t('Un plugin din Monea Software le adaugă singur'), None, None, '')
 	# adauga
@@ -1712,7 +1708,7 @@ def detalii(catalog, fel, obj, extra):
 		p = obj
 		s, _adresa, _hds = sursaPachet(catalog, p)
 		rand = [(_t('Versiune'), textVersiuni(p)), (_t('Mărime'), P.marime_text(p.marime or p.marime_instalat)),
-			(_t('Feed'), s)]
+			(_t('Feed'), s), (_t('Categoria'), _t('Limbi'))]
 		if not p.nume.startswith('enigma2-hdsatelit-po-'):
 			baza = re.split(r'-po(?:-|$)|-locale(?:-|$)|-meta-', p.nume, maxsplit=1)[0]
 			rand.append((_t('Extensie'), P.nume_scurt(baza).replace('-', ' ')))
@@ -1844,8 +1840,6 @@ def detalii(catalog, fel, obj, extra):
 		elif p.python2:
 			d.update(insigna=_t(INSIGNA_PYTHON2), culoare='rau', descriere=descrierePython2(catalog, fel, obj, extra),
 				indiciu=_indiciuPython2(catalog, fel, obj, extra))
-		elif p.motiv_windows:
-			d.update(insigna=p.motiv_windows, culoare='chihlimbar', descriere=(d['descriere'] + '\n' + p.motiv_windows).strip())
 		elif p.se_poate_instala:
 			d['indiciu'] = _t('OK instalează')
 		if areSursa(catalog, p):
@@ -1898,11 +1892,9 @@ def detalii(catalog, fel, obj, extra):
 	elif fel == 'actualizeaza':
 		d.update(icoana='actualizari', titlu=_t('Actualizează tot'), descriere=_t('Se instalează versiunea nouă pentru toate '
 			'extensiile de mai jos.'), indiciu=_t('OK actualizează'))
-	elif fel == 'rasfoieste':
-		d.update(icoana='fisier', titlu=_t('Browse folders'), descriere=_t('Choose a disk'), indiciu=_t('OK deschide'))
 	elif fel == 'dinfisier':
 		d.update(icoana='fisier', titlu=_t(N_('Instalează fișiere .ipk')),
-			descriere=(_t('Instalează fișiere .ipk') + ' · Windows') if __import__('sys').platform == 'win32' else _t('Instalezi un fișier .ipk de pe stick, de pe disc sau din memoria receptorului (/tmp). '
+			descriere=_t('Instalezi un fișier .ipk de pe stick, de pe disc sau din memoria receptorului (/tmp). '
 				'Pentru dosarele de rețea, alege Caută și în rețea.'), indiciu=_t('OK deschide'))
 	elif fel == 'pluginsurse':
 		d.update(icoana='surse', titlu=_t('Mai multe feeduri, automat'), descriere=_t('În feedul Monea Software există un plugin '
@@ -2672,8 +2664,6 @@ def _pregatesteFeedVpn():
 def planInstalare(catalog, p, argumente=None, nota=None):
 	"""(plan, None) or (None, (message, color)). `argumente`: opkgArguments (the screen provides its function); `nota`:
 	function of the end that writes the note from surseExterne()."""
-	if p.motiv_windows:
-		return None, (p.motiv_windows, 'chihlimbar')
 	ipaudio = _planIPAudio(catalog, p)
 	if ipaudio is not None:
 		return ipaudio
@@ -2729,8 +2719,7 @@ def planInstalare(catalog, p, argumente=None, nota=None):
 		'icoana': P.ICOANE.get(p.categorie, 'altele'), 'randuri': rand, 'nota': _nota(catalog, [p] + dep, nota),
 		'externe': surseExterne(catalog, [p] + dep), 'notaCuloare': culoareNota(catalog, [p] + dep),
 		'buton': N_('Instalează'), 'argumente': a,
-		'repornire': any(x.categorie not in FARA_REPORNIRE_INSTALARE and
-			not x.nume.startswith('enigma2-hdsatelit-po-') for x in [p] + dep),
+		'repornire': any(x.categorie not in FARA_REPORNIRE_INSTALARE for x in [p] + dep),
 		'pachete': [p.nume], 'tinte': [_tinta(p)],
 		# ASF0312A: the plan made from the catalog can be remade from the new list (Lucrare._planNou); hand-written plans cannot
 		'din_catalog': True, 'feed_vpn': _cereFeedVpn([p] + dep)}
@@ -3108,8 +3097,7 @@ def planActualizare(catalog, pachete, argumente=None, nota=None):
 	plan = {'fel': 'actualizeaza', 'titlu': titlu, 'nume': nume, 'subtitlu': sub, 'icoana': ic, 'randuri': rand,
 		'nota': _nota(catalog, toate, nota), 'externe': surseExterne(catalog, toate),
 		'notaCuloare': culoareNota(catalog, toate), 'buton': N_('Actualizează'), 'argumente': a,
-		'repornire': any(p.categorie not in FARA_REPORNIRE_SCHIMBARE and
-			not p.nume.startswith('enigma2-hdsatelit-po-') for p in pachete),
+		'repornire': any(p.categorie not in FARA_REPORNIRE_SCHIMBARE for p in pachete),
 		'textGata': _t('Gata. Extensiile sunt la zi.') if len(pachete) > 1 else None,
 		'pachete': [p.nume for p in pachete], 'tinte': [_tinta(p) for p in pachete], 'din_catalog': True,
 		'feed_vpn': _cereFeedVpn(toate)}
@@ -3161,8 +3149,7 @@ def planStergere(catalog, p, argumente=None):
 		note.append(_t('Nu se află în niciun feed, deci nu se va mai putea instala din nou de aici.'))
 	return {'fel': 'sterge', 'titlu': _t('Ștergi %s?') % titluPachet(p), 'nume': titluPachet(p), 'subtitlu': descrierePachet(p, scurta=True),
 		'icoana': P.ICOANE.get(p.categorie, 'altele'), 'randuri': rand, 'nota': ' '.join(note), 'externe': [],
-		'buton': N_('Șterge'), 'argumente': a, 'repornire': p.categorie not in FARA_REPORNIRE_SCHIMBARE and
-			not p.nume.startswith('enigma2-hdsatelit-po-'),
+		'buton': N_('Șterge'), 'argumente': a, 'repornire': p.categorie not in FARA_REPORNIRE_SCHIMBARE,
 		'implicitRenunta': True, 'pachete': [p.nume], 'tinte': [_tinta(p)]}, None
 
 
@@ -3987,7 +3974,7 @@ def _textAsteptare():
 def notaImagine(linie):
 	"""OPK1: the text of a line the image added to the opkg output (HdsSurseOpkg.PREFIX_NOTA), else None"""
 	if isinstance(linie, str) and linie.startswith(P.PREFIX_NOTA):
-		return P._curat(_t(linie[len(P.PREFIX_NOTA):]), 300)
+		return P._curat(linie[len(P.PREFIX_NOTA):], 300)
 	return None
 
 
@@ -4309,7 +4296,7 @@ class ProvenientaExtensii(object):
 			return implicit
 
 	def _sincronizeaza(self, dosar):
-		if os.name != 'nt' and hasattr(os, 'O_DIRECTORY'):
+		if hasattr(os, 'O_DIRECTORY'):
 			d = os.open(dosar, os.O_RDONLY | os.O_DIRECTORY)
 			try:
 				os.fsync(d)
@@ -4657,7 +4644,7 @@ class ProvenientaExtensii(object):
 					if os.path.islink(cale) or not os.path.isdir(cale):
 						raise ValueError('configuration directory replaced')
 				else:
-					if os.name != 'nt' and hasattr(os, 'O_DIRECTORY'):
+					if hasattr(os, 'O_DIRECTORY'):
 						fd = os.open(cale, os.O_RDONLY | os.O_DIRECTORY | getattr(os, 'O_NOFOLLOW', 0))
 						try:
 							os.fchown(fd, date['uid'], date['gid'])
@@ -7372,11 +7359,7 @@ class Lucrare(object):
 		if (self.schimbat or cod == 0) and not self._eroareInstalare:
 			self.schimbat = True
 			inceput = time.monotonic()
-			numePachete = self.plan.get('pachete') or []
-			numaiCataloage = bool(numePachete) and all(n.startswith('enigma2-hdsatelit-po-') for n in numePachete)
-			trebuieRepornire = False if numaiCataloage else (True if self.plan.get('ipaudio') or _mizouCerut(self.plan) else reincarcaPluginuri(self.plugins))
-			if numaiCataloage:
-				self.plan['repornire'] = False
+			trebuieRepornire = True if self.plan.get('ipaudio') or _mizouCerut(self.plan) else reincarcaPluginuri(self.plugins)
 			if fel != 'sterge' and not self.plan.get('ipaudio') and not _mizouCerut(self.plan):
 				try:
 					_vecin('HdsPregatireExtensii').pregateste(nou=True)
@@ -7457,11 +7440,6 @@ class Lucrare(object):
 			self._scrie('eroare', message)
 			scrieJurnal('%s: %s' % (package, message), True)
 		if reusit:
-			if any(P.esteLimba(t['nume']) for t in bune):
-				try:
-					_vecin('HdsLimbaRestaurare')._activeaza(refa=True)
-				except Exception as error:
-					scrieJurnal('activare catalog dupa opkg: %s' % type(error).__name__)
 			if fel in ('instaleaza', 'fisier'):
 				try:
 					from Components.HdsPluginPolicy import clear
@@ -7636,15 +7614,6 @@ def pornesteLucrarea(plan, plugins=None, din_web=True):
 
 
 # ---------------------------------------------------------------- web page catalog
-
-def improspateazaListaPC():
-	"""Reciteste sursa locala la deschidere, fara descarcari sau schimbari la receptoare."""
-	import sys
-	if sys.platform == 'win32' and os.environ.get('HDS_PC') == '1':
-		from Components.HdsOpkgWindows import prepare
-		prepare(refresh=True)
-		catalogVechi()
-
 
 def catalogVechi():
 	_CATALOG['vechi'] = True

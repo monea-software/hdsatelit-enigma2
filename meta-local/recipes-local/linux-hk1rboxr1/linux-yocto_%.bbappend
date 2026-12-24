@@ -12,5 +12,7 @@ LINUX_KERNEL_TYPE:hk1rboxr1 = "standard"
 # No BSP description of ours in yocto-kernel-cache: the in-tree defconfig is the base (KCONFIG_MODE alldefconfig keeps it)
 KBUILD_DEFCONFIG:hk1rboxr1 = "defconfig"
 KCONFIG_MODE:hk1rboxr1 = "alldefconfig"
-SRC_URI:append:hk1rboxr1 = " file://0001-arm64-dts-rockchip-add-HK1-RBOX-R1.patch file://rockchip-hk1.cfg file://wifi-usb.cfg file://dvb-pc.cfg \
+SRC_URI:append:hk1rboxr1 = " file://0001-arm64-dts-rockchip-add-HK1-RBOX-R1.patch \
+    file://0002-drm-hdmi-forced-on-without-EDID-1080p-with-sound.patch \
+    file://0003-Input-xpad-back-and-menu-buttons-of-Android-gamepads.patch file://rockchip-hk1.cfg file://wifi-usb.cfg file://dvb-pc.cfg \
     file://dvb-toate.cfg file://input-pc.cfg"

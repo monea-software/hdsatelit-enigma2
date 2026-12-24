@@ -632,7 +632,6 @@ void eRCMapper::inject(int code, int flags)
 {
 	if (code <= 0 || code > KEY_MAX || flags < eRCKey::flagMake || flags > eRCKey::flagRepeat)
 		return;
-	m_lastKeyboard = false;
 	eRCInput *input = eRCInput::getInstance();
 	if (input)
 	{

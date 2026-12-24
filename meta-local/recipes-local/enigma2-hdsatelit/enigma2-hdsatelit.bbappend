@@ -1,27 +1,17 @@
-# Bytecode recovery is available on every machine, before third-party plugins
-# are installed. The decompiler runs out of process and has no Python ABI.
-RDEPENDS:${PN}:append = " hds-pycdc (>= 0.8.2-r1.jr10c1) python3-resource python3-compression python3-io"
-RDEPENDS:${PN}:append = " python3-zoneinfo tzdata-europe"
+# Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# NUMAI pentru stratul OE-Alliance 6.0 (pregateste-strat-60.sh il pune langa enigma2-hdsatelit.bb). Codul imaginii
+# importa modulul html (27 de fisiere: html.escape in paginile web, HdsWebControl ...) si py_compile; in 0.6.0 (5.6)
+# ele veneau intamplator, prin python3-setuptools, cerut de python3-cffi (python3-cryptography). In 6.0 python3-cffi
+# nu mai cere setuptools, iar imaginea 0.7.0 iesea fara /usr/lib/python3.14/html si py_compile (comparatia rootfs-ului
+# cu 0.6.0, 02.11.2026). Aici devin dependente cerute pe fata. Pe 5.6 reteta ramane neschimbata (aceleasi semnaturi).
+RDEPENDS:${PN}:append = " python3-html python3-compile"
 
-# Biblioteca de desen ceruta de teme, inclusiv la actualizarea unei imagini instalate.
-RDEPENDS:${PN}:append = " python3-pycairo hds-epg-hungary"
+# Install on all models, including updates of an existing image.
+RDEPENDS:${PN}:append = " hdsatelit-fonturi-emoji"
 
-# Bibliotecile folosite de randarea SVG prin ctypes.
-RDEPENDS:${PN}:append = " librsvg (>= 2.46) cairo"
-
-# Agenda proprie foloseste parserul iCalendar, iar posta numai IMAP cu TLS.
-RDEPENDS:${PN}:append = " python3-icalendar python3-dateutil python3-email python3-tzdata"
-
-# Playerul serviciilor native nu depinde de instalarea navigatorului.
-# Modulul comercial este adus separat de utilizator, cu licenta lui.
-RDEPENDS:${PN}:append:arm = " hds-ocdm-gstreamer (>= 0.1-r4)"
-
-# Copia NAND foloseste numai citirea MTD si generatoare de fisiere pe USB.
-RDEPENDS:${PN}:append:vusolose = " mtd-utils mtd-utils-ubifs"
-RDEPENDS:${PN}:append:vusolo2 = " mtd-utils mtd-utils-ubifs"
-RDEPENDS:${PN}:append:vuduo2 = " mtd-utils mtd-utils-ubifs"
-RDEPENDS:${PN}:append:vuzero = " mtd-utils mtd-utils-ubifs"
-RDEPENDS:${PN}:append:formuler1 = " mtd-utils mtd-utils-ubifs"
-RDEPENDS:${PN}:append:inihde = " mtd-utils mtd-utils-ubifs"
-
-RDEPENDS:${PN}:append = " libxcrypt"
+# Pluginurile altora cer de obicei „Depends: enigma2” (AIO Panel, Levi45, NeoRadio, EPGImport 2.6 cu enigma2 >= 2.5). In 0.7.3
+# numele venea de aici (RPROVIDES enigma2), dar fara versiune: „enigma2 (>= 2.5)” cadea, iar pachetul de compatibilitate din
+# feedul extern se batea cu el. Din 0.7.4 numele il da pachetul real enigma2 2.7+hds1 (meta-local/.../hds-enigma2-compat.bb,
+# cerut de hdsatelit-base), deci aici nu mai e niciun RPROVIDES enigma2.

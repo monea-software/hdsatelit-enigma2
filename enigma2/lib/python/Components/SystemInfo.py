@@ -188,14 +188,6 @@ SystemInfo["HdsYouTube"] = os.path.exists(_yt_baza + "py") or os.path.exists(_yt
 # HD Satelit OS (image for PC x64, PCX1112B): "Startup", A/B slots, sticks, and key list (data/menu.xml, requires="HdsPornirePC"); only with
 # the flag set by the hdspc-slot-ab recipe (not on receivers and not in HD Satelit Windows/Linux office programs).
 SystemInfo["HdsPornirePC"] = os.path.exists("/etc/hdsatelit-os")
-# HD Satelit Windows (WIN1112C): programul de pe Windows are stickurile (pregatit pentru receptor, HD Satelit OS), lista tastelor si „Versiunile programului”,
-# dar nu „Pornire” (sistemul calculatorului ramane Windows) si nici sloturile A/B.
-SystemInfo["HdsProgramWindows"] = os.name == "nt" and bool(os.environ.get("HDS_PROGRAM"))
-SystemInfo["HdsStickPC"] = SystemInfo["HdsPornirePC"] or SystemInfo["HdsProgramWindows"]
-SystemInfo["HdsVersiuniWindows"] = SystemInfo["HdsProgramWindows"]
-SystemInfo["HdsSetariAplicatie"] = bool(os.environ.get("HDS_PROGRAM")) or SystemInfo["HdsPornirePC"]
-# PCP1312A: „Tunerele calculatorului” (Screens/HdsTunerePC.py) pe HD Satelit OS si in HD Satelit Linux, nu pe receptoare si nu pe Windows (BDA)
-SystemInfo["HdsTunerePC"] = SystemInfo["HdsPornirePC"] or os.environ.get("HDS_PROGRAM") == "linux"
 # List of images in the shutdown menu: bootoptions or kexec already installed. The same
 # capability shows the list in the web interface as well.
 try:

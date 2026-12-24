@@ -1,4 +1,4 @@
-From: Monea Software <moneasoftware@gmail.com>
+From: Monea Software <noreply@hdsatelit.com>
 Date: Mon, 21 Dec 2026 22:35:00 +0200
 Subject: [PATCH] LinuxEthernetTap: end the threads before closing their descriptors
 
@@ -7,7 +7,7 @@ closed the pipe at once; the thread in select() woke up after the close, found n
 destructor waited for the thread. The HTTP request that asked for the leave never got its answer.
 
 Upstream-Status: Pending
-Signed-off-by: Monea Software <moneasoftware@gmail.com>
+Signed-off-by: Monea Software <noreply@hdsatelit.com>
 ---
 --- a/osdep/LinuxEthernetTap.cpp
 +++ b/osdep/LinuxEthernetTap.cpp

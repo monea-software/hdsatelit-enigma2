@@ -46,12 +46,9 @@ private:
 	void evSetVideoMode(int xres, int yres);
 	void evFlip();
 	void destroyVideo();
-	void ecranIntreg(bool da);
-	void comenziFereastra();
 
 	/* PCX1112A: computer video layer (under menu): I420 frame placed by the software decoder (lib/dvb/hdspcdecoder.cpp) */
 	SDL_Texture *m_video_texture;
-	int m_video_rect[4] = {0, 0, 0, 0};
 	int m_video_w, m_video_h;       /* video texture size; 0 = no frame */
 	std::vector<uint8_t> m_video_frame; /* last frame, I420 (Y, then U, then V, no padding) */
 	bool m_video_new;
@@ -67,7 +64,6 @@ public:
 	/* PCX1112A: called from the decoder thread; copies the frame and requests drawing. w,h even. */
 	static void setVideoFrame(const uint8_t *i420, int w, int h);
 	static void clearVideoFrame();
-	static bool setVideoPosition(int decoder, int left, int top, int width, int height);
 };
 
 #endif

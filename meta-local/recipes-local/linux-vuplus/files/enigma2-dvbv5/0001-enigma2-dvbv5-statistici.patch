@@ -6,6 +6,7 @@ Subject: [PATCH] XBS8: tunerul USB Xbox One pe Vu+ 4K: driverul mn88472 da
  eroare; pachetele de proba pot duce un modul de nucleu (recenzie BUN DE
  COMIS)
 
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 ---
  lib/dvb/Makefile.am   |   1 +
  lib/dvb/frontend.cpp  |  43 ++++++++++--

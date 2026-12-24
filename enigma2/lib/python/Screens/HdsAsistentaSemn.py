@@ -1309,7 +1309,6 @@ def _captura(cu_imagine=True, numai_video=False):
 	if type(cu_imagine) is not bool or type(numai_video) is not bool or _inStandby():
 		return _textRefuzCaptura()
 	if not _lacatCapturaEchipa.acquire(False):
-		_jurnal("captura refuzata: alta captura este in curs (lacat)")
 		return _textRefuzCaptura()
 	try:
 		_observatorCaptura.incepe()
@@ -1364,7 +1363,6 @@ def _capturaPeLucrator(cu_imagine=True, numai_video=False):
 	if the screen generation stays unchanged across the worker's grab."""
 	navigator = _navigatorDeschis()
 	if navigator and not numai_video:
-		_jurnal("captura refuzata: navigatorul e deschis")
 		return _textRefuzCaptura()
 	semn_navigator = _semnNavigatorCaptura() if numai_video else None
 	cu = " (navigatorul deschis)" if navigator else ""
@@ -1401,8 +1399,7 @@ def _capturaPeLucrator(cu_imagine=True, numai_video=False):
 					gata(False)
 				else:
 					ceas.start(20, True)
-			except Exception as e_:
-				_jurnal("captura: planul geometriei a cazut: %s: %s" % (type(e_).__name__, e_))
+			except Exception:
 				ceas.stop()
 				ceas.callback[:] = []
 				gata(False)
@@ -1416,7 +1413,6 @@ def _capturaPeLucrator(cu_imagine=True, numai_video=False):
 		_jurnal("captura nereusita%s: firul interfetei nu a raspuns in %d s" % (cu, TERMEN_FIR_S))
 		return None
 	if not inainte:
-		_jurnal("captura refuzata: planul geometriei a venit gol (%r)" % (inainte,))
 		return _textRefuzCaptura()
 	# Select one clock for both samples, even if the service starts reporting
 	# its own PTS during grab. Neither sample proves what reached HDMI.
@@ -1441,7 +1437,6 @@ def _capturaPeLucrator(cu_imagine=True, numai_video=False):
 		ultimul = _ptsDecodorCaptura() if _origineCaptura() == origine else None
 	dupa = _peFir.cere(lambda gata: plan(gata, generatie=inainte[0]), TERMEN_FIR_S)
 	if dupa != inainte or (numai_video and _semnNavigatorCaptura() != semn_navigator):
-		_jurnal("captura refuzata: geometria s-a schimbat intre doua citiri")
 		return _textRefuzCaptura()
 	try:
 		clean = Control.sanitizaCapturaEchipa(brut, inainte, CAPTURA_LATIME)
@@ -1454,8 +1449,7 @@ def _capturaPeLucrator(cu_imagine=True, numai_video=False):
 				ultimul = pts[1][0]
 			clean.cadru.update(pts_inainte=primul, pts_dupa=ultimul)
 		return clean
-	except Exception as e_:
-		_jurnal("captura refuzata la curatare: %s: %s" % (type(e_).__name__, e_))
+	except Exception:
 		return _textRefuzCaptura()
 
 

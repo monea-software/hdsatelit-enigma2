@@ -1,3 +1,4 @@
-# Pachet optional la constructia completa. Nu intra in sistemul de baza.
-require recipes-local/dmxcsa/dmxcsa-module.inc
-do_build[depends] += "${@'dmxcsa:do_package_write_ipk' if d.getVarFlag('DMXCSA_MODULE', d.getVar('MACHINEBUILD') or d.getVar('MACHINE')) else ''}"
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+# Continutul este ales prin hdsatelit-base si completarile automate pe model.
+# Nu exista excludere globala pentru bibliotecile de redare a discurilor.

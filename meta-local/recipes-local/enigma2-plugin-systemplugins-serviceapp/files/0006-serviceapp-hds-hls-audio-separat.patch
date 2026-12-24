@@ -1,0 +1,167 @@
+From: HD Satelit <contact@hdsatelit.com>
+Subject: [PATCH] Preserve HLS masters with referenced external audio groups
+
+AS283 (29.11.2026, Vu+ Solo 4K, 0.8.0): selecting a video media playlist
+discarded the associated EXT-X-MEDIA audio. Keep the master intact so the
+native HLS demuxer selects both video and its audio group, including all
+languages. This applies to both players and the servicemp3 replacement.
+Muxed streams retain the existing variant selection.
+
+Upstream-Status: Inappropriate [image integration]
+
+--- a/src/serviceapp/m3u8.h
++++ b/src/serviceapp/m3u8.h
+@@ -14,6 +14,7 @@
+     HeaderMap headers;
+     std::string codecs;
+     std::string resolution;
++    std::string audioGroup;
+     // TODO audio/video/subtitles..
+     unsigned long int bitrate;
+ 
+@@ -28,6 +29,7 @@
+     std::string url;
+     HeaderMap headers;
+     std::vector<M3U8StreamInfo> streams;
++    bool separateAudio;
+     const unsigned int redirectLimit;
+     int parseStreamInfoAttributes(const char *line, M3U8StreamInfo& info);
+     int getVariantsFromMasterUrl(const std::string& url, HeaderMap& headers, unsigned int redirect);
+@@ -35,8 +37,10 @@
+     M3U8VariantsExplorer(const std::string& url, const HeaderMap& headers):
+         url(url),
+         headers(headers),
++        separateAudio(false),
+         redirectLimit(5){};
+     std::vector<M3U8StreamInfo> getStreams();
++    bool requiresMaster() const { return separateAudio; }
+ 
+ };
+ 
+--- a/src/serviceapp/m3u8.cpp
++++ b/src/serviceapp/m3u8.cpp
+@@ -1,5 +1,6 @@
+ #include "m3u8.h"
+ #include <cstring>
++#include <set>
+ 
+ #define M3U8_HEADER "#EXTM3U"
+ #define M3U8_HEADER_MAX_LINE 5
+@@ -60,6 +61,36 @@
+ }
+ 
+ //https://tools.ietf.org/html/draft-pantos-http-live-streaming-13#section-3.4.10
++static std::string hdsAttributeValue(const char *value)
++{
++    std::string text(value);
++    const size_t first = text.find_first_not_of(" \t\r");
++    if (first == std::string::npos)
++        return std::string();
++    text = text.substr(first, text.find_last_not_of(" \t\r") - first + 1);
++    if (text.size() >= 2 && text.front() == '"' && text.back() == '"')
++        text = text.substr(1, text.size() - 2);
++    return text;
++}
++
++static std::string hdsExternalAudioGroup(const char *attributes)
++{
++    char *line = strdup(attributes);
++    char *ptr = line, *key = NULL, *value = NULL;
++    std::string type, group, uri;
++    while (!parse_attribute(&ptr, &key, &value))
++    {
++        if (!strcasecmp(key, "TYPE"))
++            type = hdsAttributeValue(value);
++        else if (!strcasecmp(key, "GROUP-ID"))
++            group = hdsAttributeValue(value);
++        else if (!strcasecmp(key, "URI"))
++            uri = hdsAttributeValue(value);
++    }
++    free(line);
++    return type == "AUDIO" && !uri.empty() ? group : std::string();
++}
++
+ int M3U8VariantsExplorer::parseStreamInfoAttributes(const char *attributes, M3U8StreamInfo& info)
+ {
+     char *myline = strdup(attributes);
+@@ -74,6 +105,8 @@
+             info.resolution = value;
+         if (!strcasecmp(key, "codecs"))
+             info.codecs = value;
++        if (!strcasecmp(key, "audio"))
++            info.audioGroup = hdsAttributeValue(value);
+     }
+     free(myline);
+     return 0;
+@@ -185,6 +218,7 @@
+     bool m3u8HeaderParsed = false;
+     bool m3u8StreamInfoParsing = false;
+     M3U8StreamInfo m3u8StreamInfo;
++    std::set<std::string> externalAudioGroups;
+ 
+     size_t bufferSize = 1024;
+     char *lineBuffer = (char *) malloc(bufferSize);
+@@ -327,9 +361,16 @@
+                 if (!strncmp(lineBuffer, M3U8_STREAM_INFO, 17))
+                 {
+                     m3u8StreamInfoParsing = true;
++                    m3u8StreamInfo = M3U8StreamInfo();
+                     std::string parsed(lineBuffer);
+                     parseStreamInfoAttributes(parsed.substr(18).c_str(), m3u8StreamInfo);
+                 }
++                else if (!strncmp(lineBuffer, "#EXT-X-MEDIA:", 13))
++                {
++                    const std::string group = hdsExternalAudioGroup(lineBuffer + 13);
++                    if (!group.empty())
++                        externalAudioGroups.insert(group);
++                }
+                 else
+                 {
+                     fprintf(stderr, "[%s] - skipping unrecognised data\n", __func__);
+@@ -343,7 +384,22 @@
+             }
+         }
+     }
+-    if (!streams.empty())
++    // A media playlist alone loses the master's rendition group and its languages.
++    // Let both backends select video and the associated audio from the intact master.
++    for (const M3U8StreamInfo &stream : streams)
++    {
++        if (externalAudioGroups.count(stream.audioGroup))
++        {
++            separateAudio = true;
++            break;
++        }
++    }
++    if (separateAudio)
++    {
++        streams.clear();
++        ret = 0;
++    }
++    else if (!streams.empty())
+         ret = 0;
+     free(lineBuffer);
+     ::close(sd);
+@@ -358,6 +414,7 @@
+ std::vector<M3U8StreamInfo> M3U8VariantsExplorer::getStreams()
+ {
+     streams.clear();
++    separateAudio = false;
+     std::vector<std::string> masterUrl;
+     masterUrl.push_back(url);
+     // try also some common master playlist filenames
+--- a/src/serviceapp/serviceapp.cpp
++++ b/src/serviceapp/serviceapp.cpp
+@@ -272,7 +272,11 @@
+ 	{
+ 		M3U8VariantsExplorer ve(m_ref.path, getHttpHeaders(m_ref.path));
+ 		m_subservice_vec = ve.getStreams();
+-		if (m_subservice_vec.empty())
++		if (ve.requiresMaster())
++		{
++			eDebug("eServiceApp::fillSubservices - separate HLS audio: preserving master for player selection");
++		}
++		else if (m_subservice_vec.empty())
+ 		{
+ 			eDebug("eServiceApp::fillSubservices - failed to retrieve subservices");
+ 		}

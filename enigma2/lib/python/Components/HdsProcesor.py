@@ -1813,9 +1813,6 @@ def randuriTemperaturi(d):
 
 def randuriTextInformatii(d=None, numai_temperaturi=False):
 	"""randuriInformatii as text rows aligned as in "Information" (" Label: value")."""
-	import sys
-	if sys.platform == 'win32':
-		return []
 	if d is None:
 		d = citireFundal()
 	randuri = randuriTemperaturi(d) if numai_temperaturi else randuriInformatii(d)
@@ -1897,9 +1894,6 @@ def textEcranInformatii(ecran, inainte, dupa, numai_temperaturi=False):
 	"""From populate() of the "Information" screen: the entire text, with processor rows between `inainte` and `dupa`.
 	The actual screen has screen.procesorVii (InformatiiVii, live refresh); the fake screen of the web page
 	(informatii_web._textEcran) does not have it and receives a fresh read at each request."""
-	import sys
-	if sys.platform == 'win32':
-		return '\n'.join(list(inainte) + list(dupa))
 	vii = getattr(ecran, "procesorVii", None)
 	if vii is not None:
 		return vii.text(inainte, dupa)

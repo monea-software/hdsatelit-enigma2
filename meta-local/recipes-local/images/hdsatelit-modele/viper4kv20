@@ -8,7 +8,7 @@
 # Fara confirmat=nu: treapta intai a garzii (toate cheile hotarasc).
 # Dosarul de recuperare: scris de enigma2.sh in /proc/stb/info/upd_path inainte de showiframe. Pe 0.7.0 e obligatoriu:
 # tabelul lui showiframe citeste numele fara terminator, dupa nume urmeaza gunoi de pe stiva, deci potrivirea cade si
-# eticheta din deviceinfo se rescrie cu UPD_PATH gol la fiecare pornire (consola .122, 03.11.2026).
+# eticheta din deviceinfo se rescrie cu UPD_PATH gol la fiecare pornire (consola receptorului de proba, 03.11.2026).
 format=1
 distro=hdsatelit
 model=Amiko Viper 4K V20

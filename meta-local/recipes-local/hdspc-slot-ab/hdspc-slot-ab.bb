@@ -8,8 +8,7 @@ SRC_URI = "file://hds-slot file://hdspc-slot-bun"
 S = "${UNPACKDIR}"
 inherit update-rc.d
 INITSCRIPT_NAME = "hdspc-slot-bun"
-# PCP1312A 16.12: imaginea porneste in nivelul 3 (inittab), deci numai „5” insemna ca init/bless nu rulau niciodata (A/B fara confirmare)
-INITSCRIPT_PARAMS = "start 90 2 3 4 5 ."
+INITSCRIPT_PARAMS = "start 90 5 ."
 # syslinux: comanda --once pentru BIOS; efibootmgr: alegerea sistemului (ecranul „Pornire”); dosfstools/util-linux: stickurile; xz/unzip: imaginile
 RDEPENDS:${PN} = "efibootmgr syslinux dosfstools e2fsprogs e2fsprogs-mke2fs util-linux util-linux-sfdisk util-linux-wipefs util-linux-lsblk xz unzip"
 do_install() {

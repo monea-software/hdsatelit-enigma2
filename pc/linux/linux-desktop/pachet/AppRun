@@ -1,6 +1,0 @@
-#!/bin/bash
-# AppRun: punctul de intrare AppImage; lansatorul isi gaseste pachetul prin APPDIR
-export APPDIR=${APPDIR:-$(dirname "$(readlink -f "$0")")}
-# HSE1312A: „HDSatelit-*.AppImage --editor [dosar]” porneste HD Satelit Editor inclus
-if [ "${1:-}" = "--editor" ] && [ -x "$APPDIR/opt/hdsatelit/bin/hdsatelit-editor" ]; then shift; exec "$APPDIR/opt/hdsatelit/bin/hdsatelit-editor" "$@"; fi
-exec "$APPDIR/opt/hdsatelit/bin/hdsatelit" "$@"

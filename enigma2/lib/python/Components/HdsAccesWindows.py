@@ -30,35 +30,6 @@ FISIER_ALEGERE = '/etc/init.d/.hds-windows-alegere.json'
 DOSAR_STARE = '/run/hds-acces-windows'
 _SUPERVISORI = {}
 
-# FWL1312A (13.12.2026): Windows intreaba „Permiti accesul?” cand un program ASCULTA pe o placa de retea. Emulatoarele
-# construite pentru Windows (unelte/win/acces_windows_compat.h) leaga orice ascultare „pe toate adresele” de 127.0.0.1
-# cat timp „Acces din retea la program” (Setari > Retea, config.usage.hds_acces_retea_pc) e Nu; cu Da, lansatorul da
-# HDS_ACCES_RETEA=1, mostenit de supraveghetor si de emulator, iar reguli-firewall.cmd pune si regulile emulatoarelor.
-# Configurarile omului nu se rescriu.
-
-
-def pregateste_configurarea(root, name):
-    """Dosarul configurarii si fisierele de pornire, numai cand lipsesc (conturile existente raman neatinse)."""
-    root = Path(root)
-    confname = 'oscam' if name == 'oscam-retuned' else name
-    directory = root / 'etc/tuxbox/config' / confname
-    directory.mkdir(parents=True, exist_ok=True)
-    prefix = 'ncam' if name == 'ncam' else 'oscam'
-    # Starter files are created only when absent. Existing accounts stay intact.
-    defaults = {
-        prefix + '.conf': '[global]\nlogfile = stdout\n\n[dvbapi]\nenabled = 1\nboxtype = pc-nodmx\npmt_mode = 6\nextended_cw_api = 1\nuser = hds-local\n\n[webif]\nhttpport = 8888\nhttpallowed = 127.0.0.1,192.168.0.0-192.168.255.255,10.0.0.0-10.255.255.255,172.16.0.0-172.31.255.255\n',
-        prefix + '.user': '[account]\nuser = hds-local\ngroup = 1\nau = 1\n',
-        prefix + '.server': '# Adaugă cititorul tău din interfața modulului.\n',
-        prefix + '.dvbapi': '# Prioritățile tale pentru acces.\n',
-    }
-    for filename, text in defaults.items():
-        try:
-            with (directory / filename).open('x', encoding='utf-8') as stream:
-                stream.write(text)
-        except FileExistsError:
-            pass
-    return directory
-
 
 def _python():
     # In embedded Enigma2, sys.executable is enigma2.exe. Launching it as a
@@ -306,7 +277,23 @@ def executa(root, name, action):
         for other in MODULE:
             if other != name:
                 opreste(root, other)
-        pregateste_configurarea(root, name)
+        confname = 'oscam' if name == 'oscam-retuned' else name
+        directory = root / 'etc/tuxbox/config' / confname
+        directory.mkdir(parents=True, exist_ok=True)
+        prefix = 'ncam' if name == 'ncam' else 'oscam'
+        # Starter files are created only when absent. Existing accounts stay intact.
+        defaults = {
+            prefix + '.conf': '[global]\nlogfile = stdout\n\n[dvbapi]\nenabled = 1\nboxtype = pc-nodmx\npmt_mode = 6\nextended_cw_api = 1\nuser = hds-local\n\n[webif]\nhttpport = 8888\nhttpallowed = 127.0.0.1,192.168.0.0-192.168.255.255,10.0.0.0-10.255.255.255,172.16.0.0-172.31.255.255\n',
+            prefix + '.user': '[account]\nuser = hds-local\ngroup = 1\nau = 1\n',
+            prefix + '.server': '# Adaugă cititorul tău din interfața modulului.\n',
+            prefix + '.dvbapi': '# Prioritățile tale pentru acces.\n',
+        }
+        for filename, text in defaults.items():
+            try:
+                with (directory / filename).open('x', encoding='utf-8') as stream:
+                    stream.write(text)
+            except FileExistsError:
+                pass
         supervisor = subprocess.Popen([_python(), str(Path(__file__).resolve()),
             '--supervise', str(root), name], stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

@@ -64,11 +64,7 @@ void eDVBCIDateTimeSession::sendDateTime()
 	struct tm local;
 	int offset = 0;
 	if (localtime_r(&now, &local))
-#ifdef _WIN32
-	{ long fus = 0; _get_timezone(&fus); offset = (int)(-fus / 60) + (local.tm_isdst > 0 ? 60 : 0); }
-#else
 		offset = (int)(local.tm_gmtoff / 60);
-#endif
 
 	unsigned char tag[3]={0x9f, 0x84, 0x41}; // date_time_response
 	unsigned char msg[7];
