@@ -23,12 +23,6 @@ FILES:${PN}:append:arm = " ${sysconfdir}/rcS.d/S03zz-hds-8852bu"
 KCFLAGS:append:u57 = " -mlong-calls"
 KCFLAGS:append:u571 = " -mlong-calls"
 KCFLAGS:append:u53 = " -mlong-calls"
-
-# NOK1212A: module recompilate pentru ABI-ul Novaler 4.4.176.
-PR:append:multibox = ".nok44176"
-PR:append:multiboxpro = ".nok44176"
-PR:append:multiboxse = ".nok44176"
-KCFLAGS:append:u53 = " -mlong-calls"
 KCFLAGS:append:u55 = " -mlong-calls"
 
 require recipes-local/hds-mv200/abi.inc
