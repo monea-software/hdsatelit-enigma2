@@ -21,7 +21,12 @@ void *eThread::wrapper(void *ptr)
 	eThread *p = (eThread*)ptr;
 	pthread_cleanup_push(thread_completed, (void*)p);
 	p->thread();
+#ifdef _WIN32
+	/* WIN1112H: pthread_exit() din winpthreads NU ruleaza handlerele pthread_cleanup_push: m_alive ramanea 1 si orice a doua pornire a aceluiasi fir
+	   (ePicLoad: miniaturile YouTube, previzualizarile) cadea in runAsync()/sync(); pop(1) executa handlerul, deci fara pthread_exit */
+#else
 	pthread_exit(0);
+#endif
 	pthread_cleanup_pop(1);
 	return 0;
 }

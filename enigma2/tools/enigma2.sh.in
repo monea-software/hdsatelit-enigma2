@@ -135,6 +135,9 @@ case ",$NO_PROXY," in
 	*) NO_PROXY="${NO_PROXY:+$NO_PROXY,}117.78.33.205" ;;
 esac
 export no_proxy NO_PROXY
+# PCP1312A 15.12: HD Satelit OS (hdspc, /etc/hdsatelit-os) nu are fereastra de birou: interfata pe tot ecranul (lib/gdi/hdsfereastrapc.h);
+# fara ea SDL facea o fereastra de 75% centrata, cu margine (vazut in QEMU la 1080p). Receptoarele si HD Satelit Linux nu trec pe aici cu fisierul.
+[ -f /etc/hdsatelit-os ] && export HDS_ECRAN_INTREG=1
 
 # A text front panel can show life before Python is ready, also after a crash.
 # Write once per launch; the running interface owns the next channel/clock text.

@@ -16,7 +16,7 @@ Imaginea gata construită și pașii de instalare de pe stick: https://stb.hdsat
 | `skin/usr/` | skinul HDSatelit (rețeta `hdsatelit-skin`) |
 
 Sunt fișierele din care s-a construit versiunea 0.8.2. Arborele git al dosarului `enigma2/` este
-`e5b8a3e51c16deabd5ec5cd636e25d26461ebd14`, același cu cel construit (`git rev-parse HEAD:enigma2`). Depozitul are câte un comit pe versiune.
+`a6476b33ce2e0ff64b6ecc0889ab6466a8712b92`, același cu cel construit (`git rev-parse HEAD:enigma2`). Depozitul are câte un comit pe versiune.
 
 ## Construirea
 
@@ -138,7 +138,7 @@ https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `e5b8a3e51c16deabd5ec5cd636e25d26461ebd14`,
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `a6476b33ce2e0ff64b6ecc0889ab6466a8712b92`,
 the same as the one that was built (`git rev-parse HEAD:enigma2`). The repository has one commit per version.
 
 ## Building
@@ -336,8 +336,8 @@ contact@hdsatelit.com
 
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
-| `enigma2` | `e5b8a3e51c16deabd5ec5cd636e25d26461ebd14` |
-| `meta-local` | `5cde3245edadcc6372256bbd93bc9343fe6daab0` |
+| `enigma2` | `a6476b33ce2e0ff64b6ecc0889ab6466a8712b92` |
+| `meta-local` | `5324faab5953525c16d96d851d916c5bcdae57c7` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

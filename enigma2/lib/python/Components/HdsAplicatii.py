@@ -572,7 +572,8 @@ def stareMagazin(a, catalog=None, exista=os.path.exists, *, prin_feed=None):
 	f = fel(a)
 	# The engines supplied for the receiver use Linux ABI and framebuffer devices.
 	# The common catalog is not a Windows installation of these programs.
-	if sys.platform == "win32" and a.get("id") in ("navigator", "navigator-mic", "hdsatelit-browser"):
+	if (sys.platform == "win32" or os.environ.get("HDS_PROGRAM") == "linux" or os.path.exists("/etc/hdsatelit-os")) and \
+			a.get("id") in ("navigator", "navigator-mic", "hdsatelit-browser"):
 		return None
 	if a.get("vizibil") == "0":
 		if prin_feed is None:

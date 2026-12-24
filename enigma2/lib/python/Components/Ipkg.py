@@ -39,6 +39,13 @@ _PROGRAMS = ('/usr/bin/opkg', '/bin/opkg', '/usr/sbin/opkg', '/usr/local/bin/opk
 
 def opkgProgram():
 	"""the full path of opkg, or None when the receiver has none"""
+	if os.environ.get('HDS_PROGRAM') == 'linux':
+		program = os.environ.get('HDS_OPKG_PROGRAM', '')
+		return program if os.path.isfile(program) and os.access(program, os.X_OK) else None
+	import sys
+	if sys.platform == 'win32' and os.environ.get('HDS_PC') == '1':
+		program = os.path.join(os.environ.get('HDS_DLL_DIR', '/usr/bin'), 'opkg.exe')
+		return program if os.path.isfile(program) else None
 	for program in _PROGRAMS:
 		if os.path.isfile(program) and os.access(program, os.X_OK):
 			return program

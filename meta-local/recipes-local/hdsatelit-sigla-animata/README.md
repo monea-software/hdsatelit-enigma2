@@ -2,7 +2,7 @@
 
 Acest pachet nu atinge sigla bootloaderului, partitii sau drivere. Nu este instalat automat pe niciun model pana la validarea profilului sau pe `hdsflashmic`. Nu exista modele validate implicit in aceasta ramura.
 
-Filmele se refac pe PC cu `tools/fa_sigla_animata.py` (uneltele noastre), din `recipes-local/hdsatelit-bootlogo/files/backdrop.mvi` al bazei `237e3aa71c`. Sursa SHA256: `6e940777c0cdd2acde2ec1ad63afdea788e27557f8617ef95c6436ea4f19f80e`. Grafica apartine HD Satelit; nu exista text, fete sau grafica noua. Generarea completa si capetele decodate sunt in `R/BLA1012A/filme/probe-bucla.json`.
+Filmele se refac pe PC cu `hdsatelit-unelte/tools/fa_sigla_animata.py`, din `recipes-local/hdsatelit-bootlogo/files/backdrop.mvi` al bazei `237e3aa71c`. Sursa SHA256: `6e940777c0cdd2acde2ec1ad63afdea788e27557f8617ef95c6436ea4f19f80e`. Grafica apartine HD Satelit; nu exista text, fete sau grafica noua. Generarea completa si capetele decodate sunt in `R/BLA1012A/filme/probe-bucla.json`.
 
 - MPEG-2: 720x576, 16:9 anamorfic, 25 fps, 4 s, numai intra, 1.745.496 octeti. Candidat pentru decodoare LinuxTV ARM/MIPS/SH4, fara compatibilitate hardware declarata prin simpla extensie.
 - H.264: 1280x720, 16:9, 25 fps, 4 s, numai intra, fara audio, 1.401.065 octeti. Candidat HiSilicon; acelasi film poate fi folosit pe Amlogic numai dupa verificarea playerului nativ.

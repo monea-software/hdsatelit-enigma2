@@ -1,4 +1,4 @@
-From: Monea Eduard <noreply@hdsatelit.com>
+From: Monea Eduard <moneasoftware@gmail.com>
 Date: Sat, 5 Dec 2026 18:00:00 +0200
 Subject: [PATCH] framebuffer: comenzile telecomenzii, cautarea din bara de adresa, fara miniaturi
 
@@ -13,7 +13,7 @@ Tastatura de pe ecran: etichete fara semne Unicode (fonturile receptorului nu le
 si tastele ' \ / care trimiteau alta tasta.
 
 Upstream-Status: Inappropriate [specific receptoarelor HD Satelit]
-Signed-off-by: Monea Eduard <noreply@hdsatelit.com>
+Signed-off-by: Monea Eduard <moneasoftware@gmail.com>
 ---
 diff --git a/netsurf/frontends/framebuffer/bitmap.c b/netsurf/frontends/framebuffer/bitmap.c
 index c9b5854..8027a39 100644

@@ -11,6 +11,7 @@ import datetime
 import os
 import re
 import stat
+import sys
 import threading
 import time
 
@@ -1067,8 +1068,11 @@ class Controler:
     def lucru(self, x, captura):
         """Parent thread waits only for the pipe; parsing does not compete with GUI for GIL."""
         global _date
-        if not getattr(self, '_separat', False):
-            # Controller without constructor is used by tests with fabricated systems.
+        if not getattr(self, '_separat', False) or (os.name == 'nt' and os.environ.get('HDS_PROGRAM')):
+            # Controller without constructor is used by tests with fabricated systems. The HD Satelit Windows program
+            # (HDS_PROGRAM, set by its launcher) has neither nice nor select() on pipes, so no separate reader (like
+            # _separa_citirea in HdsModuleAcces): it reads in this worker thread, as before LNT1012D; without this the
+            # reader failed every 2 s and the diagnostic stayed empty.
             return self._citeste_local(x, captura)
         try:
             import sys
@@ -1521,6 +1525,12 @@ def _text_stare_carduri(date, traduce):
     # Keep messages visible to the translation extractor.
     _ = traduce
     stare_c = date.get('stare')
+    if stare_c == 'citire':
+        return _('se citește')
+    if stare_c == 'oprit':
+        return _('Modulul de acces este oprit.')
+    if stare_c == 'neinstalat':
+        return _('Niciun modul de acces instalat.')
     if stare_c == 'zero':
         return _('Un cititor este conectat, dar are 0 carduri. Verifică abonamentul sau serverul de acces.')
     if stare_c == 'carduri':
@@ -1574,6 +1584,9 @@ def _semn_carduri():
 
 
 def _identitate_carduri(sistem, pid):
+    if sys.platform == 'win32' and sistem.radacina == '/':
+        from Components.HdsWindowsInfo import proces
+        return proces(pid)['identitate']
     # /proc inode changes even when a PID is reused.
     st = os.stat(sistem.cale('/proc/%d' % pid))
     return st.st_dev, st.st_ino
@@ -1581,6 +1594,9 @@ def _identitate_carduri(sistem, pid):
 
 def _pornit_carduri(sistem, pids, acum):
     """Process time, not the log date left from the previous module."""
+    if sys.platform == 'win32' and sistem.radacina == '/':
+        from Components.HdsWindowsInfo import proces
+        return max((proces(pid)['pornit'] for pid in pids[:8]), default=None)
     try:
         uptime = float(sistem.citeste('/proc/uptime', 128).split()[0])
         hz = os.sysconf('SC_CLK_TCK')
@@ -1652,7 +1668,8 @@ def _citeste_carduri():
     """Worker only. Prefer recent log evidence, then a local status snapshot."""
     from Components import HdsModuleAcces as H
     sistem = H.SistemAcces()
-    for s in H.feluri_de_aratat(sistem, pregateste=False):
+    stari = H.feluri_de_aratat(sistem, pregateste=False)
+    for s in stari:
         e = s.ales_emulator()
         if e is None or e.fel != 'softcam' or not e.pids:
             continue
@@ -1669,6 +1686,9 @@ def _citeste_carduri():
         if any(_identitate_carduri(sistem, pid) != ident for pid, ident in identitati):
             return {}, []
         return date, identitati
+    if sys.platform == 'win32':
+        instalat = any(s.emulatoare or s.fara_script for s in stari)
+        return {'stare': 'oprit' if instalat else 'neinstalat'}, []
     return {}, []
 
 
@@ -1699,13 +1719,21 @@ class CacheCarduri:
                                          name='hds-carduri-acces').start()
                     except Exception:
                         self.in_lucru = False
-                d = dict(self.date) if 0 <= acum - self.citit_la <= CARDURI_CACHE_S else {}
+                # Windows keeps the last identified state while the next worker reads.
+                # A changed generation or a dead/reused PID still clears it above.
+                valabil = CARDURI_VALABIL_S if sys.platform == 'win32' else CARDURI_CACHE_S
+                d = dict(self.date) if 0 <= acum - self.citit_la <= valabil else {}
+                if sys.platform == 'win32' and not d and self.in_lucru:
+                    return {'stare': 'citire', 'conectat': None, 'carduri': None}
             return dict({'stare': 'necunoscut', 'conectat': None, 'carduri': None}, **d)
         except Exception:
             return {'stare': 'necunoscut', 'conectat': None, 'carduri': None}
 
     def _vii(self):
         try:
+            if sys.platform == 'win32':
+                from Components.HdsWindowsInfo import proces
+                return all(proces(pid)['identitate'] == ident for pid, ident in self.identitati)
             return all((os.stat('/proc/%d' % pid).st_dev, os.stat('/proc/%d' % pid).st_ino) == ident
                        for pid, ident in self.identitati)
         except OSError:

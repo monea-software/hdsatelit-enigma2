@@ -72511,6 +72511,133 @@ msgstr "通过你的Tailscale账户，随时随地访问接收机和家庭网络
 msgid "Pui receptorul în rețeaua ta ZeroTier, ca să ajungi la el de oriunde."
 msgstr "将接收机加入你的ZeroTier网络，以便随时随地访问。"
 
+#: win1112c
+msgid "Discul ales nu e valid."
+msgstr "所选磁盘无效。"
+
+#: win1112c
+msgid "Nu am putut formata stickul (ai refuzat cererea de administrator?)."
+msgstr "无法格式化USB闪存盘（您是否拒绝了管理员请求？）。"
+
+#: win1112c
+msgid "Nu am putut porni scrierea pe stick (ai refuzat cererea de administrator?)."
+msgstr "无法开始写入USB闪存盘（您是否拒绝了管理员请求？）。"
+
+#: win1112c
+msgid "Nu am putut pune imaginea pe stick: %s"
+msgstr "无法将固件镜像写入USB闪存盘：%s"
+
+#: win1112c
+msgid "Scrierea pe stick nu s-a terminat."
+msgstr "写入USB闪存盘未完成。"
+
+#: win1112c
+msgid "Stickul s-a formatat, dar Windows nu i-a dat o literă."
+msgstr "USB闪存盘已格式化，但Windows未为其分配驱动器号。"
+
+#: win1112c
+msgid "Versiunile programului"
+msgstr "程序版本"
+
+#: win1112c
+msgid "  (pornită acum)"
+msgstr "  （当前运行）"
+
+#: win1112c
+msgid "  (cea de dinainte)"
+msgstr "  （上一个）"
+
+#: win1112c
+msgid "Întoarce-te la versiunea de dinainte (%s)"
+msgstr "恢复到之前的版本 (%s)"
+
+#: win1112c
+msgid "Caută o versiune nouă"
+msgstr "搜索新版本"
+
+#: win1112c
+msgid "Schimbarea se aplică la următoarea pornire a programului. Setările, listele și pluginurile tale rămân neschimbate."
+msgstr "更改将在程序下次启动时生效。您的设置、列表和插件将保持不变。"
+
+#: win1112c
+msgid "Te întorc la versiunea %s la următoarea pornire?"
+msgstr "是否在下次启动时恢复到版本 %s？"
+
+#: win1112c
+msgid "Pornești versiunea %s data viitoare?"
+msgstr "下次启动版本 %s？"
+
+#: win1112c
+msgid "Gata. Versiunea se schimbă la următoarea pornire a programului."
+msgstr "完成。版本将在程序下次启动时更改。"
+
+#: win1112c
+msgid "Nu am putut schimba versiunea."
+msgstr "无法更改版本。"
+
+#: win1112c
+msgid "Întreb serverul..."
+msgstr "正在询问服务器..."
+
+#: win1112c
+msgid "Ai cea mai nouă versiune."
+msgstr "您已拥有最新版本。"
+
+#: win1112c
+msgid "Nu pot întreba serverul acum."
+msgstr "目前无法询问服务器。"
+
+#: win1112c
+msgid "Descarc versiunea %s..."
+msgstr "正在下载版本 %s..."
+
+#: win1112c
+msgid "Descarc: %d%%"
+msgstr "下载中：%d%%"
+
+#: win1112c
+msgid "Versiunea %s e pusă; pornește la următoarea pornire a programului. Dacă nu merge, programul se întoarce singur la cea de dinainte."
+msgstr "版本 %s 已安装；它将在程序下次启动时运行。如果无法正常工作，程序将自动恢复到之前的版本。"
+
+#: win1112c
+msgid "Nu pot citi versiunile programului de pe acest calculator."
+msgstr "无法读取此计算机上的程序版本。"
+
+#: lib/python/Components/HdsPachete.py
+msgid "Nu există încă pentru Windows."
+msgstr "尚不可用于Windows。"
+
+#: lib/python/Components/HdsWindowsInfo.py lib/python/Components/HdsDiagnosticAcces.py
+msgid "Afișaj Windows"
+msgstr "Windows显示"
+
+#: lib/python/Components/HdsWindowsInfo.py lib/python/Components/HdsDiagnosticAcces.py
+msgid "Interfața programului"
+msgstr "程序界面"
+
+#: lib/python/Components/HdsWindowsInfo.py lib/python/Components/HdsDiagnosticAcces.py
+msgid "Mască de rețea"
+msgstr "子网掩码"
+
+#: lib/python/Components/HdsWindowsInfo.py lib/python/Components/HdsDiagnosticAcces.py
+msgid "Memorie virtuală"
+msgstr "虚拟内存"
+
+#: lib/python/Components/HdsWindowsInfo.py lib/python/Components/HdsDiagnosticAcces.py
+msgid "Modulul de acces este oprit."
+msgstr "访问模块已停止。"
+
+#: lib/python/Components/HdsWindowsInfo.py lib/python/Components/HdsDiagnosticAcces.py
+msgid "Niciun modul de acces instalat."
+msgstr "未安装访问模块。"
+
+#: lib/python/Components/HdsWindowsInfo.py lib/python/Components/HdsDiagnosticAcces.py
+msgid "Nume de gazdă"
+msgstr "主机名"
+
+#: lib/python/Components/HdsWindowsInfo.py lib/python/Components/HdsDiagnosticAcces.py
+msgid "Sistem de operare"
+msgstr "操作系统"
 #: lib/python/Components/HdsCompletariAutomate.py
 msgid "Limbile meniurilor"
 msgstr "菜单语言"

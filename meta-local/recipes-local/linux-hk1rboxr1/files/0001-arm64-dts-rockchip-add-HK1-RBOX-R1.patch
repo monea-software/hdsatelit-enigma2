@@ -1,11 +1,11 @@
 From dbb93aef7706fd6a1a80f038c9b4e02a0f4c0126 Mon Sep 17 00:00:00 2001
-From: Monea Software <noreply@hdsatelit.com>
+From: Monea Software <moneasoftware@gmail.com>
 Date: Sun, 20 Dec 2026 19:25:19 +0200
 Subject: [PATCH] arm64: dts: rockchip: add HK1 RBOX R1 (RK3318)
 
 The HK1 RBOX R1 TV box is wired like the A95X Z2 board (read from its
 Android tree): include rk3318-a95x-z2.dts and set the model and the
-name of the power LED.
+active-high power LED of the box.
 
 Upstream-Status: Pending
 ---
@@ -37,7 +37,7 @@ index 0000000..9f4e6ea
 + * HK1 RBOX R1 (Rockchip RK3318, 4 GB LPDDR3, 64 GB eMMC, Broadcom BCM4334 SDIO Wi-Fi).
 + * Read from the Android 10 tree of the box (boot.img v2): the power, SDIO, USB VBUS, IR, LED, IO domain and
 + * PWM regulator wiring is the one of the A95X Z2 board, so this tree includes it. Differences of the box:
-+ * the name of the power LED (lit by a low level, as on that board; the Android tree says it upside down: "off" at start).
++ * the power LED is active high and starts on.
 + */
 +
 +#include "rk3318-a95x-z2.dts"
@@ -48,7 +48,7 @@ index 0000000..9f4e6ea
 +};
 +
 +&cyx_led {
-+	gpios = <&gpio2 RK_PC7 GPIO_ACTIVE_LOW>;
++	gpios = <&gpio2 RK_PC7 GPIO_ACTIVE_HIGH>;
 +	label = "power";
 +	default-state = "on";
 +};

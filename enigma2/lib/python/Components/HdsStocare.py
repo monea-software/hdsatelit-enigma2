@@ -454,6 +454,16 @@ def verificaDisc(cale, montari=None, dev_radacina=None, statvfs=None, realpath=N
 	statvfs = statvfs or getattr(os, "statvfs", None)
 	if not cale or not os.path.isdir(cale):
 		return False, "lipsa"
+	if sys.platform == "win32" or os.environ.get("HDS_PROGRAM") == "linux":
+		# WIN1112D (HD Satelit Windows), PCL2412A (HD Satelit Linux): no mounts of the program's own and no internal memory; the disk of the
+		# computer is a real disk when it has room
+		try:
+			import shutil
+			if shutil.disk_usage(cale).free < (1 << 30):
+				return False, "plin"
+			return (True, "") if os.access(cale, os.W_OK) else (False, "scriere")
+		except (OSError, IOError):
+			return False, "lipsa"
 	m = montarePentru(cale, montari, realpath)
 	if m is not None and m[1] in FS_IN_MEMORIE:
 		return False, "ram"

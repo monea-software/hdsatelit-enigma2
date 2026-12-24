@@ -27,7 +27,7 @@ PR = "r4"
 # STU2112A (0.8.2): one bump for the Pro bar (FAW1612N, FAX1612Q, FAJ1612P), the two optional themes (FAV2012E) and the separate
 # 2K artwork (NMC2012A). It stays at the END: ".nmc1" in the middle sorted below the published ".prm2pal1" (opkg compares letters).
 
-# arborele de instalare al skinului (dosarul skin/usr al sursei), pus sau montat doar-citire in /hds/skin;
+# arborele de instalare al skinului, montat doar-citire de oe.sh din hdsatelit-unelte/receptor/skin/src/usr;
 # o cale file:// absoluta se despacheteaza cu tot cu cale, deci sursa ajunge in skin/hds/skin
 SRC_URI = "file:///hds/skin;subdir=skin"
 S = "${UNPACKDIR}/skin/hds/skin"

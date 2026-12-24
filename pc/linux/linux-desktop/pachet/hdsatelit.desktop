@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=HD Satelit Linux
+Comment=Receptor Enigma2 HD Satelit Linux
+Exec=hdsatelit
+Icon=hdsatelit
+Terminal=false
+Categories=AudioVideo;Video;TV;

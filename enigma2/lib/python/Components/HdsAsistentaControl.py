@@ -2955,7 +2955,7 @@ class ObservatorCaptura(object):
 			if nivel == 4 and isinstance(obj, (tuple, list)) and len(obj) >= 2 and _esteElement(obj[1]):
 				return
 			vazute.add(id(obj))
-			if len(vazute) > 2048:
+			if len(vazute) > (16384 if sys.platform == "win32" else 2048):  # WIN1112D: pe Windows sesiunea tine mai multe obiecte (graful mai larg)
 				raise ValueError("registru de ecrane prea mare")
 			if isinstance(obj, self.screen):
 				self.retine(obj)

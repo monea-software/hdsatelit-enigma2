@@ -16,6 +16,7 @@
 # receive paths and tools via arguments, and the tests on the PC provide their own.
 
 import os
+import sys
 import re
 import subprocess
 import sys
@@ -1898,6 +1899,10 @@ TERMEN_COMANDA_S = 120
 # because upon decoding an invalid byte becomes U+FFFD (3 bytes) and the text must fit entirely.
 IESIRE_COMANDA_MAX = (RASPUNS_MAX - 64 * 1024) // 3
 CALE_SHELL = "/bin/sh"
+if sys.platform == "win32":
+	# WIN1112D (HD Satelit Windows): shellul din pachet (busybox sh.exe, radacina virtuala), nu /bin/sh
+	import shutil as _shutil
+	CALE_SHELL = _shutil.which("sh") or "/usr/bin/sh.exe"
 PATH_COMANDA = "/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
 DOSAR_COPII = "/home/root/hds-asistenta-copii"
 # at timeout: SIGTERM, then after so many seconds SIGKILL to the group.
@@ -2370,13 +2375,14 @@ def _ruleazaShellScript(cale, termen, stop=None):
 	import signal
 	import time
 	env = dict(os.environ)
-	env.update({"PATH": PATH_COMANDA, "HOME": "/home/root"})
+	if sys.platform != "win32":
+		env.update({"PATH": PATH_COMANDA, "HOME": "/home/root"})
 	cwd = "/home/root" if os.path.isdir("/home/root") else None
 	argv = _prioritate([CALE_SHELL, cale])
 	if stop is not None and stop.is_set():
 		return 124, b"", 0, True
 	p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-		stdin=subprocess.DEVNULL, env=env, cwd=cwd, start_new_session=True)
+		stdin=subprocess.DEVNULL, env=env, cwd=cwd, start_new_session=sys.platform != "win32")
 	iesire = _Iesire()
 	gata = threading.Event()
 	abandon = threading.Event()
@@ -2427,7 +2433,7 @@ def _ruleazaShellScript(cale, termen, stop=None):
 			except subprocess.TimeoutExpired:
 				pass
 	if trecut:
-		_semnalGrup(p.pid, signal.SIGTERM)
+		_semnalGrup(p.pid, getattr(signal, "SIGTERM", 15))
 		limita = time.monotonic() + ASTEPTARE_TERM_S
 		while time.monotonic() < limita and not (p.poll() is not None and gata.is_set()):
 			# Once stdout closes the event stays set. Wait for the process instead of spinning.
@@ -2437,7 +2443,7 @@ def _ruleazaShellScript(cale, termen, stop=None):
 				except subprocess.TimeoutExpired:
 					pass
 		# Always kill the remaining group, including children ignoring SIGTERM.
-		_semnalGrup(p.pid, signal.SIGKILL)
+		_semnalGrup(p.pid, getattr(signal, "SIGKILL", 9))
 		try:
 			p.wait(timeout=5)
 		except Exception:
@@ -2457,6 +2463,12 @@ def _ruleazaShellScript(cale, termen, stop=None):
 
 
 def _semnalGrup(pid, semnal):
+	if sys.platform == "win32":
+		try:
+			subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True, timeout=10, creationflags=0x08000000)
+		except Exception:
+			pass
+		return
 	try:
 		os.killpg(pid, semnal)
 	except Exception:

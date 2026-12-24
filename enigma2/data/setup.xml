@@ -372,6 +372,7 @@
 		</setup>
 		<setup key="network" title="Network setup">
 			<item text="Use the receiver model for its local address" description="Yes publishes a local address based on the model, such as zgemma-h82hplus.local. No keeps the current hdsatelit.local address. Receivers of the same model receive a number.">config.usage.hds_nume_local_model</item>
+			<item level="0" requires="HdsAccesReteaPC" text="Acces din rețea la program" description="Da: telefonul sau alt calculator din casă pot deschide interfața web a programului. Windows cere o singură dată permisiunea de administrator pentru regula de firewall, apoi programul se repornește. Nu (din fabrică): programul se vede numai din acest calculator și nu apare nicio cerere Windows Firewall.">config.usage.hds_acces_retea_pc</item>
 		</setup>
 		<setup key="RFmod" title="RF output">
 			<item level="1" requires="RfModulator" text="Modulator">config.rfmod.enable</item>

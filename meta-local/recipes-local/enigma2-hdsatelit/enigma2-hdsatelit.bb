@@ -14,8 +14,8 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=730404357c1f5cc99e543a52ded00509 \
 # GStreamer PORNIT (21.09.2026, pilot automat): servicemp3.cpp a fost portat de la GStreamer 0.10 la
 # 1.0 (playbin2->playbin, GST_BUFFER_DATA/SIZE->gst_buffer_map, semnalele appsink new-buffer/pull-buffer
 # -> new-sample/pull-sample, gst_tag_list_free->unref, plus un PyBuffer_FromMemory ramas din Python 2,
-# inlocuit cu PyBytes_FromStringAndSize).
-# gstreamer1.0/-plugins-base dau headerele + pkg-config module-le cerute de
+# inlocuit cu PyBytes_FromStringAndSize) -- vezi STADIU-PROIECT-IMAGINE.md pentru investigatia completa
+# si dovada de compilare. gstreamer1.0/-plugins-base dau headerele + pkg-config module-le cerute de
 # configure.ac (gstreamer-1.0, gstreamer-pbutils-1.0); pachetele RUNTIME sunt in hdsatelit-base.bb.
 DEPENDS = " \
     freetype fribidi libdvbsi++ libpng libxml2 libsigc++-3 \
@@ -44,11 +44,13 @@ DEPENDS += "openssl"
 
 inherit autotools-brokensep pkgconfig python3native python3targetconfig
 
-# sursa: depozitul git local /hds/hdsatelit-image, ramura main (dosarul enigma2/ al sursei publice, facut depozit
-# git; vezi README.md). Pentru o constructie fixata, SRCREV poate primi comiterea acelui depozit in locul lui ${AUTOREV}.
+# sursa: depozitul local montat doar-citire in containerul de build (oe.sh)
+# La constructia imaginii, pregateste-meta-local-<NR>.sh scrie in copia stratului din WSL (meta-local-<NR>) ramura
+# comiterii si SRCREV = comiterea data cu --imagine, in locul celor doua randuri de mai jos; in depozit raman main si
+# ${AUTOREV}, pe care scriptul le cauta exact.
 SRC_URI = "git:///hds/hdsatelit-image;protocol=file;branch=main"
 SRCREV = "${AUTOREV}"
-PV = "0.8.2+git${SRCPV}"
+PV = "0.6.0+git${SRCPV}"
 
 # Compilatele cu hash verificat cer citirea sursei la fiecare import. Data
 # comuna din staging pastreaza constructia reproductibila si permite Python
@@ -159,17 +161,6 @@ do_configure:append:sx988() {
 		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: --with-boxtype=${MACHINE} nu a ajuns la configure"
 	grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || \
 		bbfatal "enigma2_config.h fara HAVE_HISILICON_LIBREADER pe ${MACHINE}: lipseste randul V19 din configure.ac"
-}
-# Qviart OG 2S 4K (OGS1712A, 17.12.2026; machine og2s4k): the same platform as the SF8008 (libreader: qviart-reader-og2s4k;
-# showiframe: qviart-showiframe-hisi3798mv300 is EXACTLY the SF8008 archive, sha256 8c691126...), so the same guard switched
-# off and the same check. configure.ac puts og2s4k in HAVE_HISILICON and, from the image branch ogs1712a, in
-# HAVE_HISILICON_LIBREADER.
-CXXFLAGS:append:og2s4k = " -DHDS_FARA_MEMORIE_ES=1"
-do_configure:append:og2s4k() {
-	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
-		bbfatal "enigma2_config.h without HAVE_HISILICON on ${MACHINE}: --with-boxtype=${MACHINE} did not reach configure"
-	grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || \
-		bbfatal "enigma2_config.h without HAVE_HISILICON_LIBREADER on ${MACHINE}: the og2s4k row of configure.ac is missing"
 }
 # Octagon SF8008 MINI 4K (masina sf8008m, lotul imagine-060-sf8008m): aceeasi platforma ca SF8008 (libreader,
 # showiframe care numai afiseaza un cadru), deci aceeasi paza oprita si aceeasi verificare; configure.ac pune sf8008m in
@@ -606,7 +597,7 @@ do_install:append() {
 }
 
 # libhiaccel.so se incarca cu dlopen (nu e NEEDED): pachetul care o da e numai recomandat; in imagine vine oricum
-# (dinobot-libs-u57 vine prin MACHINE_ESSENTIAL_EXTRA_RDEPENDS, vezi packagegroups/hdsatelit-base.bb; pe receptorul de proba e
+# (dinobot-libs-u57 vine prin MACHINE_ESSENTIAL_EXTRA_RDEPENDS, vezi packagegroups/hdsatelit-base.bb; pe .122 e
 # dinobot-libs-u57 20210604-r2)
 RRECOMMENDS:${PN} += "${@bb.utils.contains("MACHINE_FEATURES", "hiaccel", "dinobot-libs-${MACHINE}", "", d)}"
 

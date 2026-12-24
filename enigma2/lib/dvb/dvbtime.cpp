@@ -515,7 +515,9 @@ time_t parseDVBtime(__u8 t1, __u8 t2, __u8 t3, __u8 t4, __u8 t5, __u16 *hash)
 	t.tm_mon--;
 
 	t.tm_isdst =  0;
+#ifndef _WIN32
 	t.tm_gmtoff = 0;
+#endif
 
 	if (hash) {
 		*hash = t.tm_hour * 60 + t.tm_min;

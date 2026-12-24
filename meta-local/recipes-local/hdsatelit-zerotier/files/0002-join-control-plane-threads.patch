@@ -1,4 +1,4 @@
-From: Monea Software <noreply@hdsatelit.com>
+From: Monea Software <moneasoftware@gmail.com>
 Date: Mon, 21 Dec 2026 22:42:00 +0200
 Subject: [PATCH] OneService: join the control plane threads also when they have already returned
 
@@ -7,7 +7,7 @@ destructor looked at the flag; the thread object was then destroyed without a jo
 ("terminate called without an active exception").
 
 Upstream-Status: Pending
-Signed-off-by: Monea Software <noreply@hdsatelit.com>
+Signed-off-by: Monea Software <moneasoftware@gmail.com>
 ---
 --- a/service/OneService.cpp
 +++ b/service/OneService.cpp

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Managerul IPK comun al produselor PC; datele raman in radacina privata.
+if [ -n "${HDS_LDSO:-}" ]; then
+    exec "$HDS_LDSO" --library-path "$HDS_LIBPATH" "$HDS_OPKG_PYTHON" -m Components.HdsOpkgWindows "$@"
+fi
+exec "$HDS_OPKG_PYTHON" -m Components.HdsOpkgWindows "$@"

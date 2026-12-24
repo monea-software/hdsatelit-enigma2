@@ -14,7 +14,7 @@ LICENSE = "CLOSED"
 PV = "0.1.0"
 # JRK1012A: rapoartele fatale cu simbolul DVB sunt recunoscute si cand modulul placii are alt nume.
 PR:append = ".jrk1012a1"
-# r1 (24.09.2026): nivelul 4, paza rutei hds-netguard
+# r1 (24.09.2026): nivelul 4, paza rutei hds-netguard (securitate-showiframe/urmari-paza-progres.md)
 # r2: nivelul 3 nu mai reporneste interfata numai pe tacerea web: bataia enigma2
 # (Components/HdsPaznic.py, /var/run/hds-paznic.bataie, ceas monoton) si semnul „ocupat” (scanare, citirea pistelor,
 # rotirea antenei), setarile config.hds_paznic.*, starea in /var/run/hds-paznic.stare, SIGKILL daca SIGTERM nu ajunge,

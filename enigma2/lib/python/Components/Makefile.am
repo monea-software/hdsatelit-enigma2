@@ -14,6 +14,7 @@ hds_lib_python_Components_install_PYTHON = \
 	lib/python/Components/HdsNvidia.py \
 	lib/python/Components/HdsAlsa.py \
 	lib/python/Components/HdsResursePC.py \
+	lib/python/Components/HdsWindowsInfo.py \
 	lib/python/Components/HdsTaste.py \
 	lib/python/Components/HdsCititor.py \
 	lib/python/Components/HdsSubtitrariCanal.py \
@@ -253,7 +254,7 @@ hds_lib_python_Components_install_PYTHON = \
 	lib/python/Components/HdsVpnProgram.py \
 	lib/python/Components/HdsVpn.py \
 	lib/python/Components/HdsVpnFurnizori.py lib/python/Components/HdsVpnSelectie.py \
-	lib/python/Components/HdsVpnNord.py lib/python/Components/HdsServereMedia.py lib/python/Components/HdsIpv6.py lib/python/Components/HdsSamba.py \
+	lib/python/Components/HdsVpnNord.py lib/python/Components/HdsServereMedia.py lib/python/Components/HdsIpv6.py lib/python/Components/HdsSamba.py lib/python/Components/HdsAccesReteaPC.py \
 	lib/python/Components/HdsPlural.py lib/python/Components/HdsAsistenta.py \
 	lib/python/Components/HdsTransportRezerva.py \
 	lib/python/Components/HdsAsistentaBroker.py lib/python/Components/HdsAsistentaCatalog.py \
@@ -445,5 +446,9 @@ hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsGhidStil.py
 hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsAfisajDags.py
 hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsAccesWindows.py
 hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsPazaCititoare.py
+hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsSetariAplicatie.py
+hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsOpkgWindows.py
+hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsInstalareDisc.py
+hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsTunerePC.py
 hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsCron.py
 hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsLimbaFont.py

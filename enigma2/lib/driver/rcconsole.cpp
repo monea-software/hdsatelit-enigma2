@@ -85,7 +85,11 @@ void eRCConsoleDriver::lasaConsola(int rezultat, int err)
 		maj = major(st.st_rdev);
 		min = minor(st.st_rdev);
 	}
+	#ifdef _WIN32
+	int pgrp = 0, tty_pgrp = 0, sid = 0, tty_sid = 0;
+#else
 	int pgrp = (int)getpgrp(), tty_pgrp = (int)tcgetpgrp(handle), sid = (int)getsid(0), tty_sid = (int)tcgetsid(handle);
+#endif
 	eWarning("[eRCConsoleDriver] /dev/tty0 (%u:%u) left after %d reads without data in a row (read %d, errno %d %s, "
 		"pgrp %d, tty pgrp %d, sid %d, tty sid %d): the letters of a USB keyboard no longer come through the console",
 		maj, min, (int)hdsconsola::LIMITA_GOALE, rezultat, err, err ? strerror(err) : "-", pgrp, tty_pgrp, sid, tty_sid);

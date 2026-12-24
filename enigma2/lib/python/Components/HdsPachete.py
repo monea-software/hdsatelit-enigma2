@@ -15,6 +15,7 @@ passes nume_valid() and exists in a configured source (HD Satelit or one added b
 from stick, disk, network or /tmp. Packages outside the HD Satelit source are shown as such (source and address).
 The module does not depend on enigma, so it can be tested on PC (root parameter)."""
 import os
+import sys
 import posixpath
 import re
 import stat
@@ -668,7 +669,9 @@ def numeLimba(nume):
 		return '%s (%s)' % (_t(a), propriu)
 	if c:
 		return _t('Limbă: %s') % c
-	return _t('Traduceri pentru extensii')
+	baza = re.sub(r'-(?:po|locale)$', '', nume or '')
+	origine = {'avahi': 'Avahi', 'gstreamer1.0-plugins-bad': 'GStreamer (plugins-bad)'}.get(baza, nume_scurt(baza))
+	return '%s: %s' % (_t('Traduceri pentru extensii'), origine) if origine else _t('Traduceri pentru extensii')
 
 
 def descriereLimba(nume):
@@ -716,7 +719,18 @@ def se_arata(nume):
 
 # ---------------------------------------------------------------- opkg files
 
+def _pc_linux():
+	return sys.platform.startswith('linux') and os.environ.get('HDS_PROGRAM') == 'linux'
+
+
+def _pc():
+	return _pc_linux() or (sys.platform == 'win32' and os.environ.get('HDS_PC') == '1')
+
+
 def _cale(radacina, p):
+	if _pc_linux() and str(radacina) == '/':
+		from Components.HdsOpkgWindows import root_path
+		radacina = str(root_path())
 	if not radacina or radacina == '/':
 		return p
 	return os.path.join(radacina, p.lstrip('/'))
@@ -789,6 +803,10 @@ def _adresa_sursa_actuala(adresa):
 
 
 def citeste_configurarea(radacina='/'):
+	import sys
+	if _pc():
+		from Components.HdsOpkgWindows import prepare
+		prepare(radacina)
 	c = Configurare()
 	fisiere = []
 	principal = _cale(radacina, '/etc/opkg/opkg.conf')
@@ -847,20 +865,16 @@ def citeste_configurarea(radacina='/'):
 	return c
 
 
-def _verifica_cale(cale):
-	if not isinstance(cale, str) or not cale.startswith('/') or '\\' in cale or '\x00' in cale:
-		raise ValueError('cale inventar invalida')
-	if '..' in cale.split('/') or re.search(r'[\x00-\x1f]', cale):
-		raise ValueError('traversare inventar')
-
-
 def cale_manifest(radacina, cale, legaturi=True):
 	"""POSIX resolution in the virtual root, including absolute link targets.
 
 	Does not use the host's realpath for an absolute link from offline root.
 	Metadata is requested without links; inventory can follow receiver links.
 	"""
-	_verifica_cale(cale)
+	if not isinstance(cale, str) or not cale.startswith('/') or '\\' in cale or '\x00' in cale:
+		raise ValueError('cale inventar invalida')
+	if '..' in cale.split('/') or any(ord(c) < 32 for c in cale):
+		raise ValueError('traversare inventar')
 	root = os.path.realpath(radacina or '/')
 	rest, parti, salturi = cale.split('/'), [], 0
 	while rest:
@@ -888,9 +902,6 @@ def cale_manifest(radacina, cale, legaturi=True):
 		else:
 			parti.append(p)
 	return os.path.join(root, *parti), '/' + posixpath.join(*parti) if parti else '/'
-
-
-_MOD_FISIER = re.compile(r'0?10[0-7]{4}\Z')      # S_IFREG in octal, as opkg writes the mode of a file
 
 
 def pregatire_manifeste(radacina, conf):
@@ -927,27 +938,11 @@ def pregatire_manifeste(radacina, conf):
 	def in_temporare(real):
 		return any(real == b or real.startswith(b.rstrip('/') + '/') for b in baze)
 
-	# CNF2312B: ~22.000 rows on a receiver, and each asked the disk ~12 times before every opkg command (as in OPK1 and TMS1 before).
-	# A row with the mode of a file cannot be a folder to take out, and the folders repeat.
-	dosare = {}
-
-	def loc(p):
-		"""(place of the row itself, its place with the links followed, the latter in the root of the receiver)"""
-		parent, _, ultim = p.rstrip('/').rpartition('/')
-		if parent not in dosare:
-			dosare[parent] = cale_manifest(radacina, parent or '/')
-		baza, real = dosare[parent]
-		lexical = os.path.join(baza, ultim)
-		if ultim in ('', '.') or os.path.islink(lexical):
-			return (lexical,) + cale_manifest(radacina, p)
-		return lexical, lexical, real.rstrip('/') + '/' + ultim
-
 	liste, proprietari = {}, {}
 	for n in nume:
 		if not n.endswith('.list') or not nume_valid(n[:-5]):
 			continue
-		_cedeaza()
-		cale = os.path.join(info, n)
+		cale, _ = cale_manifest(radacina, conf.info_dir.rstrip('/') + '/' + n, False)
 		st = os.lstat(cale)
 		if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
 			raise ValueError('lista instalata nesigura')
@@ -971,11 +966,7 @@ def pregatire_manifeste(radacina, conf):
 				# directories and do not remove them from the package inventory.
 				randuri.append((rand, None, False))
 				continue
-			_verifica_cale(p)
-			if len(parti) == 2 and _MOD_FISIER.match(parti[1]):
-				randuri.append((rand, None, False))
-				continue
-			lexical, local, real = loc(p)
+			local, real = cale_manifest(radacina, p)
 			alias = posixpath.normpath('/' + p.lstrip('/')) in aliasuri
 			director = os.path.isdir(local)
 			# Ipkg can restore /tmp after this scan, just before opkg runs.
@@ -993,6 +984,8 @@ def pregatire_manifeste(radacina, conf):
 				except ValueError:
 					director = False  # Preserve unknown records byte for byte.
 			# Keep package-owned links even when their targets are directories.
+			parent, _, ultim = p.rstrip('/').rpartition('/')
+			lexical = os.path.join(cale_manifest(radacina, parent or '/')[0], ultim)
 			if os.path.islink(lexical) and not alias:
 				director = False
 			randuri.append((rand, real, director))
@@ -1067,10 +1060,6 @@ class _InventarSchimbat(OSError):
 	pass
 
 
-class _CitireInvalidata(OSError):
-	pass
-
-
 def _semnatura_strofe(cale):
 	"""Verification on worker: stat alone does not identify a rewrite of the same size.
 	Binary streaming read avoids reparsing and does not keep a second copy of the index.
@@ -1127,12 +1116,12 @@ def _date_stabile(cale, fel, parseaza, erori='replace'):
 			return None, []
 		with _zavor_indici:
 			if generatie != _generatie_strofe:
-				raise _CitireInvalidata('Inventarul opkg a fost invalidat in timpul citirii')
+				raise OSError('Inventarul opkg a fost invalidat in timpul citirii')
 			vechi = _date_indici.get(cheie)
 		if vechi is not None and vechi[1] == inainte:
 			with _zavor_indici:
 				if generatie != _generatie_strofe:
-					raise _CitireInvalidata('Inventarul opkg a fost invalidat in timpul citirii')
+					raise OSError('Inventarul opkg a fost invalidat in timpul citirii')
 				if _date_indici.get(cheie) is vechi:
 					_date_indici.move_to_end(cheie)
 				return inainte, vechi[2]
@@ -1149,7 +1138,7 @@ def _date_stabile(cale, fel, parseaza, erori='replace'):
 		del continut
 		date = parseaza(text)
 		if generatie != _generatie_strofe:
-			raise _CitireInvalidata('Inventarul opkg a fost invalidat in timpul citirii')
+			raise OSError('Inventarul opkg a fost invalidat in timpul citirii')
 		try:
 			dupa = _semnatura_strofe(cale)
 		except _InventarSchimbat:
@@ -1157,7 +1146,7 @@ def _date_stabile(cale, fel, parseaza, erori='replace'):
 		if inainte == dupa:
 			with _zavor_indici:
 				if generatie != _generatie_strofe:
-					raise _CitireInvalidata('Inventarul opkg a fost invalidat in timpul citirii')
+					raise OSError('Inventarul opkg a fost invalidat in timpul citirii')
 				# Parsed dicts and strings occupy more than the text on disk.
 				cost = max(1024, len(text) * 8)
 				if cost <= _MARIME_INDICI:
@@ -1169,19 +1158,8 @@ def _date_stabile(cale, fel, parseaza, erori='replace'):
 	raise OSError('Package inventory changed during reading')
 
 
-def _date_acum(cale, fel, parseaza, erori='replace'):
-	"""CNF2312B: a command that starts meanwhile (another opkg which waited for the lock) only means one more read. Taken for an empty
-	file, it made a good installation 'not installed', and a package that stayed 'removed'."""
-	for _incercare in range(4):
-		try:
-			return _date_stabile(cale, fel, parseaza, erori)
-		except _CitireInvalidata:
-			pass
-	return _date_stabile(cale, fel, parseaza, erori)
-
-
-def _strofe_stabile(cale, citeste=_date_stabile):
-	semn, date = citeste(cale, 'strofe', strofe_din_text)
+def _strofe_stabile(cale):
+	semn, date = _date_stabile(cale, 'strofe', strofe_din_text)
 	# PLG1512A: signature of the last successful read of each thread (HdsPachete.incarca takes it for Catalog.amprente_liste)
 	if len(_ultime_semne) > 256:
 		_ultime_semne.clear()
@@ -1191,7 +1169,7 @@ def _strofe_stabile(cale, citeste=_date_stabile):
 
 def randuri_lista(cale):
 	"""Verified opkg list, including in-place/replace, without reparsing on reopening."""
-	return list(_date_acum(cale, 'lista', str.splitlines, 'surrogateescape')[1])
+	return list(_date_stabile(cale, 'lista', str.splitlines, 'surrogateescape')[1])
 
 
 def _cai_inventar(conf):
@@ -1295,7 +1273,7 @@ def citeste_strofe(cale):
 		if pregatit is not None:
 			# Callers have always owned their result, including the dictionaries.
 			return [dict(s) for s in pregatit[1]]
-		return _strofe_stabile(cale, _date_acum)[1]
+		return _strofe_stabile(cale)[1]
 	except OSError:
 		return []
 
@@ -1381,7 +1359,7 @@ def _dependente(text):
 class Pachet(object):
 	__slots__ = ('nume', 'categorie', 'titlu', 'subtitlu', 'descriere', 'versiune', 'versiune_instalata',
 		'marime', 'marime_instalat', 'sursa', 'depinde', 'din_imagine', 'arhitectura', 'dosar_plugin', 'sectiune', 'fisier', 'arhiva',
-		'python2', 'dependinte_py2', 'destinatie', 'versiune_plugin', 'softcam_nostru', 'stare_instalare', 'licenta',
+		'python2', 'dependinte_py2', 'destinatie', 'versiune_plugin', 'motiv_windows', 'softcam_nostru', 'stare_instalare', 'licenta',
 		'schimba_sursa')
 
 	def __init__(self, nume):
@@ -1412,6 +1390,7 @@ class Pachet(object):
 		# 0.7.4: Python 2 packages requested in Depends by the version from sources (python-core ...); upon installation, python3 pairs
 		# are put in their place (Components/HdsPython2.perechi, Components/HdsExtensiiLucru.perechiPython3)
 		self.dependinte_py2 = []
+		self.motiv_windows = ''
 		# NCM0712A: for an installed softcam, True when opkg decides on its own: its opkg list has /usr/share/hdsatelit/cam/<module>.json
 		# (made by us) or the new version comes from a different feed than ours; None = unknown (considered foreign at
 		# epoch; see coboara_softcam_strain)
@@ -1438,7 +1417,7 @@ class Pachet(object):
 		# version in destination of old one (opkg 0.10.0 libsolv, opkg_solver_libsolv.c), and planActualizare requires
 		# --dest=hdsstick, so that new dependencies also work on stick
 		# Exclude older softcam releases and epoch-only upgrades of foreign packages.
-		return self.instalat and self.disponibil and not self.schimba_sursa and not self.python2 and not self.dependinte_py2 and \
+		return self.instalat and self.disponibil and not self.schimba_sursa and not self.python2 and not self.dependinte_py2 and not self.motiv_windows and \
 			versiune_de_actualizat(self.nume, self.versiune, self.versiune_instalata) and not (e_softcam(self.nume) and
 			coboara_softcam_strain(self.nume, self.versiune, self.versiune_instalata, getattr(self, 'softcam_nostru', None)))
 
@@ -1449,7 +1428,7 @@ class Pachet(object):
 
 	@property
 	def se_poate_instala(self):
-		return self.disponibil and nume_valid(self.nume) and not self.python2 and (not self.instalat or self.actualizare)
+		return self.disponibil and nume_valid(self.nume) and not self.python2 and not self.motiv_windows and (not self.instalat or self.actualizare)
 
 	@property
 	def plugin_lipsa(self):
@@ -1519,6 +1498,7 @@ def _metadate_pachet(s, sursa):
 	p.marime = _int(s.get('size'))
 	p.marime_instalat = _int(s.get('installed-size'))
 	p.sursa = sursa
+	p.licenta = licenta_pachet(s)
 	p.depinde = _dependente(s.get('depends', ''))
 	p.texte(*_text_descriere(s))
 	p.licenta = licenta_pachet(s)
@@ -1528,9 +1508,17 @@ def _metadate_pachet(s, sursa):
 	v2 = H.din_control(s)
 	p.python2 = v2.motiv if v2.python2 else v2.python2
 	p.dependinte_py2 = list(v2.dependinte)
+	if _pc_linux() and p.arhitectura not in ('all', 'noarch', 'any', 'x86_64', 'hdspc'):
+		p.motiv_windows = _t('Nu există încă pentru Linux x86_64.') + ' ' + p.arhitectura
+	import sys
+	if sys.platform == 'win32' and os.environ.get('HDS_PC') == '1':
+		if s.get('hds-windows-unavailable'):
+			p.motiv_windows = _t('Nu există încă pentru Windows.') + ' ' + s['hds-windows-unavailable']
+		elif p.arhitectura not in ('all', 'noarch', 'any', 'win-x64', 'hdswin') and s.get('hds-windows-pure') != 'yes':
+			p.motiv_windows = _t('Nu există încă pentru Windows.')
 	return (p.nume, p.categorie, p.titlu, p.subtitlu, p.descriere, p.versiune,
 		p.marime, p.marime_instalat, p.sursa, tuple(p.depinde), p.arhitectura,
-		p.sectiune, p.fisier, p.arhiva, p.python2, tuple(p.dependinte_py2), p.licenta), p
+		p.sectiune, p.fisier, p.arhiva, p.python2, tuple(p.dependinte_py2), p.motiv_windows, p.licenta), p
 
 
 def _pachet_din_metadate(date):
@@ -1538,7 +1526,7 @@ def _pachet_din_metadate(date):
 	p = Pachet.__new__(Pachet)
 	(p.nume, p.categorie, p.titlu, p.subtitlu, p.descriere, p.versiune,
 		p.marime, p.marime_instalat, p.sursa, depinde, p.arhitectura,
-		p.sectiune, p.fisier, p.arhiva, p.python2, dependinte_py2, p.licenta) = date
+		p.sectiune, p.fisier, p.arhiva, p.python2, dependinte_py2, p.motiv_windows, p.licenta) = date
 	p.depinde = list(depinde)
 	p.dependinte_py2 = list(dependinte_py2)
 	p.versiune_instalata = p.destinatie = p.dosar_plugin = p.versiune_plugin = ''
@@ -1643,6 +1631,9 @@ class Catalog(object):
 
 
 def _arhitectura_buna(arh, arhitecturi):
+	import sys
+	if _pc():
+		return True  # Full catalog, including builds unavailable on Windows.
 	if not arhitecturi:
 		return True
 	return arh in arhitecturi
@@ -1715,6 +1706,26 @@ def incarca(radacina='/'):
 			p = toate.get(n)
 			v = s.get('version', '')
 			if p is not None and p.versiune:
+				if _pc_linux():
+					from Components.HdsOpkgWindows import ARCH, NATIVE_ARCH
+					rank = lambda a: (a in NATIVE_ARCH, a in ARCH)
+					if rank(arh) < rank(p.arhitectura):
+						continue
+					if rank(arh) > rank(p.arhitectura):
+						toate[n] = _pachet_sursa(s, sursa, generatie)
+						continue
+				import sys
+				if sys.platform == 'win32' and os.environ.get('HDS_PC') == '1':
+					if s.get('hds-windows-pure') or s.get('hds-windows-unavailable'):
+						toate[n] = _pachet_sursa(s, sursa, generatie)
+						continue
+					win = arh in ('win-x64', 'hdswin')
+					oldwin = p.arhitectura in ('win-x64', 'hdswin')
+					if oldwin and not win:
+						continue
+					if win and not oldwin:
+						toate[n] = _pachet_sursa(s, sursa, generatie)
+						continue
 				r = compara_versiuni(v, p.versiune)
 				# same version: architecture with higher priority (like opkg)
 				if r < 0 or (r == 0 and conf.arhitecturi.get(arh, 0) <= conf.arhitecturi.get(p.arhitectura, 0)):
@@ -1765,6 +1776,11 @@ def incarca(radacina='/'):
 			p.marime_instalat = _int(sursa_text.get('installed-size'))
 			p.depinde = _dependente(s.get('depends', ''))
 		p.versiune_instalata = s.get('version', '') or '?'
+		if not p.licenta:
+			p.licenta = licenta_pachet(s)
+			if not p.licenta:
+				control = citeste_strofe(os.path.join(dosar_info, n + '.control'))
+				p.licenta = licenta_pachet(control[0]) if control else ''
 		p.stare_instalare = s.get('status', '').split()[-1]
 
 	# 3. which plugin (folder) holds each installed package
@@ -1778,6 +1794,9 @@ def incarca(radacina='/'):
 			r = r.split('\t', 1)[0].strip()
 			if not r or r == '.':
 				continue
+			import sys
+			if sys.platform == 'win32' and os.environ.get('HDS_PC') == '1':
+				r = os.path.abspath(r).replace('\\', '/')
 			fisiere.append(r.rstrip('/'))
 			# and the plugin compiled as a native module (plugin.so, plugin.cpython-314-<arch>.so), as in PluginComponent.numeFisierePlugin
 			intrare = _FISIER_PLUGIN.match(r)
@@ -1885,6 +1904,20 @@ def incarca(radacina='/'):
 	for n, p in toate.items():
 		p.din_imagine = n in din_imagine
 	cat._toate = toate
+	import sys
+	if _pc():
+		from Components.HdsOpkgWindows import Manager
+		manager = Manager(radacina, emit=lambda text: None)
+		for p in toate.values():
+			if p.disponibil and not p.instalat and not p.motiv_windows:
+				try:
+					manager.plan([p.nume])
+				except RuntimeError as error:
+					prefix = 'Nu există încă pentru Linux x86_64.' if _pc_linux() else 'Nu există încă pentru Windows.'
+					motiv = str(error).split(':')[-1].strip()
+					if motiv.startswith(prefix):
+						motiv = motiv[len(prefix):].strip()
+					p.motiv_windows = (_t(prefix) + ' ' + motiv).strip()
 	arata_imagine = getattr(I, 'arataPacheteImagine', lambda rad: False)(radacina)
 	cat.pachete = dict((n, p) for n, p in toate.items()
 		if n in PACHETE_APLICATII or n == 'hds-calibration-assets' or (se_arata(n) and (not p.din_imagine or arata_imagine or esteLimba(n)) and n not in interne and not (n.startswith(PREFIX_PROBA) and not p.instalat)))
@@ -2425,6 +2458,12 @@ def _sincronizeaza(cale):
 
 def fisier_ipk_permis(cale, radacina='/'):
 	"""real path of an .ipk that can be installed (existent, in RADACINI_FISIERE or RADACINI_REALE), otherwise None"""
+	if sys.platform == 'win32' and radacina in ('/', '') and isinstance(cale, str) and len(cale) > 2 and cale[1:3] in (':/', ':\\'):
+		from Components.HdsIpkDosare import local_drives, contains
+		if not cale.lower().endswith('.ipk') or any(ord(c) < 32 or ord(c) == 127 for c in cale) or not e_utf8(cale):
+			return None
+		real = os.path.realpath(cale)
+		return real if any(contains(real, os.path.realpath(p)) for p in local_drives()) and os.path.isfile(real) else None
 	if not isinstance(cale, str) or not cale.startswith('/') or not cale.lower().endswith('.ipk'):
 		return None
 	if any(ord(c) < 32 or c == '\x7f' for c in cale) or not e_utf8(cale):
@@ -2505,6 +2544,20 @@ def cauta_fisiere_ipk(radacina='/', radacini=RADACINI_FISIERE, adancime=5, maxim
 	user, usually info['retea'] of the previous search) it searches only in them, excluding locations where installation
 	is not possible (RADACINI_FISIERE).
 	`info` (dict), if provided, receives 'taiat': True when more were found than are returned, and 'retea'."""
+	if sys.platform == 'win32' and radacina in ('/', '') and radacini == RADACINI_FISIERE and retea is None:
+		from Components.HdsIpkDosare import local_drives
+		drives = local_drives()
+		found, cut = [], False
+		for drive in drives:
+			part = {}
+			found.extend(cauta_fisiere_ipk(radacina, (drive,), adancime, maxim,
+				max(1, maxim_dosare // max(1, len(drives))), part, maxim_nume,
+				timp_maxim=None if timp_maxim is None else timp_maxim / max(1, len(drives))))
+			cut = cut or part.get('taiat', False)
+		found.sort(key=lambda x: (not e_plugin_ipk(x[0]), -x[2], x[0]))
+		if info is not None:
+			info.update(taiat=cut or len(found) > maxim, retea=[])
+		return found[:maxim]
 	gasite = {}
 	pornit = _ceas()
 	sisteme = {}
@@ -2527,7 +2580,7 @@ def cauta_fisiere_ipk(radacina='/', radacini=RADACINI_FISIERE, adancime=5, maxim
 		permise = [r for r in retea if _sub(r, radacini)]
 		# a location included in another (/media/net and /media/net/nas) is traversed only once
 		radacini = [r for r in permise if not any(a != r and _sub(r, [a]) for a in permise)]
-	toate = [x.rstrip('/') or '/' for x in radacini]
+	toate = [x if sys.platform == 'win32' and len(x) == 3 and x[1:] == ':/' else (x.rstrip('/') or '/') for x in radacini]
 	for r in toate:
 		if expirat():
 			taiat = True
@@ -2868,7 +2921,8 @@ def linie_jurnal(linie, titluri=None, fisier=False):
 		return titluri.get(nume) or nume_scurt(nume)
 	# OPK1: lines of the image itself (Components/HdsSurseOpkg.PREFIX_NOTA), already translated
 	if isinstance(linie, str) and linie.startswith(PREFIX_NOTA):
-		return 'pas', _curat(linie[len(PREFIX_NOTA):], 200)
+		# PCL2412A: on a PC the package program has no translations, so its notes arrive in the language of the source
+		return 'pas', _curat(_t(linie[len(PREFIX_NOTA):]), 200)
 	l = _curat(linie, 200)
 	if not l or l == 'Collected errors:':
 		return '', ''

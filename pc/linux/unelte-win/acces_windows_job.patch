@@ -1,0 +1,15 @@
+--- a/win/src/hdswin.cpp
++++ b/win/src/hdswin.cpp
+@@ -302,6 +302,12 @@
+ 	if (job) {
+ 		JOBOBJECT_EXTENDED_LIMIT_INFORMATION li; memset(&li, 0, sizeof li);
+ 		li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
++		// The CAM starter returns after launching a separately owned daemon job.
++		// Only this helper may detach; all ordinary console trees still die together.
++		std::string script = argv && argv[1] ? argv[1] : "";
++		size_t slash = script.find_last_of("/\\");
++		if (script.substr(slash == std::string::npos ? 0 : slash + 1) == "HdsAccesWindows.py")
++			li.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+ 		SetInformationJobObject(job, JobObjectExtendedLimitInformation, &li, sizeof li);
+ 		if (!AssignProcessToJobObject(job, pi.hProcess)) { CloseHandle(job); job = 0; }
+ 	}

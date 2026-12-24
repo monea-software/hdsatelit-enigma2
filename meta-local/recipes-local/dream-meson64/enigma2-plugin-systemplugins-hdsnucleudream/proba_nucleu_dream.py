@@ -9,7 +9,7 @@ cmdline-ul fals cu moh_image=, p1 de 4096 de blocuri (tabela veche), p6 cu ANDRO
 Proba arhivei (sarita daca lipseste zip-ul): imaginea facuta din /boot al radacinii = kernel.bin din _mmc.zip, octet cu octet.
 
   py -3.12 -X utf8 proba_nucleu_dream.py [-v]
-  HDS_ZIP_DREAMTWO=<cale _mmc.zip>  HDS_ZIP_DREAMONE=<cale _mmc.zip>   (implicit copiile locale ale imaginilor 0.8.0)
+  HDS_ZIP_DREAMTWO=<cale _mmc.zip>  HDS_ZIP_DREAMONE=<cale _mmc.zip>   (implicit copiile din D:/Programare/copii-receptor-161)
 """
 import gzip
 import hashlib
@@ -561,10 +561,10 @@ class ProbeTexte(unittest.TestCase):
 
 ARHIVE = {
 	'dreamtwo': (os.environ.get('HDS_ZIP_DREAMTWO') or
-		'hdsatelit-0.8.0-dreamtwo-20261207_mmc.zip', 'two',
+		'D:/Programare/copii-receptor-161/imagine-080-dreamtwo-0712/hdsatelit-0.8.0-dreamtwo-20261207_mmc.zip', 'two',
 		'a51586e9da10ba503861246ce82ab3ccfa25789fc28b7b4d46d4eae764274494'),
 	'dreamone': (os.environ.get('HDS_ZIP_DREAMONE') or
-		'hdsatelit-0.8.0-dreamone-20261207_mmc.zip', 'one',
+		'D:/Programare/copii-receptor-161/imagine-080-dreamone-0712/hdsatelit-0.8.0-dreamone-20261207_mmc.zip', 'one',
 		'df880f753856c233a0fdf08aca985d18c75abe659b97dcb57c194150e2527663'),
 }
 

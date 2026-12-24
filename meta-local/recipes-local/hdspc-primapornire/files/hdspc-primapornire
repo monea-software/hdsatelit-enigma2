@@ -2,16 +2,47 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
 # PCX1112A (etapa 3): la PRIMA pornire de pe stick/disc, partitia radacina (ext4, ultima) se mareste pana la capatul mediului
-# (growpart + resize2fs, ca la Raspberry Pi; din PCX1112B partitia de date HDS-DATE cand exista), ca setarile, listele, pluginurile, inregistrarile si actualizarile sa incapa pe stick.
+# (sfdisk + resize2fs, ca growpart la Raspberry Pi; din PCX1112B partitia de date HDS-DATE cand exista), ca setarile, listele, pluginurile, inregistrarile si actualizarile sa incapa pe stick.
 # Se face o singura data (marcajul /etc/hdspc-marit). Nu scrie nimic daca radacina nu e pe un disc cu partitii (de ex. rulare din memorie).
 # HDS_RAD (implicit /): permite proba cu o radacina falsa; HDS_DRY=1 doar scrie ce ar face.
 R=${HDS_RAD:-/}
 M="$R/etc/hdspc-marit"
+# PCP1312A 16.12: totul de pe DISCUL radacinii pornite acum, dupa PARTLABEL: un disc cu HD Satelit OS instalat are aceleasi etichete
+# (HDSBOOT, HDS-DATE), iar dupa eticheta se marea, se monta si se scria pe discul gresit (proba QEMU 16.12: stickul cu ESP-ul pe /media/hdd)
+RDEV=$(findmnt -n -o SOURCE / 2>/dev/null | head -1)
+case "$RDEV" in /dev/*) ;; *) RDEV=$(awk '$2=="/" && $1 ~ /^\/dev\// {print $1; exit}' /proc/mounts) ;; esac
+RDISC=$(lsblk -no PKNAME "$RDEV" 2>/dev/null | head -1)
+pe_disc() { [ -n "$RDISC" ] && lsblk -rno PARTLABEL,PATH,PARTUUID "/dev/$RDISC" 2>/dev/null | awk -v l="$1" '$1==l {print $'"$2"'; exit}'; }
+# fstab: LABEL=HDSBOOT / LABEL=HDS-DATE -> PARTUUID-ul partitiei de pe discul radacinii (o data; hds-instaleaza o face deja pe discul instalat)
+if [ "${HDS_DRY:-0}" != 1 ] && [ -z "$HDS_RAD" ] && grep -q '^LABEL=HDS\(BOOT\|-DATE\)[[:space:]]' /etc/fstab 2>/dev/null; then
+	ub=$(pe_disc HDSBOOT 3); ud=$(pe_disc HDS-DATE 3)
+	[ -n "$ub" ] && sed -i "s|^LABEL=HDSBOOT[[:space:]]|PARTUUID=$ub\t|" /etc/fstab
+	[ -n "$ud" ] && sed -i "s|^LABEL=HDS-DATE[[:space:]]|PARTUUID=$ud\t|" /etc/fstab
+fi
+# /boot si /media/hdd pe partitiile bune (automount-ul le poate fi luat inainte)
+for x in HDSBOOT:/boot HDS-DATE:/media/hdd; do
+	[ "${HDS_DRY:-0}" != 1 ] && [ -z "$HDS_RAD" ] || break
+	dev=$(pe_disc "${x%%:*}" 2); m=${x#*:}
+	# PCP1312A 16.12: langa Windows ESP-ul nu are PARTLABEL HDSBOOT; atunci partitia din fstab (PARTUUID=, pe care mount-ul busybox nu-l intelege)
+	if [ -z "$dev" ]; then
+		sp=$(awk -v m="$m" '$2==m {print $1; exit}' /etc/fstab 2>/dev/null)
+		case "$sp" in PARTUUID=*|UUID=*|LABEL=*) dev=$(blkid -t "$sp" -o device 2>/dev/null | head -1) ;; /dev/*) dev=$sp ;; esac
+	fi
+	[ -n "$dev" ] || continue
+	cur=$(findmnt -n -o SOURCE "$m" 2>/dev/null | head -1)
+	[ "$cur" = "$dev" ] && continue
+	[ -n "$cur" ] && umount "$m" 2>/dev/null
+	for o in $(lsblk -rno MOUNTPOINT "$dev" 2>/dev/null); do umount "$o" 2>/dev/null; done
+	mkdir -p "$m"; mount "$m" 2>/dev/null || mount "$dev" "$m" 2>/dev/null
+done
+# PCP1312A 16.12: legaturile setarilor (/etc/enigma2, /home/root) pe partitia de date, ACUM, dupa montare: hdspc-date-legaturi (S04) ruleaza
+# inaintea lui udev si a acestui script, cand /media/hdd nu e montat, si iesea fara nimic (setarile ramaneau in radacina slotului)
+[ "${HDS_DRY:-0}" != 1 ] && [ -z "$HDS_RAD" ] && [ -x /etc/init.d/hdspc-date-legaturi ] && /etc/init.d/hdspc-date-legaturi start
 [ -e "$M" ] && exit 0
-# PCX1112B: cu sloturi A/B se mareste partitia de date (eticheta HDS-DATE, ultima), nu radacina (HDSROOTA/B au marime fixa); fara ea, radacina ca inainte
+# PCX1112B: cu sloturi A/B se mareste partitia de date (HDS-DATE, ultima), nu radacina (HDSROOTA/B au marime fixa); fara ea, radacina ca inainte
 if [ -n "$HDS_DEV_RAD" ]; then DEV=$HDS_DEV_RAD
-elif [ -e /dev/disk/by-label/HDS-DATE ]; then DEV=$(readlink -f /dev/disk/by-label/HDS-DATE)
-else DEV=$(awk '$2=="/" && $1 ~ /^\/dev\// {print $1; exit}' /proc/mounts); fi
+elif D=$(pe_disc HDS-DATE 2) && [ -n "$D" ]; then DEV=$D
+else DEV=$RDEV; fi
 [ -n "$DEV" ] || exit 0
 case "$DEV" in
 	/dev/nvme*p[0-9]*|/dev/mmcblk*p[0-9]*) DISC=${DEV%p*}; PART=${DEV##*p} ;;
@@ -19,7 +50,16 @@ case "$DEV" in
 	*) exit 0 ;;
 esac
 run() { if [ "${HDS_DRY:-0}" = 1 ]; then echo "$*"; else "$@" > /dev/null 2>&1; fi; }
-run growpart "$DISC" "$PART"
-run resize2fs "$DEV"
-[ "${HDS_DRY:-0}" = 1 ] || { mkdir -p "$R/etc"; date > "$M"; }
+# PCP1312A 15.12: growpart (cloud-utils) nu exista in straturile noastre; sfdisk din util-linux face acelasi lucru:
+# antetul GPT de rezerva mutat la capatul mediului (dupa dd pe un stick mai mare), apoi partitia intinsa pana la capat, apoi nucleul anuntat.
+run sfdisk --relocate gpt-bk-std "$DISC"
+if [ "${HDS_DRY:-0}" = 1 ]; then echo "echo ', +' | sfdisk --no-reread --no-tell-kernel -N $PART $DISC"
+else echo ', +' | sfdisk --no-reread --no-tell-kernel -N "$PART" "$DISC" > /dev/null 2>&1; fi
+run partx -u -n "$PART" "$DISC"
+run resize2fs "$DEV"; rc=$?
+# PCP1312A: marcajul numai dupa o marire reusita; altfel randul in jurnalul nucleului si o noua incercare la pornirea urmatoare
+if [ "${HDS_DRY:-0}" != 1 ]; then
+	if [ "$rc" = 0 ]; then mkdir -p "$R/etc"; date > "$M"
+	else echo "hdspc-primapornire: resize2fs $DEV cod $rc" > /dev/kmsg 2>/dev/null; fi
+fi
 exit 0

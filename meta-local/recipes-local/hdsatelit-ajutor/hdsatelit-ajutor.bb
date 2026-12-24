@@ -3,7 +3,7 @@ DESCRIPTION = "Paginile ajutorului online al imaginii (stb.hdsatelit.com/ajutor)
 engleza, cu tabelul ecran -> pagina si textele din jurul paginilor in cele 13 limbi ale imaginii. Le citesc tasta HELP, \
 Meniu > Informatii despre sistem > Ajutor (Screens/HdsAjutor.py) si pagina web /help (HdsWebControl/ajutor_web.py), prin \
 Components/HdsAjutor.py din enigma2-hdsatelit. Pachet separat de enigma2: cand se schimba textele, vine prin feed fara \
-o versiune noua a imaginii. Datele din files/ le scrie fa_ajutor_receptor.py, din uneltele noastre, din \
+o versiune noua a imaginii. Datele din files/ le scrie hdsatelit-unelte/situl-imaginii/unelte/fa_ajutor_receptor.py din \
 aceeasi sursa ca site-ul (nu se schimba de mana). Monea Software pentru HD Satelit."
 LICENSE = "GPL-2.0-only"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171dd6425610833a22dbe6"

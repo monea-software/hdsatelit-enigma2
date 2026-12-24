@@ -1,4 +1,4 @@
-From: Monea Software <noreply@hdsatelit.com>
+From: Monea Software <moneasoftware@gmail.com>
 Date: Tue, 22 Dec 2026 18:25:00 +0200
 Subject: [PATCH] grab: one reader of the picture at a time
 
@@ -7,7 +7,7 @@ on the H8.2H SE with driver 4.4.176+20261125 the second read falls in the driver
 waits for the first one.
 
 Upstream-Status: Pending
-Signed-off-by: Monea Software <noreply@hdsatelit.com>
+Signed-off-by: Monea Software <moneasoftware@gmail.com>
 ---
 --- a/main.c
 +++ b/main.c

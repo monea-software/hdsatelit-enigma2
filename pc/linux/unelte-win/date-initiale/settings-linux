@@ -1,0 +1,11 @@
+config.usage.numberMode=2
+config.misc.firstrun=False
+config.epg.maxdays=100
+config.epg.histminutes=1440
+config.usage.correct_invalid_epgdata=2
+config.misc.videowizardenabled=False
+config.misc.initialchannelselection=False
+config.misc.do_overscanwizard=False
+config.av.videomode.HDMI=1080p
+config.av.videorate.1080p=auto
+config.skin.primary_skin=HDSatelit/skin.xml
