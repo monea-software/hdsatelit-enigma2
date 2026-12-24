@@ -43,12 +43,11 @@ HDS_XBOX_TDA_MODUL:append:h17 = " h17"
 # feedului). Tot cu :append pe masina, ca valoarea listei si semnaturile sa ramana neschimbate pe celelalte masini.
 # ATENTIE: schimba nucleul (do_hds_xbox_config) si imaginea (HDS_XBOX_IN_IMAGINE) acestor patru masini; NAND-ul Solo2 e la
 # limita (153,8 din 150 MiB in verifica-model): hotararea o ia FIN1312A (agent:FCP1412A:strat).
-HDS_XBOX_MASINI:append:vusolo2 = " vusolo2"
-HDS_XBOX_MASINI:append:vuzero = " vuzero"
+# FIN1412A 16.12 (0.8.1): vusolo2 si vuzero SCOASE din liste: linux-vuplus_3.13.5.bbappend pune peticul Xbox (xbox-linux-3x.patch,
+# xbox-usb-3x.cfg) numai pe vuduo2 si vusolose, deci do_hds_xbox_config cadea (DVB_MN88472, TDA18250 lipsa); ca in 0.8.0. In 0.8.2: peticul
+# si pe ele (atentie la NAND-ul Solo2, 153,8 din 150 MiB).
 HDS_XBOX_MASINI:append:dagsmv200 = " dagsmv200"
 HDS_XBOX_MASINI:append:et1x000 = " et1x000"
-HDS_XBOX_TDA_MODUL:append:vusolo2 = " vusolo2"
-HDS_XBOX_TDA_MODUL:append:vuzero = " vuzero"
 HDS_XBOX_TDA_MODUL:append:et1x000 = " et1x000"
 # ZGK1612A: the 4.4.176 airdigital kernels get TDA18250 as a module from the H8 tuner patch (linux-airdigital_4.4.176.bbappend).
 HDS_XBOX_TDA_MODUL:append:h8se = " h8se"
@@ -68,3 +67,10 @@ HDS_XBOX_TDA_MODUL:remove:u57 = "u57"
 HDS_XBOX_TDA_MODUL:remove:u571 = "u571"
 HDS_XBOX_IN_IMAGINE:u57 = " hdsatelit-tunere-usb"
 HDS_XBOX_IN_IMAGINE:u571 = " hdsatelit-tunere-usb"
+
+# DTU1812A (18.12.2026): Qviart OG 2S 4K (linux-qviart 4.4.176). The kernel gets the H8 tuner patch and fragment
+# (recipes-local/qviart-kernel), so TDA18250 is a module and the machine joins both lists, instead of the feed-only
+# COMPATIBLE_MACHINE:og2s4k of hdsatelit-tunere-usb (OGS1712A). With :append on the machine, so the list value and the
+# signatures of the other machines stay.
+HDS_XBOX_MASINI:append:og2s4k = " og2s4k"
+HDS_XBOX_TDA_MODUL:append:og2s4k = " og2s4k"

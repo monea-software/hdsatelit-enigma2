@@ -1,0 +1,60 @@
+From: Monea Eduard <contact@hdsatelit.com>
+Date: Wed, 23 Dec 2026 01:50:00 +0200
+Subject: [PATCH] drm: HDMI forced on without EDID: 1920x1080 at 60 Hz, HDMI with
+ sound
+
+A TV that sleeps when the box starts gives no EDID. With video=...@60e the box
+then sent 1024x768 as DVI, without sound, until the next start: the mode made
+for video= has a GTF pixel clock (172.78 MHz) that the RK3328 PHY refuses, and
+the EDID of a forced connector is not read again when the TV wakes up.
+For an output forced on as digital (video=...@60D) add the standard modes up to
+1920x1080 and take the sink for an HDMI one with sound.
+
+Upstream-Status: Inappropriate [HD Satelit policy for a TV box]
+Signed-off-by: Monea Eduard <contact@hdsatelit.com>
+---
+diff --git a/drivers/gpu/drm/bridge/synopsys/dw-hdmi.c b/drivers/gpu/drm/bridge/synopsys/dw-hdmi.c
+index 748ed62..17f3906 100644
+--- a/drivers/gpu/drm/bridge/synopsys/dw-hdmi.c
++++ b/drivers/gpu/drm/bridge/synopsys/dw-hdmi.c
+@@ -2464,6 +2464,15 @@ static const struct drm_edid *dw_hdmi_edid_read(struct dw_hdmi *hdmi,
+ 	drm_edid = drm_edid_read_ddc(connector, hdmi->ddc);
+ 	if (!drm_edid) {
+ 		dev_dbg(hdmi->dev, "failed to get edid\n");
++		/*
++		 * HD Satelit: forced on as a digital output and no EDID (the TV
++		 * sleeps): HDMI with sound, not DVI without it, as the EDID is
++		 * not read again for a forced connector.
++		 */
++		if (connector->force == DRM_FORCE_ON_DIGITAL) {
++			hdmi->sink_is_hdmi = true;
++			hdmi->sink_has_audio = true;
++		}
+ 		return NULL;
+ 	}
+ 
+diff --git a/drivers/gpu/drm/drm_probe_helper.c b/drivers/gpu/drm/drm_probe_helper.c
+index 09b12c3..9525b50 100644
+--- a/drivers/gpu/drm/drm_probe_helper.c
++++ b/drivers/gpu/drm/drm_probe_helper.c
+@@ -650,7 +650,19 @@ retry:
+ 
+ 	if (count == 0 && (connector->status == connector_status_connected ||
+ 			   connector->status == connector_status_unknown)) {
+-		count = drm_add_modes_noedid(connector, 1024, 768);
++		/*
++		 * HD Satelit: an HDMI output forced on (video=HDMI-A-1:...@60D) whose
++		 * TV sleeps at start has no EDID; 1920x1080 at 60 Hz with the standard
++		 * timing instead of 1024x768 (the GTF mode made for video= is refused
++		 * by HDMI PHYs that know only the standard clocks).
++		 */
++		if (connector->connector_type == DRM_MODE_CONNECTOR_HDMIA &&
++		    connector->force == DRM_FORCE_ON_DIGITAL) {
++			count = drm_add_modes_noedid(connector, 1920, 1080);
++			drm_set_preferred_mode(connector, 1920, 1080);
++		} else {
++			count = drm_add_modes_noedid(connector, 1024, 768);
++		}
+ 
+ 		/*
+ 		 * Section 4.2.2.6 (EDID Corruption Detection) of the DP 1.4a

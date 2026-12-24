@@ -1,0 +1,16 @@
+From: HD Satelit
+Subject: MN88472 default PLP zero when automatic selection is requested
+Upstream-Status: Backport [Linux 07d45a42fa21b54d83e563565699d25bde9f8cbe]
+
+--- a/drivers/staging/media/mn88472/mn88472.c
++++ b/drivers/staging/media/mn88472/mn88472.c
+@@ -377,7 +377,8 @@
+ 		ret = regmap_write(dev->regmap[1], 0xf6, 0x05);
+ 		if (ret)
+ 			goto err;
+-		ret = regmap_write(dev->regmap[2], 0x32, c->stream_id);
++		ret = regmap_write(dev->regmap[2], 0x32,
++			c->stream_id == NO_STREAM_ID_FILTER ? 0 : c->stream_id);
+ 		if (ret)
+ 			goto err;
+ 		break;

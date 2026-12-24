@@ -1005,6 +1005,8 @@ DOSARE_MEMORIE_SIGLE = ("hds-dvbi-independent-picon",)
 # third; the true limit is MAX_ARHIVA compressed), raw bytes over MAX_DECOMPRIMAT or entries over BUGET_MEMBRI. Otherwise,
 # it enters as before. Each skipped folder has a line in the log.
 PRAG_MEMORIE_MARE = 16 * 1024 * 1024
+# CCS2312A: a folder with this many files is a candidate too, however small: over MAX_MEMBRI the restore refuses the whole copy
+PRAG_MEMORIE_FISIERE = 1000
 BUGET_SETARI = 48 * 1024 * 1024
 BUGET_MEMBRI = MAX_MEMBRI - 1000
 TIPAR_NUME_CACHE = re.compile(r"cache", re.I)
@@ -1079,6 +1081,26 @@ def _adauga_dosar(tf, nume, st=None):
 	tf.addfile(ti)
 
 
+def _adauga_setari(tf, fisiere):
+	"""The listed files of etc/enigma2 and etc/tuxbox (_fisiere_setari). The listing can be minutes old on a slow stick, and
+	the working files of lists and guides live for a moment: a file that is gone is tried once more at the end (a bouquet
+	being replaced just then), then left out with a log line, without refusing the whole copy (AS352)."""
+	rand = list(fisiere)
+	for ultima in (False, True):
+		lipsa = []
+		for c, n, este_dosar in rand:
+			try:
+				if este_dosar:
+					_adauga_dosar(tf, n, os.lstat(c))
+				else:
+					_adauga_fisier(tf, c, n)
+			except FileNotFoundError:
+				lipsa.append((c, n, este_dosar))
+				if ultima:
+					_jurnal("%s a disparut in timpul copiei; copia merge fara el" % n)
+		rand = lipsa
+
+
 def _deschide_tar_scriere(cale):
 	f = open(cale, "wb")
 	tf = tarfile.open(fileobj=f, mode="w:gz", format=tarfile.GNU_FORMAT, compresslevel=6)
@@ -1093,8 +1115,8 @@ def _inchide_tar_scriere(f, tf):
 
 
 def _marime_dosar(cale):
-	"""(bytes, bytes in pictures) of regular files in the folder, without following links."""
-	total = poze = 0
+	"""(bytes, bytes in pictures, files) of regular files in the folder, without following links."""
+	total = poze = nr = 0
 	for dosar, _dosare, fisiere in os.walk(cale):
 		for n in fisiere:
 			try:
@@ -1103,9 +1125,10 @@ def _marime_dosar(cale):
 				continue
 			if stat.S_ISREG(st.st_mode):
 				total += st.st_size
+				nr += 1
 				if n.lower().endswith(SUFIXE_POZE):
 					poze += st.st_size
-	return total, poze
+	return total, poze, nr
 
 
 def _memorie(cale, rel, sus):
@@ -1117,13 +1140,13 @@ def _memorie(cale, rel, sus):
 	sigle = bool(TIPAR_NUME_SIGLE.search(nume))
 	if not (cache or sigle or sus):
 		return None
-	total, poze = _marime_dosar(cale)
-	if total <= PRAG_MEMORIE_MARE:
+	total, poze, nr = _marime_dosar(cale)
+	if total <= PRAG_MEMORIE_MARE and nr <= PRAG_MEMORIE_FISIERE:
 		return None
-	if cache:
+	if cache and total > PRAG_MEMORIE_MARE:
 		_jurnal("copia sare etc/enigma2/%s: memorie (cache) de %d MB, se reface singura" % (rel, total >> 20))
 		return "cache"
-	if sigle or poze * 5 >= total * 4:
+	if cache or sigle or poze * 5 >= total * 4:
 		return (total, rel)
 	return None
 
@@ -1165,6 +1188,15 @@ def _fara_sigle_mari(rez, sigle):
 	return rez
 
 
+def _nume_de_nepus(nume):
+	"""CCS2312A: a name with a control sign or a backslash (a \\r left by a script written on Windows) makes the restore refuse the
+	whole archive (_parcurge): that file alone stays out."""
+	if _normalizat(nume) is not None:
+		return False
+	_jurnal("copia sare %r: numele are semne pe care punerea la loc le refuza" % nume)
+	return True
+
+
 def _fisiere_setari(rad):
 	"""[(path, name in archive, este_dosar)]: all of etc/enigma2 (without exclusions, links, and large logo or
 	plugin cache memories, _memory) and etc/tuxbox/*.xml."""
@@ -1179,7 +1211,7 @@ def _fisiere_setari(rad):
 			pastrate = []
 			for d in sorted(dosare):
 				cale = os.path.join(dosar, d)
-				if os.path.islink(cale) or _exclus_setari(rel_dosar + d):
+				if os.path.islink(cale) or _exclus_setari(rel_dosar + d) or _nume_de_nepus("etc/enigma2/" + rel_dosar + d):
 					continue
 				fel = _memorie(cale, rel_dosar + d, rel_dosar == "")
 				if fel == "cache":
@@ -1191,7 +1223,8 @@ def _fisiere_setari(rad):
 			dosare[:] = pastrate
 			for n in sorted(fisiere):
 				cale = os.path.join(dosar, n)
-				if _exclus_setari(rel_dosar + n) or "etc/enigma2/" + rel_dosar + n == PACHETE_COPIE:
+				if _exclus_setari(rel_dosar + n) or "etc/enigma2/" + rel_dosar + n == PACHETE_COPIE or \
+						_nume_de_nepus("etc/enigma2/" + rel_dosar + n):
 					continue
 				try:
 					st = os.lstat(cale)
@@ -1897,6 +1930,31 @@ def _nume_copie(dosar_copii, acum, model):
 	return nume
 
 
+# CCS2312A: the folders being written now by this process
+_IN_LUCRU = set()
+TAIATA_DUPA_S = 6 * 3600      # no copy takes that long
+
+
+def _scoate_taiate(dosar_copii):
+	"""The folders of copies cut by a power cut or by the stick pulled out: nothing lists them, and they only filled the stick. Only the old
+	ones: on a network disk another receiver may be writing its copy right now."""
+	try:
+		nume = os.listdir(dosar_copii)
+	except OSError:
+		return
+	for n in nume:
+		cale = os.path.join(dosar_copii, n)
+		if n[:1] == "." and n.endswith(".part") and TIPAR_NUME.match(n[1:-5]) and cale not in _IN_LUCRU:
+			try:
+				varsta = time.time() - max(os.lstat(x).st_mtime for x in [cale] + [os.path.join(cale, f) for f in os.listdir(cale)])
+			except OSError:
+				continue
+			if varsta < TAIATA_DUPA_S:
+				continue
+			shutil.rmtree(cale, ignore_errors=True)
+			_jurnal("copie neterminata scoasa: %s" % n)
+
+
 def _reinstalare():
 	try:
 		from Components import HdsReinstalare as R
@@ -2378,6 +2436,20 @@ def _scrie_pluginuri(cale, meta, surse):
 		raise LimitaCopie("limitele arhivei pluginurilor")
 
 
+def _scoate_disparute(meta, surse):
+	"""Files of extensions deleted since the inventory (working files) leave both the archive and its list; the reader refuses
+	an archive where the two differ. Returns True when something was removed."""
+	duse = [rel for rel, sursa in surse.items() if not os.path.lexists(sursa)]
+	for rel in duse:
+		del surse[rel]
+		_jurnal("%s a disparut in timpul copiei; copia merge fara el" % rel)
+	for p in meta if duse else ():
+		p["fisiere"] = [rel for rel in p["fisiere"] if rel not in duse]
+		if p["ipk"] in duse:
+			p["ipk"] = None
+	return bool(duse)
+
+
 def _scoate_cel_mai_mare(meta, surse):
 	"""Plugin archive exceeds a limit: removes files of the extension with the most files (or, when no one has files, the
 	largest .ipk package). The extension remains in the inventory and in the plugins= row (it is reinstalled from feed),
@@ -2595,6 +2667,7 @@ def fa_copia(punct, text_setari=None, fel="manuala", rad=None, acum=None, reface
 	try:
 		return _fa_copia(punct, text_setari, fel, rad, acum, reface_pachete)
 	finally:
+		_IN_LUCRU.clear()
 		# and rebuilt packages of module dependencies (_ipk_dependinte), at any backup
 		shutil.rmtree(dosar_ipk_refacute(punct), ignore_errors=True)
 
@@ -2667,8 +2740,10 @@ def _fa_copia(punct, text_setari=None, fel="manuala", rad=None, acum=None, refac
 		rez["eroare_mediu"] = True
 		mesaje.append(_("Dosarul copiilor nu s-a putut face pe mediu (%s).") % (eroare.strerror or eroare))
 		return rez
+	_scoate_taiate(dosar_copii)
 	nume = _nume_copie(dosar_copii, acum, model)
 	part = os.path.join(dosar_copii, "." + nume + ".part")
+	_IN_LUCRU.add(part)
 	are = []
 	md5 = []
 	try:
@@ -2682,14 +2757,8 @@ def _fa_copia(punct, text_setari=None, fel="manuala", rad=None, acum=None, refac
 				json.dumps(profil_tester, ensure_ascii=True).encode("ascii"), 0o600)
 		cale = os.path.join(part, ARH_SETARI)
 		f, tf = _deschide_tar_scriere(cale)
-		nr = 0
 		try:
-			for c, n, este_dosar in fisiere:
-				if este_dosar:
-					_adauga_dosar(tf, n, os.lstat(c))
-				else:
-					_adauga_fisier(tf, c, n)
-					nr += 1
+			_adauga_setari(tf, fisiere)
 			if text_setari is not None:
 				if not any(n == "etc/enigma2" for _c2, n, _d in fisiere):
 					_adauga_dosar(tf, "etc/enigma2")
@@ -2701,6 +2770,10 @@ def _fa_copia(punct, text_setari=None, fel="manuala", rad=None, acum=None, refac
 				_adauga_date(tf, PACHETE_COPIE, lista_pachete, 0o644)
 		finally:
 			_inchide_tar_scriere(f, tf)
+		# CCS2312A: what the restore refuses (_parcurge, verifica_copia) is said now; it used to say "ready", and nothing came back
+		if len(fisiere) + 3 > MAX_MEMBRI or os.path.getsize(cale) > MAX_ARHIVA:
+			_jurnal("etc/enigma2: %d fisiere, %d MB in arhiva; punerea la loc le-ar refuza" % (len(fisiere), os.path.getsize(cale) >> 20))
+			raise LimitaCopie("arhiva prea mare")
 		are.append("setari")
 		lamedb = _c(rad, "etc/enigma2/lamedb")
 		if os.path.isfile(lamedb):
@@ -2745,6 +2818,8 @@ def _fa_copia(punct, text_setari=None, fel="manuala", rad=None, acum=None, refac
 				_scrie_pluginuri(os.path.join(part, ARH_PLUGINURI), meta_pluginuri, surse_pluginuri)
 				break
 			except Exception as eroare:
+				if isinstance(eroare, FileNotFoundError) and _scoate_disparute(meta_pluginuri, surse_pluginuri):
+					continue
 				# 0.7.4: with rebuilt packages the plugin archive exceeded limits; without them the backup exits as it would have
 				# before (a crashed backup would stop image writing)
 				if _scoate_refacute(meta_pluginuri, surse_pluginuri, punct):
@@ -4873,7 +4948,12 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None, cu_iptv
 			note.append(Nota.N_("Pluginurile nu au putut fi pregătite. Se reia la pornirea următoare."))
 			return rez
 	if d.get('pluginuri_exacte') is not None:
-		_reinstalare().adauga_exacta(rad, d['pluginuri_exacte'])
+		if acest:
+			_reinstalare().adauga_exacta(rad, d['pluginuri_exacte'])
+		else:
+			# AS1409: a copy from another receiver only adds; it says nothing about what the person installed on this one
+			_reinstalare().adauga(rad, [(p, "plugin") for p in d['pluginuri_exacte']])
+			_jurnal("selectia exacta e a altui receptor: extensiile de aici raman")
 	try:
 		nota = _reinstalare().nota_coada(rad)
 		if nota:
@@ -5760,7 +5840,8 @@ def _pornire(rad, d, asteapta):
 		_jurnal("=== %s, cererea din meniu sau web" % time.strftime("%Y-%m-%d %H:%M:%S"))
 		rez = pune_la_loc(dosar, rad, "cerere", cu_iptv=cu_iptv)
 		_incheie_restaurarea(rad, rez)
-		if rez.get("incheiata"):
+		# CCS2312A: a refused copy (damaged) was tried and announced again at every start; one that has begun has its own mark
+		if rez.get("incheiata") or not (rez.get("reincearca") or os.path.exists(os.path.join(d, SEMN_INCEPUT))):
 			anuleaza_cererea(rad)
 		return 0
 	prima = os.path.join(d, SEMN_PRIMA)
@@ -5800,6 +5881,13 @@ def _pornire(rad, d, asteapta):
 		_jurnal("copia aleasa: %s (%s%s)" % (os.path.basename(aleasa["id"]), "acest receptor" if aleasa["acest"]
 			else "alt receptor", ", facuta inainte de instalarea imaginii" if aleasa.get("din_scriere") else ""))
 		rez = pune_la_loc(aleasa["id"], rad, "automat")
+		# CCS2312A: the newest copy is damaged (refused before anything was written): the one before it, of the same kind
+		for c in toate:
+			if rez.get("incheiata") or rez.get("reincearca") or os.path.exists(os.path.join(d, SEMN_INCEPUT)):
+				break
+			if c["id"] != aleasa["id"] and c["model"] == model_aici(rad) and (c["acest"] or not aleasa["acest"]):
+				_jurnal("incerc copia dinainte: %s" % os.path.basename(c["id"]))
+				rez = dict(pune_la_loc(c["id"], rad, "automat"), copie_stricata=aleasa["nume"])
 		reincearca = rez.get("reincearca", False)
 		_incheie_restaurarea(rad, rez)
 		return 0
@@ -6261,7 +6349,8 @@ class _Ceas(object):
 		acum = int(time.time())
 		if c.automat.value != "zilnic" or acum < 1704067200 or ocupat():
 			return
-		if c.ultima.value and acum - int(c.ultima.value) < ZI_S - TOLERANTA_ZI_S:
+		# CCS2312A: a last copy in the future (the clock was ahead then) does not stop the next ones
+		if c.ultima.value and 0 <= acum - int(c.ultima.value) < ZI_S - TOLERANTA_ZI_S:
 			return
 		lista = medii()
 		m = mediu_implicit(lista)

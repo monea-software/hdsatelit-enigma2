@@ -16,7 +16,7 @@ Imaginea gata construită și pașii de instalare de pe stick: https://stb.hdsat
 | `skin/usr/` | skinul HDSatelit (rețeta `hdsatelit-skin`) |
 
 Sunt fișierele din care s-a construit versiunea 0.8.2. Arborele git al dosarului `enigma2/` este
-`99548bdff9f4097304e272a75254eb500e511d1e`, același cu cel construit (`git rev-parse HEAD:enigma2`). Depozitul are câte un comit pe versiune.
+`e5b8a3e51c16deabd5ec5cd636e25d26461ebd14`, același cu cel construit (`git rev-parse HEAD:enigma2`). Depozitul are câte un comit pe versiune.
 
 ## Construirea
 
@@ -24,12 +24,12 @@ Pe Linux, Ubuntu 24.04 (sau un container cu el), cu pachetele de la sfârșitul 
 `en_US.UTF-8` și cu `/bin/sh` legat la `bash`. Receptorul: mașina `u57`, numele imaginii `viper4kv20`. Memoria:
 navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
 
-1. Mediul de construire OE-Alliance, ramura `HEAD`, la comiterea folosită:
+1. Mediul de construire OE-Alliance, ramura `6.0`, la comiterea folosită:
 
    ```
-   git clone -b HEAD https://github.com/oe-alliance/build-enviroment.git
+   git clone -b 6.0 https://github.com/oe-alliance/build-enviroment.git
    cd build-enviroment
-   git checkout 3244d7253f2d5d6500c4131489e80828374d5bb0
+   git checkout 1535ababccf743f9936117cee074ce1863fc829f
    git submodule update --init --recursive
    ```
 
@@ -38,7 +38,7 @@ navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
    | Submodulul | Comiterea |
    |---|---|
    | `bitbake` | `1763256342ae4d7f8028e8222400c6fc8c24d4a3` |
-   | `meta-oe-alliance` | `4594621feb72df904b72ebd3ca40eb773a0e21c6` |
+   | `meta-oe-alliance` | `87fb81188909919291203c000561328eff2468ef` |
    | `meta-openembedded` | `533d0a63ac2a38e77746e32458e09461f12737b6` |
    | `meta-qt5.15` | `1da7e2dd0b88ad95e4e3bab84d765d4f7efdb6e9` |
    | `openembedded-core` | `ae5cafacec8e99c5a27fa5b3b378eefc595910ef` |
@@ -71,7 +71,7 @@ navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-22 19:58:41 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2026-12-24 01:15:59 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` adaugă și fișierele pe care `.gitignore` din cod le-ar sări; `git config` e numai pentru `git commit` pe un
@@ -107,7 +107,7 @@ permite licența originală a acelei versiuni. Detalii în [enigma2/LICENSE](eni
 
 Fiecare rețetă din `meta-local/` are licența scrisă în ea (`LICENSE = ...`); programele altora aduse de rețete au
 licența lor.
-Componentele HD Satelit `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin`, `hdsatelit-watchdog` și `hk1rboxr1-ddr` sunt publicate sub licența GPLv2, ca restul imaginii (hotărârea din
+Componentele HD Satelit `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin`, `hdsatelit-watchdog`, `ssv6051-firmware` și `hk1rboxr1-ddr` sunt publicate sub licența GPLv2, ca restul imaginii (hotărârea din
 23.10.2026). În rețetele versiunii 0.8.2 scrie încă `LICENSE = "CLOSED"`; se corectează în versiunea următoare.
 Tot așa, nota din [enigma2/README.md](enigma2/README.md) după care skinul HDSatelit e „declarat deocamdată închis” nu
 mai e valabilă: skinul, din `skin/` și din `enigma2/HDSatelit/`, e sub GPLv2.
@@ -138,7 +138,7 @@ https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `99548bdff9f4097304e272a75254eb500e511d1e`,
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `e5b8a3e51c16deabd5ec5cd636e25d26461ebd14`,
 the same as the one that was built (`git rev-parse HEAD:enigma2`). The repository has one commit per version.
 
 ## Building
@@ -147,12 +147,12 @@ On Linux, Ubuntu 24.04 (or a container running it), with the packages listed at 
 `en_US.UTF-8` locale and `/bin/sh` linked to `bash`. The receiver: machine `u57`, image name `viper4kv20`. Memory:
 the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
 
-1. The OE-Alliance build environment, branch `HEAD`, at the commit that was used:
+1. The OE-Alliance build environment, branch `6.0`, at the commit that was used:
 
    ```
-   git clone -b HEAD https://github.com/oe-alliance/build-enviroment.git
+   git clone -b 6.0 https://github.com/oe-alliance/build-enviroment.git
    cd build-enviroment
-   git checkout 3244d7253f2d5d6500c4131489e80828374d5bb0
+   git checkout 1535ababccf743f9936117cee074ce1863fc829f
    git submodule update --init --recursive
    ```
 
@@ -161,7 +161,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    | Submodule | Commit |
    |---|---|
    | `bitbake` | `1763256342ae4d7f8028e8222400c6fc8c24d4a3` |
-   | `meta-oe-alliance` | `4594621feb72df904b72ebd3ca40eb773a0e21c6` |
+   | `meta-oe-alliance` | `87fb81188909919291203c000561328eff2468ef` |
    | `meta-openembedded` | `533d0a63ac2a38e77746e32458e09461f12737b6` |
    | `meta-qt5.15` | `1da7e2dd0b88ad95e4e3bab84d765d4f7efdb6e9` |
    | `openembedded-core` | `ae5cafacec8e99c5a27fa5b3b378eefc595910ef` |
@@ -195,7 +195,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-22 19:58:41 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2026-12-24 01:15:59 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`
@@ -231,7 +231,7 @@ the authors in [enigma2/AUTHORS](enigma2/AUTHORS) and [enigma2/CREDITS](enigma2/
 
 Each recipe in `meta-local/` states its license (`LICENSE = ...`); the third-party programs brought in by the recipes
 keep their own licenses.
-The HD Satelit components `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin`, `hdsatelit-watchdog` and `hk1rboxr1-ddr` are published under the GPLv2 license, like the rest of the image
+The HD Satelit components `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin`, `hdsatelit-watchdog`, `ssv6051-firmware` and `hk1rboxr1-ddr` are published under the GPLv2 license, like the rest of the image
 (decision of 23.10.2026). The recipes of version 0.8.2 still say `LICENSE = "CLOSED"`; this is corrected in the
 next version. Likewise, the note in [enigma2/README.md](enigma2/README.md) that the HDSatelit skin is "declared closed
 for now" no longer applies: the skin, in `skin/` and in `enigma2/HDSatelit/`, is under the GPLv2.
@@ -280,6 +280,7 @@ contact@hdsatelit.com
 | `h9combose` | `h9combose` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `h9se` | `h9se` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `hd51` | `hd51` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
+| `hds-ceas-pornire` | `hds-ceas-pornire` | `v0.8.2-corectura1` | `b99e8ff27831` | `b45ed574c8d9` |
 | `multibox` | `multibox` | `v0.8.1-strat-0d46d39453ad` | `f378e3981e2e` | `0d46d39453ad` |
 | `multiboxpro` | `multiboxpro` | `v0.8.1-strat-2156a1c69741` | `f378e3981e2e` | `2156a1c69741` |
 | `multiboxse` | `multiboxse` | `v0.8.1-strat-0d46d39453ad` | `f378e3981e2e` | `0d46d39453ad` |
@@ -335,8 +336,8 @@ contact@hdsatelit.com
 
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
-| `enigma2` | `99548bdff9f4097304e272a75254eb500e511d1e` |
-| `meta-local` | `eda855b6d2f5eacfb37b181fedcf04dacf9e20e1` |
+| `enigma2` | `e5b8a3e51c16deabd5ec5cd636e25d26461ebd14` |
+| `meta-local` | `5cde3245edadcc6372256bbd93bc9343fe6daab0` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
