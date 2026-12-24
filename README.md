@@ -16,7 +16,7 @@ Imaginea gata construită și pașii de instalare de pe stick: https://stb.hdsat
 | `skin/usr/` | skinul HDSatelit (rețeta `hdsatelit-skin`) |
 
 Sunt fișierele din care s-a construit versiunea 0.8.2. Arborele git al dosarului `enigma2/` este
-`e5b8a3e51c16deabd5ec5cd636e25d26461ebd14`, același cu cel construit (`git rev-parse HEAD:enigma2`). Depozitul are câte un comit pe versiune.
+`99548bdff9f4097304e272a75254eb500e511d1e`, același cu cel construit (`git rev-parse HEAD:enigma2`). Depozitul are câte un comit pe versiune.
 
 ## Construirea
 
@@ -71,7 +71,7 @@ navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-24 01:15:59 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2026-12-22 19:58:41 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` adaugă și fișierele pe care `.gitignore` din cod le-ar sări; `git config` e numai pentru `git commit` pe un
@@ -138,7 +138,7 @@ https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `e5b8a3e51c16deabd5ec5cd636e25d26461ebd14`,
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `99548bdff9f4097304e272a75254eb500e511d1e`,
 the same as the one that was built (`git rev-parse HEAD:enigma2`). The repository has one commit per version.
 
 ## Building
@@ -195,7 +195,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-24 01:15:59 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2026-12-22 19:58:41 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`
@@ -258,22 +258,22 @@ contact@hdsatelit.com
 | `dm800se` | `dm800se` | `v0.8.1-strat-57be9cd1a693` | `f378e3981e2e` | `57be9cd1a693` |
 | `dm800se-nand` | `dm800se-nand` | `v0.8.1-strat-57be9cd1a693` | `f378e3981e2e` | `57be9cd1a693` |
 | `dm800sev2` | `dm800sev2` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `dm900` | `dm900` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `dm920` | `dm920` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `dreamone` | `dreamone` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `dreamtwo` | `dreamtwo` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `dm900` | `dm900` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
+| `dm920` | `dm920` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
+| `dreamone` | `dreamone` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
+| `dreamtwo` | `dreamtwo` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `et1x000` | `et1x000` | `v0.8.1-strat-21c4f8bb8394` | `f378e3981e2e` | `21c4f8bb8394` |
 | `gb7252` | `gb7252` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `gb72604` | `gb72604` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `gbmv200` | `gbmv200` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `gbmv200` | `gbmv200` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `gbquad4kpro` | `gbquad4kpro` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `gbtrio4k` | `gbtrio4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `gbtrio4k` | `gbtrio4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `gbx34k` | `gbx34k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `gi11000` | `gi11000` | `v0.8.1-strat-21c4f8bb8394` | `f378e3981e2e` | `21c4f8bb8394` |
 | `gis8120` | `gis8120` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `gtcombo` | `gtcombo` | `v0.8.2-gtcombo-r2` | `c90c7a7051ce` | `b7bfce284605` |
 | `h17` | `h17` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `h7` | `h7` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `h7` | `h7` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `h8` | `h8` | `v0.8.2-u57` | `c90c7a7051ce` | `b69c082661d7` |
 | `h8se` | `h8se` | `v0.8.2-h8se` | `c90c7a7051ce` | `1058141e4b1b` |
 | `h9combo` | `h9combo` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -304,24 +304,24 @@ contact@hdsatelit.com
 | `viper4kv20` | `viper4kv20` | `v0.8.2-u57` | `c90c7a7051ce` | `b69c082661d7` |
 | `viper4kv30` | `viper4kv30` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `viper4kv40` | `viper4kv40` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `vuduo2` | `vuduo2` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `vuduo4k` | `vuduo4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `vuduo2` | `vuduo2` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
+| `vuduo4k` | `vuduo4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `vuduo4klite` | `vuduo4klite` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `vuduo4kse` | `vuduo4kse` | `v0.8.2-sf8008` | `c90c7a7051ce` | `6fef39070d3c` |
 | `vusolo` | `vusolo` | `v0.8.1-strat-a042d4300cff` | `f378e3981e2e` | `a042d4300cff` |
 | `vusolo-nand` | `vusolo-nand` | `v0.8.1-strat-a042d4300cff` | `f378e3981e2e` | `a042d4300cff` |
 | `vusolo2` | `vusolo2` | `v0.8.1-strat-d6276012a99c` | `f378e3981e2e` | `d6276012a99c` |
-| `vusolo4k` | `vusolo4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `vusolo4k` | `vusolo4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `vusolose` | `vusolose` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `vusolose-usb` | `vusolose-usb` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `vuultimo4k` | `vuultimo4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `vuultimo4k` | `vuultimo4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `vuuno4k` | `vuuno4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `vuuno4kse` | `vuuno4kse` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `vuuno4kse` | `vuuno4kse` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `vuzero` | `vuzero` | `v0.8.1-strat-d6276012a99c` | `f378e3981e2e` | `d6276012a99c` |
-| `vuzero4k` | `vuzero4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `vuzero4k` | `vuzero4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `xcyber` | `xcyber` | `v0.8.2-xcyber` | `c90c7a7051ce` | `e04f8b54ed55` |
 | `zgemmah17combo` | `zgemmah17combo` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `zgemmah7` | `zgemmah7` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `zgemmah7` | `zgemmah7` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `zgemmah82hplus` | `zgemmah82hplus` | `v0.8.2-u57` | `c90c7a7051ce` | `b69c082661d7` |
 | `zgemmah8se` | `zgemmah8se` | `v0.8.2-h8se` | `c90c7a7051ce` | `1058141e4b1b` |
 | `zgemmah92hse` | `zgemmah92hse` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -336,8 +336,8 @@ contact@hdsatelit.com
 
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
-| `enigma2` | `e5b8a3e51c16deabd5ec5cd636e25d26461ebd14` |
-| `meta-local` | `d995b332b307d02180508fdee9fc9bbfaa5e89d3` |
+| `enigma2` | `99548bdff9f4097304e272a75254eb500e511d1e` |
+| `meta-local` | `0d01745e07b88b05a96e055a07f98c1eb200c89f` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

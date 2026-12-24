@@ -2025,12 +2025,9 @@ def simuleaza(tinta, dosar, ruleaza=None):
 
 def comanda_scriere(tinta, dosar):
 	"""Write shell command. init 4 stops enigma2; if the program returns (did not write, did not reboot), the interface returns
-	by itself, so the receiver does not remain with a black screen. It returns also when it goes on in the background (it
-	becomes a daemon, code 0): the interface then started for a moment over the image being written (SCR0712A), so it waits
-	until no ofgwrite_bin runs; a successful write ends with a restart of the receiver."""
+	by itself, so the receiver does not remain with a black screen."""
 	return ("sync; echo '[hds] init 4'; init 4; sleep 3; echo '[hds] pornesc scrierea'; %s; cod=$?; "
-		"echo \"[hds] programul s-a intors, cod: $cod\"; sync; sleep 5; n=0; "
-		"while [ $n -lt 1800 ] && pidof ofgwrite_bin >/dev/null 2>&1; do sleep 1; n=$((n + 1)); done; init 3") % " ".join(
+		"echo \"[hds] programul s-a intors, cod: $cod\"; sync; sleep 5; init 3") % " ".join(
 		[shlex.quote(CALE_PROGRAM)] + [shlex.quote(a) for a in tinta["argumente"]] + [shlex.quote(dosar)])
 
 
@@ -2195,9 +2192,6 @@ def copie_gresita_la_pornire(rez, copie):
 		return False
 	pusa = rez.get("copie") if isinstance(rez.get("copie"), dict) else {}
 	nume = u"%s" % (pusa.get("nume") or "")
-	# CCS2312A: that copy was tried first and is damaged; asking for it again would only end the good restore with an error
-	if rez.get("copie_stricata") == copie.get("nume"):
-		return False
 	return bool(nume) and nume != u"%s" % (copie.get("nume") or "")
 
 

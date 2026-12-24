@@ -318,12 +318,6 @@ def _modHK1(mod, radacina):
 	return aplica(mod) and _scrie(blank, "0")
 
 
-def _ecranIntreg(mod, radacina):
-	"""video layer to the full screen of the mode that is on HDMI"""
-	latime, inaltime = MARIMI.get(_desparte(mod)[0], (1920, 1080))
-	_scrie(radacina + AXA, "0 0 %d %d" % (latime - 1, inaltime - 1))
-
-
 def scrie(nume, valoare, radacina=""):
 	"""VideoOutput to write to /proc/stb/video/<name>; True when reached the driver"""
 	if nume == "zapmode":
@@ -345,21 +339,15 @@ def scrie(nume, valoare, radacina=""):
 		return _salveazaStandby({"nod": DISPLAY_MODE, "valoare": mod}, radacina)
 	boards = (_citeste(radacina + "/proc/device-tree/compatible") or "").split("\0")
 	# K5 also skips the first fb0 pan after set_par. Keep sysfs on images without KMS.
-	kms = all(os.path.exists(radacina + node) for node in (
+	k5_drm = "mecool,mecoolk5" in boards and all(os.path.exists(radacina + node) for node in (
 		"/usr/sbin/gtx-hdmimode", "/sys/class/drm/card0-HDMI-A-1/enabled", "/sys/class/graphics/fb0/blank"))
-	if "hk1,hk1box" in boards or kms and ("mecool,mecoolk5" in boards or "starnet,twin4000" in boards):
+	if "hk1,hk1box" in boards or k5_drm:
 		if not _modHK1(mod, radacina):
 			return False
-	else:
-		if not _scrie(radacina + DISPLAY_MODE, mod):
-			return False
-		# COR1 (STARNET Twin 4000, 23.12.2026): the GTX kernel takes the write without an error, keeps the old mode and says "echo
-		# /sys/class/display/mode is disabled" only in its log; with the video layer already at 4K the TV showed a quarter of the picture
-		acum = (_citeste(radacina + DISPLAY_MODE) or "").strip()
-		if laNoi(acum) and acum != mod and not (kms and _modHK1(mod, radacina)):
-			_ecranIntreg(acum, radacina)
-			print("[HdsIesireMeson] iesirea video a ramas %s, ceruta %s" % (acum, mod))
-			return False
-	_ecranIntreg(mod, radacina)
+	elif not _scrie(radacina + DISPLAY_MODE, mod):
+		return False
+	# video layer to full screen of the new mode
+	latime, inaltime = MARIMI.get(_desparte(mod)[0], (1920, 1080))
+	_scrie(radacina + AXA, "0 0 %d %d" % (latime - 1, inaltime - 1))
 	print("[HdsIesireMeson] iesirea video %s (%s)" % (valoare, mod))
 	return True
