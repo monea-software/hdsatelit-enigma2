@@ -288,8 +288,10 @@ HDS_VENDOR_PACHETE_INCHISE[dm900] = "dreambox-dvb-modules-dm900 dreambox-dvb-mod
 HDS_VENDOR_PACHETE_INCHISE[dm920] = "dreambox-dvb-modules-dm920 dreambox-dvb-modules-dm920-lcd dreambox-dvb-modules-dm920-stb-core firmware-mn8847x flash-scripts libvc5dream libvc5driver tpmd"
 # Dreambox Two si One (DMT0312A/DRB0412A, catalog MOD0512A 05.12.2026): referinta din surse (pregateste-vendor-dreambox.py,
 # sursele aduse de bitbake -c fetch in coada CNS0412A), --acoperire la prima constructie
-HDS_VENDOR_PACHETE_INCHISE[dreamtwo] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core flash-scripts meson-mali tpmd"
-HDS_VENDOR_PACHETE_INCHISE[dreamone] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core flash-scripts meson-mali tpmd"
+# DTU1812A (18.12.2026): Dreambox One/Two join HDS_XBOX_MASINI, so hdsatelit-tunere-usb brings the closed firmware-mn8847x
+# into the image; its catalog entry is the one of dm900 (allarch, same recipe and package).
+HDS_VENDOR_PACHETE_INCHISE[dreamtwo] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core firmware-mn8847x flash-scripts meson-mali tpmd"
+HDS_VENDOR_PACHETE_INCHISE[dreamone] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core firmware-mn8847x flash-scripts meson-mali tpmd"
 # Dreambox DM520 (DMB0312A/DRB0412A 04.12.2026): referinta din surse (pregateste-vendor-dreambox.py), --acoperire la prima constructie
 HDS_VENDOR_PACHETE_INCHISE[dm520] = "dreambox-dvb-modules-dm520 dreambox-dvb-modules-dm520-stb-core dreambox-secondstage-dm520 firmware-rtl8192cu flash-scripts libvc5dream tpmd"
 HDS_VENDOR_PACHETE_INCHISE[gbquad4kpro] = "firmware-aic8800d80 firmware-mn8847x gb-v3ddriver-gb7252pro gigablue-platform-util-gb7252pro"
@@ -657,11 +659,7 @@ python () {
     identitati['gbx34k'] = 'gbx34k'  # GigaBlue UHD X3 4K (MGX, 12.11.2026): gbmodel scris de driver si de gigablue-ddbootup
     identitati.update({model: model for model in ('gbquad4k', 'gbue4k')})
     identitati.update({model: model for model in ('gtcombo', 'gtxcombo')})
-    identitati['xcyber'] = 'gtxcombo'  # XCONN X-CYBER (AML1312A): dts-ul lui are si compatibilul gtmedia,gtx-combo
-    identitati['hk1box'] = 'hk1box'  # HK1 BOX S905X3 (AML1312A): cutie TV, dts-ul nostru are compatibilul hk1,hk1box
-    # STARNET Twin 4000 (TWF1712A): the board twin4000 (DT model "STARNET Twin 4000", our compatible starnet,twin4000)
-    identitati['starnet-twin4000'] = 'twin4000'
-    if mb in ('gtcombo', 'gtxcombo', 'xcyber', 'hk1box', 'starnet-twin4000') and reguli.get('familie') != 'amlogic-sm1':
+    if mb in ('gtcombo', 'gtxcombo') and reguli.get('familie') != 'amlogic-sm1':
         bb.fatal('paza de model: GT Media necesita familia amlogic-sm1')
     identitati['gbtrio4kpro'] = 'gbtrio4kpro'  # GigaBlue UHD TRIO 4K PRO (GBT0112A): boxtype and gbmodel from hi-dvb.ko
     if mb in identitati and reguli.get('model_id') != identitati[mb]:

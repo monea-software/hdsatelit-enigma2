@@ -295,56 +295,6 @@ def tar_entries(stream, rows, ancestors):
     return rows
 
 
-def card_entries(archive, info, debugfs='debugfs'):
-    """FIN1412A (15.12.2026): imaginea de card a cutiilor TV S905X3 (hk1box, mecoolk5; gtcombo-sdimage): <nume>-sdcard.img in
-    zip, MBR cu o partitie FAT de pornire si EXACT o partitie Linux (0x83) ext4 cu radacina imaginii. Partitia se copiaza
-    din flux si se despacheteaza cu debugfs (e2fsprogs-native, fara montare); apoi aceleasi intrari proprii ca la tar."""
-    import struct
-    with tempfile.TemporaryDirectory(prefix='hds-smoke-card-') as temporary:
-        base = Path(temporary).resolve()
-        image, output = base / 'root.ext4', base / 'extras'
-        with archive.open(info) as stream:
-            mbr = stream.read(512)
-            if len(mbr) != 512 or mbr[510:512] != b'\x55\xaa':
-                raise ValueError('imaginea de card fara MBR')
-            parts = [struct.unpack_from('<4xB3xII', mbr, 446 + 16 * k) for k in range(4)]
-            linux = [(start, size) for kind, start, size in parts if kind == 0x83 and size]
-            fat = [kind for kind, start, size in parts if kind in (0x0b, 0x0c, 0x0e) and size]
-            if len(linux) != 1 or len(fat) != 1:
-                raise ValueError('imaginea de card nu are o partitie FAT si o singura partitie Linux')
-            start, size = linux[0]
-            skip = start * 512 - 512
-            while skip > 0:
-                block = stream.read(min(skip, 1 << 20))
-                if not block:
-                    raise ValueError('imaginea de card e mai scurta decat tabela de partitii')
-                skip -= len(block)
-            left = size * 512
-            with image.open('wb') as target:
-                while left > 0:
-                    block = stream.read(min(left, 1 << 20))
-                    if not block:
-                        raise ValueError('partitia Linux a cardului e trunchiata')
-                    target.write(block)
-                    left -= len(block)
-        with image.open('rb') as handle:
-            handle.seek(1024 + 56)
-            if handle.read(2) != b'\x53\xef':
-                raise ValueError('partitia Linux a cardului nu e ext2/3/4')
-        output.mkdir()
-        completed = run_extractor([str(debugfs), '-R', 'rdump / %s' % output, str(image)])
-        # Fara root, rdump nu poate schimba proprietarul fiecarei intrari; restul mesajelor raman verificate.
-        diagnostics = re.sub(rb'^(?:debugfs \S+ \(.*\)|.*Operation not permitted while changing ownership of .*)$', b'',
-                             completed.stdout + completed.stderr, flags=re.M)
-        if completed.returncode != 0 or diagnostics.strip():
-            raise ValueError('debugfs a raportat date neconcludente pe cardul imaginii')
-        marks = list(output.rglob('enigma-source'))
-        roots = [mark.parents[3] for mark in marks if mark.as_posix().endswith('/' + SOURCE_MARK)]
-        if len(roots) != 1 or not roots[0].resolve().is_relative_to(base):
-            raise ValueError('cardul nu are o singura radacina a imaginii')
-        return root_entries(roots[0])
-
-
 def archive_entries(artifact, ubi_reader='ubireader_extract_files', jffs2_reader='jefferson', unsquashfs='unsquashfs'):
     """Citeste numai intrarile proprii, in flux, fara extragere pe disc."""
     rows = {}
@@ -361,9 +311,6 @@ def archive_entries(artifact, ubi_reader='ubireader_extract_files', jffs2_reader
         nfis = [info for info in archive.infolist() if '/' not in info.filename and info.filename.endswith('.nfi')]
         if not payloads and len(nfis) == 1:
             return nfi_entries(archive, nfis[0], jffs2_reader, unsquashfs, ubi_reader), nfis[0].filename
-        cards = [info for info in archive.infolist() if '/' not in info.filename and info.filename.endswith('-sdcard.img')]
-        if not payloads and not nfis and len(cards) == 1 and len(archive.infolist()) == 1:
-            return card_entries(archive, cards[0]), cards[0].filename
         if len(payloads) != 1 or nfis:
             raise ValueError('arhiva nu are un singur rootfs verificabil')
         payload_name = payloads[0].filename.rsplit('/', 1)[-1]

@@ -271,7 +271,7 @@ contact@hdsatelit.com
 | `gbx34k` | `gbx34k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `gi11000` | `gi11000` | `v0.8.1-strat-21c4f8bb8394` | `f378e3981e2e` | `21c4f8bb8394` |
 | `gis8120` | `gis8120` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `gtcombo` | `gtcombo` | `v0.8.2-gtcombo` | `c90c7a7051ce` | `6cf454a8de06` |
+| `gtcombo` | `gtcombo` | `v0.8.2-gtcombo-r2` | `c90c7a7051ce` | `b7bfce284605` |
 | `h17` | `h17` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `h7` | `h7` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `h8` | `h8` | `v0.8.2-u57` | `c90c7a7051ce` | `b69c082661d7` |
@@ -336,7 +336,7 @@ contact@hdsatelit.com
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
 | `enigma2` | `99548bdff9f4097304e272a75254eb500e511d1e` |
-| `meta-local` | `92f7a7f68c871dd7964dd03d55af367a1c1e1353` |
+| `meta-local` | `eda855b6d2f5eacfb37b181fedcf04dacf9e20e1` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

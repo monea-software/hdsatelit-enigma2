@@ -9,7 +9,7 @@ Upstream-Status: Inappropriate [HD Satelit, numai spark (sh4); de unit in sursa 
 
 --- a/main/bsod.cpp
 +++ b/main/bsod.cpp
-@@ -20,7 +20,8 @@
+@@ -19,7 +19,8 @@
  
  #if defined(__MIPSEL__)
  #include <asm/ptrace.h>
@@ -19,9 +19,20 @@ Upstream-Status: Inappropriate [HD Satelit, numai spark (sh4); de unit in sursa 
  #include <ucontext.h>
  #else
  /* no register dump for this architecture: the crash screen still shows the log */
-@@ -735,6 +736,25 @@
- 	for (int i = 0; i < 31; ++i)
- 		eDebug(" X%-2d %016llx", i, (unsigned long long)context.regs[i]);
+@@ -53,6 +54,10 @@
+ static int s_semnal;
+ static int s_tde;
+ static char s_pc[192] = "", s_lr[192] = "";
++#if defined(__sh__)
++/* SPK0912S: on sh4 also the stack pointer and the bad address of the fault (si_addr), for the crash log */
++static char s_adresa[192] = "";
++#endif
+ 
+ static void hdsDescrieAdresa(unsigned long adresa, char *text, size_t marime)
+ {
+@@ -621,6 +626,25 @@
+ 		(unsigned long)context.arm_r10, (unsigned long)context.arm_fp);
+ 	eDebug(" IP %08lx CPSR %08lx", (unsigned long)context.arm_ip, (unsigned long)context.arm_cpsr);
  }
 +#elif defined(__sh__)
 +/*
@@ -42,33 +53,28 @@ Upstream-Status: Inappropriate [HD Satelit, numai spark (sh4); de unit in sursa 
 +	eDebug(" GBR %08lx MACH %08lx MACL %08lx", (unsigned long)context.gbr, (unsigned long)context.mach,
 +		(unsigned long)context.macl);
 +}
- #elif defined(__arm__)
- void oops(const mcontext_t &context, int dumpcode)
- {
-@@ -770,6 +790,10 @@
- 	lr = uc->uc_mcontext.regs[30];
- #elif defined(__x86_64__)
- 	pc = uc->uc_mcontext.gregs[REG_RIP];
+ #endif
+ 
+ void handleFatalSignal(int signum, siginfo_t *si, void *ctx)
+@@ -645,9 +669,22 @@
+ #elif defined(__MIPSEL__)
+ 	pc = uc->uc_mcontext.pc;
+ 	lr = uc->uc_mcontext.gregs[31];
 +#elif defined(__sh__)
 +	/* SPK0912S: PR is the return address (the caller), like LR */
 +	pc = uc->uc_mcontext.pc;
 +	lr = uc->uc_mcontext.pr;
- #elif defined(__MIPSEL__)
- 	pc = uc->uc_mcontext.pc;
- 	lr = uc->uc_mcontext.gregs[31];
-@@ -777,6 +801,16 @@
- 	s_faultPc = pc;
+ #endif
  	hdsDescrieAdresa(pc, s_pc, sizeof(s_pc));
  	hdsDescrieAdresa(lr, s_lr, sizeof(s_lr));
 +#if defined(__sh__)
-+	/* SPK0912S: the bad address of the fault (SIGSEGV/SIGBUS: si_addr); dladdr places it in a library when it falls in
-+	 * one (for example a write into a read-only page of a library), otherwise it stays a bare address */
++	/* SPK0912S: the bad address of the fault (SIGSEGV/SIGBUS: si_addr) and SP; dladdr places si_addr in a library when
++	 * it falls in one (for example a write into a read-only page of a library), otherwise it stays a bare address */
++	char s_sp[32];
++	snprintf(s_sp, sizeof(s_sp), "0x%lx", (unsigned long)uc->uc_mcontext.gregs[15]);
 +	if (si && (signum == SIGSEGV || signum == SIGBUS || signum == SIGILL))
-+	{
-+		char address[192] = "";
-+		hdsDescrieAdresa((unsigned long)si->si_addr, address, sizeof(address));
-+		eDebug("[bsod] sh4: SP 0x%lx, fault address %s", (unsigned long)uc->uc_mcontext.gregs[15], address);
-+	}
++		hdsDescrieAdresa((unsigned long)si->si_addr, s_adresa, sizeof(s_adresa));
++	eDebug("[bsod] sh4: SP %s, adresa gresita %s", s_sp, s_adresa[0] ? s_adresa : "-");
 +#endif
  #endif
  	eDebug("[bsod] semnalul %d, PC in %s, LR in %s, placa 2D in lucru: %s", signum, s_pc[0] ? s_pc : "?",
