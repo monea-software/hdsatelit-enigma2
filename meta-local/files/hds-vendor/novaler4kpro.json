@@ -1,0 +1,868 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "novaler4kpro",
+ "generated_by": "pregateste-vendor-novaler44176.py; surse OEM + bbappend-uri fixate, fara imagine construita",
+ "bootstrap": {
+  "rootfs_read": false,
+  "manifest_read": false,
+  "pkgdata_read": false,
+  "coverage_required": "fa-catalog-vendor.py --acoperire pe prima constructie reala"
+ },
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "novaler_bsp": {
+  "kernel": "4.4.176",
+  "upstream": [
+   "68c97949dc58a9bbcd651b8a25f4296e27fe77cd",
+   "7362656bfd2d9330f665301287de2f84fc7c70eb",
+   "0f92c5164c97df1b08a4f09b9c15d8003ebb38ff"
+  ]
+ },
+ "excluded": [
+  {
+   "package": "maxytec-bootlogo-3798mv200",
+   "reason": "Pachet numai de deploy, fara fisiere in rootfs: do_deploy din reteta OE-Alliance. Inventarul gol se verifica din nou prin --acoperire dupa prima constructie.",
+   "files": []
+  },
+  {
+   "package": "maxytec-dtbo-multiboxpro",
+   "reason": "Pachet numai de deploy, fara fisiere in rootfs: do_deploy din reteta OE-Alliance. Inventarul gol se verifica din nou prin --acoperire dupa prima constructie.",
+   "files": []
+  },
+  {
+   "package": "maxytec-ethwol",
+   "reason": "Script shell generat in do_compile din maxytec-ethwol.bb, SRC_URI gol; nu este un blob al producatorului.",
+   "files": [
+    "/etc/init.d/ethwol"
+   ]
+  },
+  {
+   "package": "maxytec-fastboot-multiboxpro",
+   "reason": "Pachet numai de deploy, fara fisiere in rootfs: do_deploy din reteta OE-Alliance. Inventarul gol se verifica din nou prin --acoperire dupa prima constructie.",
+   "files": []
+  },
+  {
+   "package": "maxytec-param-3798mv200",
+   "reason": "Pachet numai de deploy, fara fisiere in rootfs: do_deploy din reteta OE-Alliance. Inventarul gol se verifica din nou prin --acoperire dupa prima constructie.",
+   "files": []
+  },
+  {
+   "package": "maxytec-recovery-multiboxpro",
+   "reason": "Pachet numai de deploy, fara fisiere in rootfs: do_deploy din reteta OE-Alliance. Inventarul gol se verifica din nou prin --acoperire dupa prima constructie.",
+   "files": []
+  }
+ ],
+ "sources": [
+  {
+   "package": "maxytec-bootargs-multiboxpro",
+   "kind": "dl",
+   "name": "multiboxpro-bootargs-20221130.zip",
+   "sha256": "4317a5d335c59c2224594e21df379efd7919c5b5da96408bd346c46070ea354a",
+   "recipe": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-bsp/maxytec-bootargs-multiboxpro.bb"
+  },
+  {
+   "package": "maxytec-dvb-modules-multiboxpro",
+   "kind": "dl",
+   "name": "multiboxpro-drivers-4.4.176-20261126.zip",
+   "sha256": "0652e54b5ddc384b64edb0a554a65a87e85bb831847c4683cc0dbed3893da33d",
+   "recipe": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-drivers/maxytec-dvb-modules-multiboxpro.bb",
+   "checksum_input": "recipes-local/maxytec-dvb-modules/maxytec-dvb-modules-multiboxpro.bbappend",
+   "checksum_input_sha256": "e744e876db022d308b2e988710850fa6dec801f833a17f467fe0f422e090cc0b"
+  },
+  {
+   "package": "maxytec-libs-3798mv200",
+   "kind": "dl",
+   "name": "maxytec-libs-3798mv200-20261115.zip",
+   "sha256": "0e6041f189cff42cd897d18e3315c932a578b0c779104c00216c4224649352e3",
+   "recipe": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-bsp/maxytec-libs-3798mv200.bb",
+   "checksum_input": "recipes-local/maxytec-libs/maxytec-libs-3798mv200.bbappend",
+   "checksum_input_sha256": "9e101525b3ac57d23bf73dfc326c37cf86b2c7156d55b2bbed9be36859e8d6f9"
+  },
+  {
+   "package": "maxytec-mali-3798mv200",
+   "kind": "dl",
+   "name": "maxytec-mali-3798mv200-20261118.zip",
+   "sha256": "b3c6d0cb134b807820ff0e677222b3041ceb44a9d1b5f3db797b7719459b4083",
+   "recipe": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-graphics/mali/maxytec-mali-3798mv200.bb",
+   "checksum_input": "recipes-local/maxytec-mali/maxytec-mali-3798mv200.bbappend",
+   "checksum_input_sha256": "eb9100a78865ad6e836b1807dd2858590e0385a69f4393f0c0b337e85f258492"
+  },
+  {
+   "package": "maxytec-tntfs-3798mv200",
+   "kind": "dl",
+   "name": "3798mv200-tntfs-20200528.zip",
+   "sha256": "eb64e3870e8db000abe6dcb122428eb424cbdea0db5c3569465a0c0f6a17ee61",
+   "recipe": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-bsp/maxytec-tntfs-3798mv200.bb"
+  },
+  {
+   "package": "firmware-mn8847x",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb"
+  }
+ ],
+ "packages": {
+  "firmware-mn8847x": {
+   "source_sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+   "version": "1.0-r0.hds1",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+     "sha256": "736fa9c2ac8313a12d550ad607697c78a6d70110757d5575052f46d7f514a1dd"
+    },
+    {
+     "path": "recipes-local/firmware-mn8847x/firmware-mn8847x.bbappend",
+     "sha256": "f30c7fdad8d931f09f01ba9b0c6473306f4e2b70e947bc4772c2d57645600927"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "maxytec-bootargs-multiboxpro": {
+   "source_sha256": "4317a5d335c59c2224594e21df379efd7919c5b5da96408bd346c46070ea354a",
+   "source": "multiboxpro-bootargs-20221130.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-bsp/maxytec-bootargs-multiboxpro.bb",
+   "version": "1.0-20221130",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-bsp/maxytec-bootargs-multiboxpro.bb",
+     "sha256": "625236c1219b930e84447fbcbb0ffb79ce6a2c1477c9ef99b9d240b391f95a16"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "maxytec-dvb-modules-multiboxpro": {
+   "source_sha256": "0652e54b5ddc384b64edb0a554a65a87e85bb831847c4683cc0dbed3893da33d",
+   "source": "multiboxpro-drivers-4.4.176-20261126.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-drivers/maxytec-dvb-modules-multiboxpro.bb",
+   "version": "4.4.176+20261126-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-drivers/maxytec-dvb-modules-multiboxpro.bb",
+     "sha256": "6b62eafcecdf8654383285574d181bb40fc8b4909d45cf263942259fc698d115"
+    },
+    {
+     "path": "recipes-local/maxytec-dvb-modules/maxytec-dvb-modules-multiboxpro.bbappend",
+     "sha256": "e744e876db022d308b2e988710850fa6dec801f833a17f467fe0f422e090cc0b"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "maxytec-libs-3798mv200": {
+   "source_sha256": "0e6041f189cff42cd897d18e3315c932a578b0c779104c00216c4224649352e3",
+   "source": "maxytec-libs-3798mv200-20261115.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-bsp/maxytec-libs-3798mv200.bb",
+   "version": "1.0-20261115.r1.hds3",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-bsp/maxytec-libs-3798mv200.bb",
+     "sha256": "807192f2e564678b700ff3ee2137afdcbaf36eea0271319e67eb8da771bbb66f"
+    },
+    {
+     "path": "recipes-local/maxytec-libs/maxytec-libs-3798mv200.bbappend",
+     "sha256": "9e101525b3ac57d23bf73dfc326c37cf86b2c7156d55b2bbed9be36859e8d6f9"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "maxytec-mali-3798mv200": {
+   "source_sha256": "b3c6d0cb134b807820ff0e677222b3041ceb44a9d1b5f3db797b7719459b4083",
+   "source": "maxytec-mali-3798mv200-20261118.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-graphics/mali/maxytec-mali-3798mv200.bb",
+   "version": "1.0-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-graphics/mali/maxytec-mali-3798mv200.bb",
+     "sha256": "dc3c10796b7be759d5acc9967c0230b18445876c7acb3c75159ff1cd5557ea1f"
+    },
+    {
+     "path": "recipes-local/maxytec-mali/maxytec-mali-3798mv200.bbappend",
+     "sha256": "eb9100a78865ad6e836b1807dd2858590e0385a69f4393f0c0b337e85f258492"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "maxytec-tntfs-3798mv200": {
+   "source_sha256": "eb64e3870e8db000abe6dcb122428eb424cbdea0db5c3569465a0c0f6a17ee61",
+   "source": "3798mv200-tntfs-20200528.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-bsp/maxytec-tntfs-3798mv200.bb",
+   "version": "1.0-r0.hds2",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-bsp/maxytec-tntfs-3798mv200.bb",
+     "sha256": "66117391ba4d729287a4a8a3a7e1fd043a3c507b1e02e307631ddae37a4bac19"
+    },
+    {
+     "path": "recipes-local/maxytec-tntfs/maxytec-tntfs-3798mv200.bbappend",
+     "sha256": "29183a34e2f4b16768389fb72de16810171dba1ebe68ce597641c1e695b78fc5"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  }
+ },
+ "files": [
+  {
+   "path": "/lib/firmware/dvb-demod-mn88472-02.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:dvb-demod-mn88472-02.fw",
+   "algorithm": "sha256",
+   "hash": "7c5f7cd2675d0c69cae61bc4f0a442d9a0f7907fdc16fbd4c2ca34ab6c8cb94e"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88473-01.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/firmware/mn88472.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88472.fw",
+   "algorithm": "sha256",
+   "hash": "42845f794903eed6a4fd2c5628655dd258cac1c99cc9ba83af5f0adb575d9e19"
+  },
+  {
+   "path": "/lib/firmware/mn88473.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/usr/share/update_bootargs_multiboxpro.bin",
+   "package": "maxytec-bootargs-multiboxpro",
+   "source": "multiboxpro-bootargs-20221130.zip:update_bootargs_multiboxpro.bin",
+   "algorithm": "sha256",
+   "hash": "033f40d269ec31cba76507622058f89bb7bfc1878b13415cb174f92cc406d74c"
+  },
+  {
+   "path": "/etc/init.d/suspend",
+   "package": "maxytec-dvb-modules-multiboxpro",
+   "source": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-drivers/files/suspend.sh",
+   "algorithm": "sha256",
+   "hash": "72156401884a6c6cdfa2e2d99762705f0f55195045907d018ba4718e1b79ef3a"
+  },
+  {
+   "path": "/etc/modprobe.d/novaler4kpro.conf",
+   "package": "maxytec-dvb-modules-multiboxpro",
+   "source": "maxytec-dvb-modules.inc do_install: MACHINE=multiboxpro MACHINEBUILD=novaler4kpro",
+   "algorithm": "sha256",
+   "hash": "12323a2be96a4da75c10c62ff9ee926b1f0cb6a5c96c305fca5a016a8b5c6681"
+  },
+  {
+   "path": "/lib/modules/4.4.176/extra/multiboxpro_1.ko",
+   "package": "maxytec-dvb-modules-multiboxpro",
+   "source": "multiboxpro-drivers-4.4.176-20261126.zip:multiboxpro_1.ko",
+   "algorithm": "sha256",
+   "hash": "5c51118a8792b5b4b78f88a1eea351860cd2d5f3db31270ebd936d89e475dbfe"
+  },
+  {
+   "path": "/lib/modules/4.4.176/extra/multiboxpro_2.ko",
+   "package": "maxytec-dvb-modules-multiboxpro",
+   "source": "multiboxpro-drivers-4.4.176-20261126.zip:multiboxpro_2.ko",
+   "algorithm": "sha256",
+   "hash": "a04ebb12ec0baa03d1e8814c7b41ab7f393d0085ec04934c81359f1662ad10ce"
+  },
+  {
+   "path": "/lib/modules/4.4.176/extra/multiboxpro_3.ko",
+   "package": "maxytec-dvb-modules-multiboxpro",
+   "source": "multiboxpro-drivers-4.4.176-20261126.zip:multiboxpro_3.ko",
+   "algorithm": "sha256",
+   "hash": "a6f58bbb297c2f6f15cb4100ae3e268615d5eb519ca090447a8cc5b535c9076a"
+  },
+  {
+   "path": "/lib/modules/4.4.176/extra/multiboxpro_4.ko",
+   "package": "maxytec-dvb-modules-multiboxpro",
+   "source": "multiboxpro-drivers-4.4.176-20261126.zip:multiboxpro_4.ko",
+   "algorithm": "sha256",
+   "hash": "5dd9b12ad4838401fbc0a216860b72d9edfc9f216ef8afd6cdc34e926e5bd21c"
+  },
+  {
+   "path": "/usr/bin/turnoff_power",
+   "package": "maxytec-dvb-modules-multiboxpro",
+   "source": "multiboxpro-drivers-4.4.176-20261126.zip:turnoff_power",
+   "algorithm": "sha256",
+   "hash": "436c6068f38761e265a3a4c607ffff7f14560f3aacf833ff179f9f00c00d603d"
+  },
+  {
+   "path": "/usr/lib/hisilicon/ld-linux.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-bsp/maxytec-libs-3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "/lib/ld-linux-armhf.so.3"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.AAC.decode.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHA.AUDIO.AAC.decode.so",
+   "algorithm": "sha256",
+   "hash": "13cddfa24b00ff1989a196d5ee2a42785507c0f2540371b8b02d9cd93b6930b8"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.AAC.encode.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHA.AUDIO.AAC.encode.so",
+   "algorithm": "sha256",
+   "hash": "87c5bed7dbd3f2168831c265c87039de5f5934751c4f3593f7cc9aa161557497"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.AC3PASSTHROUGH.decode.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHA.AUDIO.AC3PASSTHROUGH.decode.so",
+   "algorithm": "sha256",
+   "hash": "7620e9626bc4550562ba616d1094c71c83e3c4df1f7ec10037e687ba64c57fb3"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.AMRNB.codec.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHA.AUDIO.AMRNB.codec.so",
+   "algorithm": "sha256",
+   "hash": "4275440716d9d841c41426f3ad59e1f125eafc61595617d332b8fc5b3d2a72d4"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.AMRWB.codec.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHA.AUDIO.AMRWB.codec.so",
+   "algorithm": "sha256",
+   "hash": "489d6a28d2717af4c7d6c5d167250a27a488b9aeb2506deefed0e4dd1330ef07"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.BLURAYLPCM.decode.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHA.AUDIO.BLURAYLPCM.decode.so",
+   "algorithm": "sha256",
+   "hash": "4b4d41047b46c88331e294dd64ced6f6f44dfcde5b264c201af053a3caf0be4c"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.DTSPASSTHROUGH.decode.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHA.AUDIO.DTSPASSTHROUGH.decode.so",
+   "algorithm": "sha256",
+   "hash": "f013fc463ad6c87c43ef8ab9519015c02475b1580fd08e6a8c3178d9b07a7f62"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.FFMPEG_ADEC.decode.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHA.AUDIO.FFMPEG_ADEC.decode.so",
+   "algorithm": "sha256",
+   "hash": "390d5d0f3c5c772cc556d0b54fa2acc63e686517ae0f67a8a9f7530cfc56f0eb"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.G711.codec.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHA.AUDIO.G711.codec.so",
+   "algorithm": "sha256",
+   "hash": "5f7c7cc07fb662e2c58b4e20fc497457d8aa4c9cda322dfe3660152440e7787d"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.G722.codec.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHA.AUDIO.G722.codec.so",
+   "algorithm": "sha256",
+   "hash": "77e6907b8909c7d7ee2b150d757f57074e9525b90a47de6acc2eed5d643b06e2"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.MP2.decode.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHA.AUDIO.MP2.decode.so",
+   "algorithm": "sha256",
+   "hash": "abf9cfe21373a5ea34614e65364d645bb7058295710ed5cf4893e21deede2b6c"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.MP3.decode.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHA.AUDIO.MP3.decode.so",
+   "algorithm": "sha256",
+   "hash": "5a514a8788a63c70758cfc038657b38c7f530dab463c40b0d145c624c29028e2"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.MULTI.decode.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHA.AUDIO.MULTI.decode.so",
+   "algorithm": "sha256",
+   "hash": "6b368b2565ffc03a86cdd41412e5a6a6737ab7a32c4ca6ed8449fa14e5892ff7"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.OPUS.codec.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHA.AUDIO.OPUS.codec.so",
+   "algorithm": "sha256",
+   "hash": "b65e0aace1f356c6e9bf1dcbed4beab41c7d02d82b15aff046795f7f3da9d289"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.SONIC.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHA.AUDIO.SONIC.so",
+   "algorithm": "sha256",
+   "hash": "14b075a93f6f14d5549a5e27854b0c7415d0f7a2b4e6943ff2eea763f0ae83ff"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.TRUEHDPASSTHROUGH.decode.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHA.AUDIO.TRUEHDPASSTHROUGH.decode.so",
+   "algorithm": "sha256",
+   "hash": "e3fa2fad6e8605c9140437cc06aab93435407adcd94a7102e4828e80914b4070"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHV.VIDEO.FFMPEG_VDEC.decode.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libHV.VIDEO.FFMPEG_VDEC.decode.so",
+   "algorithm": "sha256",
+   "hash": "1fb218bfab169ff85df7c8c69bebebef444ee59eeb2c06c12c4d992ad2ebb117"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libavcodec.so.57",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:ffmpeg/libavcodec.so.57",
+   "algorithm": "sha256",
+   "hash": "c4fb4db928a0f273b0bb782992bfef9e549e379a8217f5c7bab78b60b5439d12"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libavformat.so.57",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:ffmpeg/libavformat.so.57",
+   "algorithm": "sha256",
+   "hash": "a6a18c019528bbc4ebda418931ec558892d3b8a5046c6cc0c367bbcfd479259b"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libavutil.so.55",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:ffmpeg/libavutil.so.55",
+   "algorithm": "sha256",
+   "hash": "b3f36e89ade3bbe67079fcd43f50c293b2ac77cfd4ce9e86d484b76dd4861d4c"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libbdformat.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libbdformat.so",
+   "algorithm": "sha256",
+   "hash": "a335f2609a58422049b7e009b03cc64c3be0cde9e81f866364a600dc5c7d89b3"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libbinder_ipc.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libbinder_ipc.so",
+   "algorithm": "sha256",
+   "hash": "cc50227293bab46bc6100569f3ebd74da1457aa1bbb0d46d789e998447a7938f"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libbluray.so.1",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libbluray.so.1",
+   "algorithm": "sha256",
+   "hash": "522e85f84c878d6dcfc4a55b96fb09069662ec23de182f727b23369a26f31207"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libclientadp.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libclientadp.so",
+   "algorithm": "sha256",
+   "hash": "ede4738a20a9dbec0ace56d2fb10c1ba7b0e2e32f857598b8fd67fb5dfae1609"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libcodec_hi_ext.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libcodec_hi_ext.so",
+   "algorithm": "sha256",
+   "hash": "3ee3b548171d88adbe492cb77b38a5074c60caca110e881527e8796556bfc387"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libcrypto.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libcrypto.so",
+   "algorithm": "sha256",
+   "hash": "28916221a30fe3e1caab6adc39cd055f64cb2e45e1728850a17f4a2928525dbc"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libcutils.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libcutils.so",
+   "algorithm": "sha256",
+   "hash": "d5cd717ff0d32d47ad411bd3395b07fcebad1fc70534ba77bba4de321a46a115"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libdash.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libdash.so",
+   "algorithm": "sha256",
+   "hash": "e72717395007efa96874572ff63811f3def831d4f5576ea1d4284011c229fb8e"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libdashadp.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libdashadp.so",
+   "algorithm": "sha256",
+   "hash": "230bb0100f5277cf6263d0a82b3a5ed9b0a62a46ae66ec8ab31de40ad737f61e"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libdrm.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libdrm.so",
+   "algorithm": "sha256",
+   "hash": "2da0fcfe2c03265033b0aed7fe617d7f533ad061ad878d2c0a7c2a85d9286a2e"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libdrm_common.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libdrm_common.so",
+   "algorithm": "sha256",
+   "hash": "6786945ddea99b1d950bda4e5bd7c4bca1258832054f50dfc9ce3d981e687feb"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libdrmengine.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libdrmengine.so",
+   "algorithm": "sha256",
+   "hash": "a024d666faf80e7bb9b8ff2978398b91db606f3f561c43df66087944820226ab"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libdrmlicense.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libdrmlicense.so",
+   "algorithm": "sha256",
+   "hash": "80c319c22b15ab1ba1a413b9ed90aec91dc68bffee40d7caafd07339be86790d"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libeffect.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libeffect.so",
+   "algorithm": "sha256",
+   "hash": "5961d78430b24aab2778b159a6ae5fdc3db9f483d3c6a4a84bf3f1e188f57d5d"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libffmpegformat.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libffmpegformat.so",
+   "algorithm": "sha256",
+   "hash": "1fecec76c21e4df7e17c1ee6748ddae71b9de697a3e2f1787405a5d967c181b8"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libformat.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libformat.so",
+   "algorithm": "sha256",
+   "hash": "6a1860f444056b09f9d1f100f8fdfa7a0a77814ffec2914e69c2fc4c152e7030"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libformat_hi_ext.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libformat_hi_ext.so",
+   "algorithm": "sha256",
+   "hash": "51b3e67c82305bb7d3a522421289a3883c74658e609f065f73f162a92ba11cbf"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libharfbuzz.so.0",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libharfbuzz.so.0",
+   "algorithm": "sha256",
+   "hash": "039ef6b492e079f9901ca43bd11e4237d537c09b1e69da6b4144c7f43762d2ed"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_cc.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libhi_cc.so",
+   "algorithm": "sha256",
+   "hash": "1ecd3efb134e1798ac4187bbffb757f527e0b36a96afa70a07f27fa6208b250a"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_charset.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libhi_charset.so",
+   "algorithm": "sha256",
+   "hash": "13c0c9501a9127aa74bfe0b86c42661cb325f11f387bb19be75c0e5dbd1a476d"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_charsetMgr.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libhi_charsetMgr.so",
+   "algorithm": "sha256",
+   "hash": "79a0ef73efb9ad1e5c2d688129595d88aa068ac829ccedeb9c524ccfd1293538"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_common.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libhi_common.so",
+   "algorithm": "sha256",
+   "hash": "9f6d94ba810c79107f143aeb2b396e9975a8fd0c807872c0229760ec20d8d469"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_msp.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libhi_msp.so",
+   "algorithm": "sha256",
+   "hash": "7a43616659507d2ddc4e37150ea356c564af1be2a37f442b0e940f3c05e608c1"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_securec.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libhi_securec.so",
+   "algorithm": "sha256",
+   "hash": "ce042b5c1d946c3244fc8aaade77aadaa080a4887b6562696200bb3b3b2ba094"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_so.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libhi_so.so",
+   "algorithm": "sha256",
+   "hash": "5e4c5d117043a13a772f806a4becaea4aab8f6ee1bf630a37fa9944da7e2144a"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_subtitle.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libhi_subtitle.so",
+   "algorithm": "sha256",
+   "hash": "bd36a8a50dd9604b21701fd8f21b24a9ab0a83909f498399dc5fb9d97bae42ee"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_ttx.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libhi_ttx.so",
+   "algorithm": "sha256",
+   "hash": "2ce2ff7d4b98fcca7433b32e14682c2e1689b6d87784f82165a9e57a3746156d"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_vp.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libhi_vp.so",
+   "algorithm": "sha256",
+   "hash": "ff919a9df98ca4c46b6f51a524d22fcd9823a1f8040892ff6705e1c96751c943"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhigo.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libhigo.so",
+   "algorithm": "sha256",
+   "hash": "e9f746b007cf15f62b9527c0602330a83c950ba32e762c745cd5e36a8cc53a4f"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhigoadp.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libhigoadp.so",
+   "algorithm": "sha256",
+   "hash": "9caa7d039a292c77703266f0abf503954d79096dcba4b6b82fca8f274d0fccc8"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhiplayer_utils.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libhiplayer_utils.so",
+   "algorithm": "sha256",
+   "hash": "d230be67dd0489721e1de96ec9d8aab33722eca68e7a0b9a341fcb36d93d1037"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libjpeg.so.8",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libjpeg.so.8",
+   "algorithm": "sha256",
+   "hash": "22f7b7dd2845ec8cbe229df55c09b8099386759b616b5d7aed61a2be7da85489"
+  },
+  {
+   "path": "/usr/lib/hisilicon/liblog.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/liblog.so",
+   "algorithm": "sha256",
+   "hash": "3c34e78e4fa1b9b55ed782ced4af514ef14be2414f7c94b48003283601e7be94"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libplayer.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libplayer.so",
+   "algorithm": "sha256",
+   "hash": "16cc3290cd3c29e56575377226c5f611a9925ff55ca5c0078df96040f29d4891"
+  },
+  {
+   "path": "/usr/lib/hisilicon/librtp.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/librtp.so",
+   "algorithm": "sha256",
+   "hash": "8304a4589116a84f8523bf1589d08b5e77df5d28ffcc5c68a145a9aedcbacbcd"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libssl.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libssl.so",
+   "algorithm": "sha256",
+   "hash": "97c522ee56bd29f65583d53e21b32826f8508fd1ebe209fe9e8bc01d34354dd8"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libsubdec.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libsubdec.so",
+   "algorithm": "sha256",
+   "hash": "932b1db678c8eb2203386ff79e377de6445c977d4a9c2c6fb15f9e8a3e3fef9f"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libsubout.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libsubout.so",
+   "algorithm": "sha256",
+   "hash": "0f7c9383c18dc2d0a85ced898d9c02dbf73b1e4049fe131a074f3c1e9ad27fcc"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libswscale.so.4",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:ffmpeg/libswscale.so.4",
+   "algorithm": "sha256",
+   "hash": "cb8c97a1b9842c01fc6512551924e2f0c829d5c190f8fa4e81d660f96766ed2d"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libtsdec_hisi.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libtsdec_hisi.so",
+   "algorithm": "sha256",
+   "hash": "8097819bd9c4805bbbdbf8e6d1facf7f6014d5c177ad5f58ca0f70491eb32e8b"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libutils.so",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libutils.so",
+   "algorithm": "sha256",
+   "hash": "6b5d6869236f424259611ce1a2d39a6cbfec4b951ef006694c8336de9d5d18e4"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libxml2.so.2",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libxml2.so.2",
+   "algorithm": "sha256",
+   "hash": "fbc3b4e750e781df03801eb5dba2f84c15cd78b31e10b38c44dcb1eece6a8fa0"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libz.so.1",
+   "package": "maxytec-libs-3798mv200",
+   "source": "maxytec-libs-3798mv200-20261115.zip:hisilicon/libz.so.1",
+   "algorithm": "sha256",
+   "hash": "c4926057db4197fdb715411604d72dd121deda4ad40cc6946338fe8bba820004"
+  },
+  {
+   "path": "/etc/udev/rules.d/50-mali.rules",
+   "package": "maxytec-mali-3798mv200",
+   "source": "maxytec-mali-utgard.inc do_install:append",
+   "algorithm": "sha256",
+   "hash": "1c37d1e61e40ab41dd7389e7eb070d47f46db263f92b6a2045cbac1e0a037696"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "maxytec-mali-3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-graphics/mali/maxytec-mali-3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libEGL.so.1"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1",
+   "package": "maxytec-mali-3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-graphics/mali/maxytec-mali-3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libEGL.so.1.4"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1.4",
+   "package": "maxytec-mali-3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-graphics/mali/maxytec-mali-3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so",
+   "package": "maxytec-mali-3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-graphics/mali/maxytec-mali-3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1",
+   "package": "maxytec-mali-3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-graphics/mali/maxytec-mali-3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1.1",
+   "package": "maxytec-mali-3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-graphics/mali/maxytec-mali-3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "maxytec-mali-3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-graphics/mali/maxytec-mali-3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2",
+   "package": "maxytec-mali-3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-graphics/mali/maxytec-mali-3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2.0"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2.0",
+   "package": "maxytec-mali-3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-graphics/mali/maxytec-mali-3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libMali.so",
+   "package": "maxytec-mali-3798mv200",
+   "source": "maxytec-mali-3798mv200-20261118.zip:libMali.so",
+   "algorithm": "sha256",
+   "hash": "d582bfb845e33345fcbdea1ccfdb373e0fbe26b08aa31cd736c8cd3e25e72ed8",
+   "exception": {
+    "reason": "patchelf --set-soname libMali.so din maxytec-mali-utgard.inc",
+    "decision": "patchelf-native sha256 9fb24af2415a5b79f89e84b52a2f06ef3500bcac17b5dcce452ebc623c0edbc3; loader sha256 8ca1a184ad6a9326fa2a9aca9b21e78ee73b74eaf2970ee92131e17b1ba531df",
+    "algorithm": "sha256",
+    "hash": "90a27e36ffd9a3de0647b119a40a734253dd1419b0125e9ada639d32d0e7599b"
+   }
+  },
+  {
+   "path": "/usr/lib/libmali.so",
+   "package": "maxytec-mali-3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-graphics/mali/maxytec-mali-3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/etc/modules-load.d/tntfs.conf",
+   "package": "maxytec-tntfs-3798mv200",
+   "source": "maxytec-tntfs-3798mv200.bb do_install",
+   "algorithm": "sha256",
+   "hash": "f868a91f62239965a8f15fa2ce502f9ed6e53dd3c0b474aca4a2142b7e09c1e1",
+   "exception": {
+    "reason": "bbappend-ul HDS scoate driverul comercial si incarcarea lui; NTFS prin ntfs-3g",
+    "decision": "hdsatelit-unelte b4732e8b89 meta-local/recipes-local/maxytec-tntfs/maxytec-tntfs-3798mv200.bbappend (sha256 29183a34e2f4b16768389fb72de16810171dba1ebe68ce597641c1e695b78fc5)",
+    "kind": "absent"
+   }
+  },
+  {
+   "path": "/lib/modules/4.4.176/extra/tntfs.ko",
+   "package": "maxytec-tntfs-3798mv200",
+   "source": "3798mv200-tntfs-20200528.zip:tntfs.ko",
+   "algorithm": "sha256",
+   "hash": "352dd134f62793458526cfd77a5e9d71db9f8ca81d5552fc550e1238ba89e350",
+   "exception": {
+    "reason": "bbappend-ul HDS scoate driverul comercial si incarcarea lui; NTFS prin ntfs-3g",
+    "decision": "hdsatelit-unelte b4732e8b89 meta-local/recipes-local/maxytec-tntfs/maxytec-tntfs-3798mv200.bbappend (sha256 29183a34e2f4b16768389fb72de16810171dba1ebe68ce597641c1e695b78fc5)",
+    "kind": "absent"
+   }
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/tntfs.ko",
+   "package": "maxytec-tntfs-3798mv200",
+   "source": "3798mv200-tntfs-20200528.zip:tntfs.ko",
+   "algorithm": "sha256",
+   "hash": "352dd134f62793458526cfd77a5e9d71db9f8ca81d5552fc550e1238ba89e350",
+   "exception": {
+    "reason": "bbappend-ul HDS scoate driverul comercial si incarcarea lui; NTFS prin ntfs-3g",
+    "decision": "hdsatelit-unelte b4732e8b89 meta-local/recipes-local/maxytec-tntfs/maxytec-tntfs-3798mv200.bbappend (sha256 29183a34e2f4b16768389fb72de16810171dba1ebe68ce597641c1e695b78fc5)",
+    "kind": "absent"
+   }
+  }
+ ]
+}

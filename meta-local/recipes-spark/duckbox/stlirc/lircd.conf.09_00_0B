@@ -1,0 +1,168 @@
+#
+# Telecomenzile lui Galaxy Innovations S 8120 (placa spark, id-ul producatorului 09_00_0B: STB_ID= din linia de comanda a
+# nucleului sau, cand lipseste (asa e pe S 8120), primii trei octeti ai adresei placii de retea, cu 24 citit 09).
+# /etc/init.d/lircd o alege pe receptorul cu acest id; pe celelalte placi Spark ramane /etc/lircd.conf, cu toate telecomenzile.
+# SPK0512C, 06.12.2026. Doua telecomenzi, ca /etc/lircd.conf de pe receptorul testerului (conversatia privata 9, mesajul 75:
+# "name rc09(HOF-54D)" si "name SPARK(default)"; testerul are doua telecomenzi, mesajul 72):
+# - rc09(HOF-54D), pre_data 0x9966: telecomanda S 8120 dupa Duckbox-Developers/apps, tools/evremote2/Spark.c
+#   (STB_ID_GALAXYINNOVATIONS_S8120 si tabelul cButtonsGalaxy, 54 de taste, toate cu codurile de aici);
+# - SPARK(default), pre_data 0xA25D: telecomanda Spark obisnuita.
+# Blocurile sunt cele din lircd.conf al imaginii (numele tastelor pentru Enigma2). KEY_SCREEN era scris KEY_SCRREN, care nu e
+# nume de tasta Linux (lircd il sarea, butonul PIP nu facea nimic), reparat si in lircd.conf. KEY_RC (butonul RC1/RC2, care
+# schimba setul de coduri al telecomenzii) nu are nume Linux: ramane ca in lircd.conf si lircd il sare.
+#
+
+begin remote
+
+  name  rc09(HOF-54D)
+  bits           16
+  flags SPACE_ENC|CONST_LENGTH
+  eps            30
+  aeps          100
+
+  header       9074  4344
+  one           694  1532
+  zero          694   417
+  ptrail        674
+  repeat       9074  2105
+  pre_data_bits   16
+  pre_data       0x9966
+  gap          107250
+  toggle_bit_mask 0x0
+
+      begin codes
+          KEY_POWER                    0xDA25
+          KEY_RC                       0x5AA5     #RC1/RC2
+          KEY_MODE                     0x52AD     #V.Format
+          KEY_SLEEP                    0x728D     #COLCK
+          KEY_MUTE                     0x7A85
+          KEY_TIME                     0x1AE5     #TMS
+          KEY_SCREEN                   0x12ED     #PIP
+          KEY_AUDIO                    0x32CD     #F1
+          KEY_TV                       0x3AC5     #TV/SAT
+          KEY_1                        0x4AB5
+          KEY_2                        0x6A95
+          KEY_3                        0x42BD
+          KEY_4                        0x0AF5
+          KEY_5                        0x2AD5
+          KEY_6                        0x02FD
+          KEY_7                        0xCA35
+          KEY_8                        0xEA15
+          KEY_9                        0xC23D
+          KEY_RADIO                    0x8877     #TV/RADIO
+          KEY_0                        0xA857     #ZOOM
+          KEY_BACK                     0x807F     #RECALL
+          KEY_SEARCH                   0x629D     #FIND
+          KEY_RECORD                   0xBA45     #REC
+          KEY_VOLUMEDOWN               0x38C7
+          KEY_VOLUMEUP                 0x22DD
+          KEY_CHANNELDOWN              0xF807
+          KEY_CHANNELUP                0xA05F
+          KEY_SAT                      0xE21D
+          KEY_FAVORITES                0x7887     #FAV
+          KEY_MENU                     0x9A65
+          KEY_INFO                     0x58A7
+          KEY_EXIT                     0xB24D
+          KEY_EPG                      0x708F     #EDIVISION
+          KEY_UP                       0xD827
+          KEY_DOWN                     0xF00F
+          KEY_LEFT                     0x926D
+          KEY_RIGHT                    0x50AF
+          KEY_OK                       0xD02F
+          KEY_MEDIA                    0x8A75     #FOLDER
+          KEY_STOP                     0x08F7
+          KEY_PAUSE                    0xC837
+          KEY_PLAY                     0x48B7
+          KEY_PREVIOUS                 0xAA55
+          KEY_NEXT                     0x28D7
+          KEY_PAGEDOWN                 0x6897     #<<
+          KEY_PAGEUP                   0xE817     #>>
+          KEY_FASTFORWARD              0x20DF     #FAST/<I
+          KEY_REWIND                   0xA25D     #SLOW/I>
+          KEY_PLAYPAUSE                0xE01F     #PLAY_MODE
+          KEY_LIST                     0x609F     #USB
+          KEY_RED                      0x827D
+          KEY_GREEN                    0x00FF
+          KEY_YELLOW                   0xC03F
+          KEY_BLUE                     0x40BF
+      end codes
+
+end remote
+
+begin remote
+
+  name  SPARK(default)
+  bits           16
+  flags SPACE_ENC|CONST_LENGTH
+  eps            30
+  aeps          100
+
+  header       9000  4500
+  one           560  1690
+  zero          560   560
+  ptrail        560
+  repeat       9000  2250
+  pre_data_bits   16
+  pre_data       0xA25D
+  gap          107500
+  toggle_bit_mask 0x0
+
+      begin codes
+          KEY_POWER                0x7887  ## (116)
+          KEY_MODE                 0xF00F  ## KEY_MODE(227) V.Format
+          KEY_TEXT                 0xD02F  ## (390) TV/SAT, doubtful usefulness, only on scart ? 
+          KEY_SLEEP                0x9A65  ## (142) !!! was KEY_TIME (359)? but we we have Timeshift down to ->Timer? 
+          KEY_MUTE                 0x5AA5  # (113)	
+          KEY_1                    0x58A7  # (2-9)
+          KEY_2                    0xF807
+          KEY_3                    0x1AE5
+          KEY_4                    0x6897
+          KEY_5                    0xD827
+          KEY_6                    0x2AD5
+          KEY_7                    0x48B7
+          KEY_8                    0xE817
+          KEY_9                    0x0AF5
+          KEY_RADIO                0x32CD  ## (377) !!! TV/RADIO or KEY_RADIO2(378) ?
+          KEY_0                    0xC837  ## (11) !!! also ZOOM 
+          KEY_BACK                 0x30CF  # (158) hmh
+          KEY_CHANNELUP            0x12ED  # (104)
+          KEY_CHANNELDOWN          0x22DD  # (109)
+          KEY_SEARCH               0x3AC5  ## (136) FIND - useless!!! KEY_HELP to free F1 ?
+          KEY_FILE                 0x9867  ## (144) FOLDER !!! or KEY_DIRECTORY(394), KEY_MEDIA(395),   
+          KEY_VOLUMEUP             0x50AF  # (115)
+          KEY_VOLUMEDOWN           0x609F  # (114)
+          KEY_MENU                 0x38C7  # (139)
+          KEY_INFO                 0xE01F  # (358)	
+          KEY_UP                   0xC03F  # (103) Note: KEY_PAGEUP (104) are on >>
+          KEY_DOWN                 0x7A85  # (108) Note: KEY_PAGEDOWN (109) are on <<
+          KEY_LEFT                 0x40BF  # (105)
+          KEY_RIGHT                0x02FD  # (106)
+          KEY_OK                   0xFA05  # (352)
+          KEY_EXIT                 0x06F9  # (174) 
+          KEY_EPG                  0xBA45  # (365)
+          KEY_FAVORITES            0xC23D  # (364)
+          KEY_SAT                  0xF20D  # (381)
+          KEY_WWW                  0xDA25  ## (102) !!! or KEY_HOMEPAGE(172), KEY_MEDIA(226)
+          KEY_RED                  0x926D  # audio
+          KEY_GREEN                0x728D  # option
+          KEY_YELLOW               0x8877  # txt
+          KEY_BLUE                 0x52AD  # pip or some crap?
+          KEY_RECORD               0x08F7  # (167)
+          KEY_STOP                 0x44BB  # (128)
+          KEY_PAUSE                0xB24D  # (119)
+          KEY_PLAY                 0xA857  # (207)
+          KEY_PREVIOUS             0x04FB  ## (412) PREV
+          KEY_NEXT                 0xC43B  ## (407) NEXT
+          KEY_PAGEUP               0xCA35  ## (208) !!! was KEY_PAGEUP but E2 pairs FF with rewind
+          KEY_PAGEDOWN             0x807F  ## (168) 
+          KEY_REWIND               0x847B  ## (158) !!! not really but E2 pair with forward
+          KEY_FASTFORWARD          0x18E7  ## (159) !!! not really but E2 pair with back 
+          KEY_PLAYPAUSE            0x4AB5  ## (408) playmode, repeat or stop or KEY_SHUFFLE (410) 
+          KEY_CLOSE                0x20DF  ## (161) USB detach tmp
+          KEY_SLEEP                0xAA55  ## (359) Timeshift or Timer ? See KEY_TIME on SLEEP
+          KEY_AUDIO                0x6A95  ## (138) !!! WAS KEY_F1(59) restore back if FIND goes to HELP
+          KEY_LIST                 0xEA15  #  (60)
+          KEY_SUBTITLE             0x28D7  #  (61)
+      end codes
+
+end remote

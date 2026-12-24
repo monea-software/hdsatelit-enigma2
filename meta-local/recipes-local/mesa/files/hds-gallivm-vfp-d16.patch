@@ -1,0 +1,43 @@
+From: HD Satelit
+Subject: [PATCH] gallivm: retain scalar VFP on ARM systems without NEON
+
+An ARM processor can provide VFP with sixteen double registers while its
+kernel exposes no NEON. Disabling vfp2 also disables its dependent scalar
+floating point features. Re-enable only the VFP level reported by Linux,
+keeping NEON and the extra sixteen registers disabled.
+
+Upstream-Status: Inappropriate [H8 software-rendering compatibility]
+---
+ src/gallium/auxiliary/gallivm/lp_bld_misc.cpp | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/src/gallium/auxiliary/gallivm/lp_bld_misc.cpp b/src/gallium/auxiliary/gallivm/lp_bld_misc.cpp
+--- a/src/gallium/auxiliary/gallivm/lp_bld_misc.cpp
++++ b/src/gallium/auxiliary/gallivm/lp_bld_misc.cpp
+@@ -42,6 +42,10 @@
+ 
+ #include <stddef.h>
+ 
++#if defined(__arm__) && defined(__linux__)
++#include <sys/auxv.h>
++#include <asm/hwcap.h>
++#endif
+ #include <llvm/Config/llvm-config.h>
+ #include <llvm-c/Core.h>
+ #include <llvm-c/Support.h>
+@@ -383,6 +387,15 @@
+       MAttrs.push_back("-neon");
+       MAttrs.push_back("-crypto");
+       MAttrs.push_back("-vfp2");
++#if defined(__linux__)
++      const unsigned long capabilities = getauxval(AT_HWCAP);
++      if (capabilities & HWCAP_VFPv3D16) {
++         MAttrs.push_back("+vfp3d16");
++         if (capabilities & HWCAP_VFPv4)
++            MAttrs.push_back("+vfp4d16");
++         MAttrs.push_back("-d32");
++      }
++#endif
+    }
+ #endif
+ 

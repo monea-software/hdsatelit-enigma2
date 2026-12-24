@@ -1,0 +1,108 @@
+From: Monea Software <build@hdsatelit.invalid>
+Subject: [PATCH] GStreamer: hdsdvb board sinks without preroll in the legacy playbin, no pause for buffering
+
+With <video src> (the legacy playbin) the adaptive demuxers (hlsdemux,
+dashdemux) feed a multiqueue that reports buffering. The board sinks write
+to the decoder as fast as the driver takes it, so that queue empties in a
+burst while the board still holds seconds of the stream, and WebKit pauses
+the pipeline for buffering. HLS with MPEG-TS segments then stayed paused
+after the first frames (measured on SF8008):
+
+- the buffering level that came back to 100 % while the PLAYING to PAUSED
+  change was still pending had been reverted by updateStates(), and the
+  full multiqueue posts no further buffering message (shown in the logs);
+- the board sinks have async on (e2-async, set for playbin3), so that
+  change waits for a buffer to preroll on; in one run it never completed
+  (observed, the reason the buffer does not come was not established).
+
+The receiver player uses the same sinks without async and never pauses for
+buffering. Now e2-async is set only on board sinks inside a playbin3 (Media
+Source Extensions, blobs), and while the decoder is lent the stream
+buffering level is reported as complete, so the pipeline is not paused for
+buffering.
+
+The recipe includes this correction. Receiver validation is still required
+before enabling direct HLS in the browser environment.
+
+Upstream-Status: Inappropriate [satellite receiver configuration]
+
+--- a/Source/WebCore/platform/gstreamer/GStreamerHdsDvbDecoder.cpp
++++ b/Source/WebCore/platform/gstreamer/GStreamerHdsDvbDecoder.cpp
+@@ -182,12 +182,8 @@
+         return nullptr;
+     }
+ 
+-    // The board sinks start with sync and async off and ignore the "sync" and "async" properties: only the e2-sync and
+-    // e2-async properties of the receiver player change them. playbin3, which Media Source Extensions always use, needs a
+-    // sink that prerolls (async), otherwise playsink never reaches PAUSED and the first buffers fail. The legacy playbin
+-    // did not need it.
+-    if (gstObjectHasProperty(sink, "e2-async"_s))
+-        g_object_set(sink, "e2-async", TRUE, nullptr);
++    // The board sinks start with sync and async off, as in the receiver player. GStreamerQuirkHdsDvb::configureElement
++    // turns async on (e2-async) once the sink is in a playbin3, which needs it; in the legacy playbin it stays off.
+ 
+     m_sinkCount++;
+     g_object_weak_ref(G_OBJECT(sink), sinkFinalized, this);
+--- a/Source/WebCore/platform/gstreamer/GStreamerQuirkHdsDvb.h
++++ b/Source/WebCore/platform/gstreamer/GStreamerQuirkHdsDvb.h
+@@ -45,6 +45,9 @@
+     std::optional<GstClockTime> decoderPosition(GstElement* audioSink, GstElement* videoSink) const final;
+     GstSeekFlags playbackSeekFlags(GstSeekFlags) const final;
+     bool completesSeekWithoutPreroll() const final { return true; }
++
++    bool needsBufferingPercentageCorrection() const final { return true; }
++    int correctBufferingPercentage(MediaPlayerPrivateGStreamer*, int originalBufferingPercentage, GstBufferingMode) const final;
+ };
+ 
+ } // namespace WebCore
+--- a/Source/WebCore/platform/gstreamer/GStreamerQuirkHdsDvb.cpp
++++ b/Source/WebCore/platform/gstreamer/GStreamerQuirkHdsDvb.cpp
+@@ -120,8 +120,29 @@
+     }
+ }
+ 
++static bool isInPlaybin3(GstElement* element)
++{
++    GstObject* top = GST_OBJECT_CAST(element);
++    while (GST_OBJECT_PARENT(top))
++        top = GST_OBJECT_PARENT(top);
++    return !g_strcmp0(G_OBJECT_TYPE_NAME(top), "GstPlayBin3");
++}
++
+ void GStreamerQuirkHdsDvb::configureElement(GstElement* element, const OptionSet<ElementRuntimeCharacteristics>&)
+ {
++    // playbin3, which Media Source Extensions and blobs always use, needs sinks that preroll (async), otherwise playsink
++    // never reaches PAUSED and the first buffers fail; the board sinks start with async off and change it only through
++    // e2-async. The legacy playbin (<video src>) keeps them as the receiver player does, without preroll: there a
++    // PLAYING to PAUSED change of async board sinks waits for a buffer to preroll on, and the pause for buffering or
++    // before a seek could stay pending for good (HLS with MPEG-TS segments stopped after the first frames).
++    if (isBoardSink(element)) {
++        if (isInPlaybin3(element) && gstObjectHasProperty(element, "e2-async"_s)) {
++            GST_DEBUG_OBJECT(element, "In playbin3: the board sink prerolls");
++            g_object_set(element, "e2-async", TRUE, nullptr);
++        }
++        return;
++    }
++
+     // Media Source Extensions (and blobs) always play through playbin3, whose uridecodebin3 decodes to raw caps unless
+     // told otherwise. The board sinks take the compressed streams themselves, and with the processor decoders kept out
+     // decodebin3 would find no way to raw video and fail. Stop decoding at what the board sinks accept, as the legacy
+@@ -186,6 +207,18 @@
+     return static_cast<GstSeekFlags>(result);
+ }
+ 
++int GStreamerQuirkHdsDvb::correctBufferingPercentage(MediaPlayerPrivateGStreamer*, int originalBufferingPercentage, GstBufferingMode mode) const
++{
++    // The board decoder keeps seconds of the compressed stream in its own memory and the sinks, which do not wait for
++    // the clock, fill it as fast as the driver takes it. The queue after the adaptive demuxer (HLS, DASH) empties in a
++    // burst and reports a low level while the board still plays several seconds: a pause for buffering then would only
++    // freeze the decoder, and the level reported again in the same instant was lost by the pending state change. The
++    // receiver player never pauses for buffering on these sinks; neither does the page, while the decoder is lent.
++    if (mode == GST_BUFFERING_STREAM && HdsDvbDecoder::singleton().isLent())
++        return 100;
++    return originalBufferingPercentage;
++}
++
+ #undef GST_CAT_DEFAULT
+ 
+ } // namespace WebCore

@@ -4562,28 +4562,6 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 		self.hdsCapVazut = self.hdsCapInSkin() and self.servicelist.instance is not None
 		self.hdsDeseneazaCapul()
 
-	def hdsGestMouse(self, fel, x=None, y=None, pasi=0, **optiuni):
-		if fel not in ("clic", "dublu") or not getattr(self, "hdsCapPornit", False) or not self.hdsCapActiv():
-			return None
-		from Components.HdsMouseEcran import punctInWidget
-		zone = [("hdsCapTv", "tv"), ("hdsCapTvAles", "tv"),
-			("hdsCapRadio", "radio"), ("hdsCapRadioAles", "radio"), ("hdsCapCauta", "cauta")]
-		for i in range(self.hdsCap.grupe):
-			zone.extend((key, i) for key in ("hdsCapG%d" % i, "hdsCapG%dAles" % i))
-		for key, actiune in zone:
-			sursa = self.get(key)
-			for renderer in getattr(self, "renderer", ()):
-				if getattr(renderer, "source", None) is sursa and sursa is not None and punctInWidget(renderer, x, y) is not None:
-					if actiune in ("tv", "radio"):
-						if (self.mode == MODE_RADIO) != (actiune == "radio"):
-							self.hdsComutaLista()
-					elif actiune == "cauta":
-						self.hdsCautare()
-					else:
-						self.hdsAlegeGrupa(actiune)
-					return {"facut": "ok", "ecran": type(self).__name__, "nume": key}
-		return None
-
 	def hdsCapInSkin(self):
 		"""Screen skin draws the header (has an element bound to the search row source)."""
 		sursa = self["hdsCapCauta"]

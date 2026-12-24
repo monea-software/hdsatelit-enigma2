@@ -1,0 +1,25 @@
+# Optiunile din fabrica ale navigatorului mic HD Satelit (NSF0512A): televizor, telecomanda, memorie putina, fara cache pe disc.
+# Locul: /usr/share/netsurf/Choices; ~/.netsurf/Choices (daca exista) are intaietate; lansatorul din enigma2 mai da
+# pe linia de comanda limba (accept_language) si JavaScript (--enable_javascript=0|1).
+homepage_url:https://stb.hdsatelit.com/
+search_url_bar:1
+search_provider:0
+fb_osk:1
+fb_history_thumbnails:0
+fb_toolbar_size:36
+fb_furniture_size:22
+fb_toolbar_layout:bfsrutc
+fb_font_cachesize:512
+font_size:140
+font_min_size:110
+memory_cache_size:2097152
+disc_cache_size:0
+enable_javascript:0
+animate_images:0
+max_fetchers:8
+max_fetchers_per_host:3
+max_cached_fetch_handles:2
+ca_bundle:/etc/ssl/certs/ca-certificates.crt
+cookie_file:/home/root/.netsurf/Cookies
+cookie_jar:/home/root/.netsurf/Cookies
+accept_language:ro, en

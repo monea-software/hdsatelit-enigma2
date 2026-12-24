@@ -903,7 +903,7 @@ int ePicLoad::startThread(int what, const char *file, int x, int y, bool async)
 	int file_id = -1;
 	unsigned char id[12];
 	int fd = ::open(file, O_RDONLY);
-	if (fd == -1) { eDebug("[Picload] open %s: errno %d", file, errno); return 1; }
+	if (fd == -1) return 1;
 	ssize_t id_len = ::read(fd, id, sizeof(id));
 	::close(fd);
 	if (id_len < 10)

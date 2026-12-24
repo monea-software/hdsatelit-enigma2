@@ -1,0 +1,73 @@
+From: Monea Software <contact@moneasoftware.com>
+Subject: [PATCH] dash: accept duration hours beyond a calendar day
+
+XML duration components are elapsed time, not the hour of a day. Keep the
+existing checked accumulation and reject numeric component overflow before
+conversion to the parser integer type.
+
+Upstream-Status: Pending
+
+--- a/ext/dash/gstxmlhelper.c
++++ b/ext/dash/gstxmlhelper.c
+@@ -19,6 +19,7 @@
+  *
+  */
+ 
++#include <errno.h>
+ #include "gstxmlhelper.h"
+ 
+ #define XML_HELPER_MINUTE_TO_SEC       60
+@@ -81,7 +82,9 @@
+ static gboolean
+ _mpd_helper_parse_duration (const char *str, guint64 * value)
+ {
+-  gint ret, len, pos, posT;
++  gint len, pos, posT;
++  gchar *end;
++  guint64 component;
+   gint years = -1, months = -1, days = -1, hours = -1, minutes = -1, seconds =
+       -1, decimals = -1, read;
+   gboolean have_ms = FALSE;
+@@ -118,11 +121,13 @@
+     do {
+       GST_TRACE ("parsing substring %s", str);
+       pos = strcspn (str, "YMD");
+-      ret = sscanf (str, "%u", &read);
+-      if (ret != 1) {
++      errno = 0;
++      component = g_ascii_strtoull (str, &end, 10);
++      if (end == str || component > G_MAXINT || errno == ERANGE) {
+         GST_WARNING ("can not read integer value from string %s!", str);
+         goto error;
+       }
++      read = (gint) component;
+       switch (str[pos]) {
+         case 'Y':
+           if (years != -1 || months != -1 || days != -1) {
+@@ -184,11 +189,13 @@
+     do {
+       GST_TRACE ("parsing substring %s", str);
+       pos = strcspn (str, "HMS,.");
+-      ret = sscanf (str, "%u", &read);
+-      if (ret != 1) {
++      errno = 0;
++      component = g_ascii_strtoull (str, &end, 10);
++      if (end == str || component > G_MAXINT || errno == ERANGE) {
+         GST_WARNING ("can not read integer value from string %s!", str);
+         goto error;
+       }
++      read = (gint) component;
+       switch (str[pos]) {
+         case 'H':
+           if (hours != -1 || minutes != -1 || seconds != -1) {
+@@ -196,10 +203,6 @@
+             goto error;
+           }
+           hours = read;
+-          if (hours >= 24) {
+-            GST_WARNING ("Hour out of range");
+-            goto error;
+-          }
+           break;
+         case 'M':
+           if (minutes != -1 || seconds != -1) {

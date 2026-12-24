@@ -1,0 +1,130 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "zgemmah2s",
+ "generated_by": "pregateste-vendor-zgemma.py + fa-catalog-vendor.py Model (ZGA0412A); referinta din surse, radacina imaginii nu e citita; fara imagine construita",
+ "bootstrap": {
+  "rootfs_read": false,
+  "manifest_read": false,
+  "pkgdata_read": false,
+  "coverage_required": "fa-catalog-vendor.py --acoperire pe prima constructie reala"
+ },
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [],
+ "sources": [
+  {
+   "package": "airdigital-dvb-modules-h3",
+   "kind": "dl",
+   "name": "h3-drivers-4.10.12-20180830.zip",
+   "sha256": "36c8c030175ee888e56fa079dacc688cc718646d4c42cbee04ed1d0b1df7f9c3",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h3.bb"
+  },
+  {
+   "package": "firmware-mn8847x",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb"
+  }
+ ],
+ "packages": {
+  "airdigital-dvb-modules-h3": {
+   "source_sha256": "36c8c030175ee888e56fa079dacc688cc718646d4c42cbee04ed1d0b1df7f9c3",
+   "source": "h3-drivers-4.10.12-20180830.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h3.bb",
+   "version": "4.10.12+20180830-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h3.bb",
+     "sha256": "abb14b8d1f9afcb63a3bb60e54c7e456fea992b9bb6693544b39f73aeb24f37e"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "firmware-mn8847x": {
+   "source_sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+   "version": "1.0-r0.hds1",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+     "sha256": "736fa9c2ac8313a12d550ad607697c78a6d70110757d5575052f46d7f514a1dd"
+    },
+    {
+     "path": "recipes-local/firmware-mn8847x/firmware-mn8847x.bbappend",
+     "sha256": "f30c7fdad8d931f09f01ba9b0c6473306f4e2b70e947bc4772c2d57645600927"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  }
+ },
+ "files": [
+  {
+   "path": "/etc/modules-load.d/_zgemmah2s.conf",
+   "package": "airdigital-dvb-modules-h3",
+   "source": "do_install din airdigital-dvb-modules.inc: echo ${MACHINE_DRIVER}_1.._4 >> _${MACHINEBUILD}.conf (MACHINE_DRIVER h3, MACHINEBUILD zgemmah2s)",
+   "algorithm": "sha256",
+   "hash": "b3142e7983eb24845aa2567888466c0def8a7655df8b15115f2e21fa384fff0a"
+  },
+  {
+   "path": "/lib/modules/4.10.12/extra/h3_1.ko",
+   "package": "airdigital-dvb-modules-h3",
+   "source": "h3-drivers-4.10.12-20180830.zip:h3_1.ko",
+   "algorithm": "sha256",
+   "hash": "c1f3d2983dcd988ebf79d9d48ab9edcb5649e1dc0e8159dc22e4866f2da53a91"
+  },
+  {
+   "path": "/lib/modules/4.10.12/extra/h3_2.ko",
+   "package": "airdigital-dvb-modules-h3",
+   "source": "h3-drivers-4.10.12-20180830.zip:h3_2.ko",
+   "algorithm": "sha256",
+   "hash": "5a1ffe842bac1acce20678c3f4874dccea96225ae4d0a11c36b6b893108318e0"
+  },
+  {
+   "path": "/lib/modules/4.10.12/extra/h3_3.ko",
+   "package": "airdigital-dvb-modules-h3",
+   "source": "h3-drivers-4.10.12-20180830.zip:h3_3.ko",
+   "algorithm": "sha256",
+   "hash": "ca4cad4e90979c35a1cf66b6f4e6f49e92d9e11038e4ea91d1e3674b029bd761"
+  },
+  {
+   "path": "/lib/modules/4.10.12/extra/h3_4.ko",
+   "package": "airdigital-dvb-modules-h3",
+   "source": "h3-drivers-4.10.12-20180830.zip:h3_4.ko",
+   "algorithm": "sha256",
+   "hash": "452c65db4fb9d5ddda6bfd11b58c67e3db82ce9aaeda8130705e8cd51e9e1039"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88472-02.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:dvb-demod-mn88472-02.fw",
+   "algorithm": "sha256",
+   "hash": "7c5f7cd2675d0c69cae61bc4f0a442d9a0f7907fdc16fbd4c2ca34ab6c8cb94e"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88473-01.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/firmware/mn88472.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88472.fw",
+   "algorithm": "sha256",
+   "hash": "42845f794903eed6a4fd2c5628655dd258cac1c99cc9ba83af5f0adb575d9e19"
+  },
+  {
+   "path": "/lib/firmware/mn88473.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  }
+ ]
+}

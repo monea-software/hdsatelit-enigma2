@@ -1,0 +1,29 @@
+Subject: [PATCH] dvbaudiosink: accept standard PCM rates before the board
+
+AC-4 on the DVB-I UHD sample decodes to 51200 Hz. The SF8008 driver
+accepts that header but its output clock needs a standard rate. Advertise
+only 32/44.1/48 kHz for raw audio, so playsink negotiates audioresample
+before this sink in both enigma2 and gstplayer. Compressed caps are kept
+unchanged, including AAC and Dolby on boards with those decoders.
+
+Upstream-Status: Inappropriate [HD Satelit receiver audio clock]
+---
+diff --git a/gstdvbaudiosink.c b/gstdvbaudiosink.c
+--- a/gstdvbaudiosink.c
++++ b/gstdvbaudiosink.c
+@@ -196,6 +196,6 @@
+ 		"format = (string) { "GST_AUDIO_NE(S32)", "GST_AUDIO_NE(S24)", "GST_AUDIO_NE(S16)", S8, "GST_AUDIO_NE(U32)", "GST_AUDIO_NE(U24)", "GST_AUDIO_NE(U16)", U8 }, " \
+ 		"layout = (string) { interleaved, non-interleaved }, " \
+-		"rate = (int) [ 1, 48000 ], " "channels = (int) [ 1, 2 ]; "
++		"rate = (int) { 32000, 44100, 48000 }, " "channels = (int) [ 1, 2 ]; "
+ #else
+ #define PCMCAPS \
+ 		"audio/x-raw, " \
+@@ -203,6 +203,6 @@
+ 		"format = (string) { "GST_AUDIO_NE(S32)", "GST_AUDIO_NE(S24)", "GST_AUDIO_NE(S16)", S8, "GST_AUDIO_NE(U32)", "GST_AUDIO_NE(U24)", "GST_AUDIO_NE(U16)", U8 }, " \
+ 		"layout = (string) { interleaved, non-interleaved }, " \
+-		"rate = (int) [ 1, MAX ], " "channels = (int) [ 1, 2 ]; "
++		"rate = (int) { 32000, 44100, 48000 }, " "channels = (int) [ 1, 2 ]; "
+ #endif
+ 
+ static GstStaticPadTemplate sink_factory =

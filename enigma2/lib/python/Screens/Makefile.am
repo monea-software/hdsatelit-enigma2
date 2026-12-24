@@ -102,10 +102,6 @@ hds_lib_python_Screens_install_PYTHON += \
 	lib/python/Screens/HdsCautaGhid.py \
 	lib/python/Screens/HdsHbbtvExtern.py \
 	lib/python/Screens/HdsTelecomandaIR.py
-
-hds_lib_python_Screens_install_PYTHON += lib/python/Screens/HdsSetariAplicatie.py
-hds_lib_python_Screens_install_PYTHON += lib/python/Screens/HdsInstalareDisc.py
-hds_lib_python_Screens_install_PYTHON += lib/python/Screens/HdsTunerePC.py
 hds_lib_python_Screens_install_PYTHON += lib/python/Screens/HdsTailscale.py
 hds_lib_python_Screens_install_PYTHON += lib/python/Screens/HdsZeroTier.py
 hds_lib_python_Screens_install_PYTHON += lib/python/Screens/HdsReteaPrivata.py

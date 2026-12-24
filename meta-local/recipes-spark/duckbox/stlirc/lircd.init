@@ -1,0 +1,67 @@
+#!/bin/sh
+# /etc/init.d/lircd pentru placa spark (stlirc 0.9.0, recipes-spark/duckbox/stlirc_0.9.0.bb).
+# SPK0512C, 06.12.2026, scris din nou: telecomanda dupa receptor, ca imaginea de pe receptorul testerului (S 8120 are
+# /etc/lircd.conf si /etc/lircd.conf.09_00_07, _08, _0B, _0D, _1D; conversatia privata 9, mesajul 66).
+# U-Boot-ul Spark scrie in linia de comanda a nucleului STB_ID=<id> sau numai ethaddr:<adresa placii de retea>; primii trei
+# octeti sunt id-ul producatorului (din adresa, 24 in fata se citeste 09). Daca exista /etc/lircd.conf.<id> (de pilda
+# 09_00_0B, Galaxy Innovations S 8120), lircd il citeste pe el; altfel /etc/lircd.conf, cu toate telecomenzile Spark stiute.
+# LIRCD_CMDLINE si LIRCD_ETC schimba numai locul fisierelor, pentru proba de pe PC (teste/test_spk0512c_wlad_spark.py).
+LINIE=${LIRCD_CMDLINE:-/proc/cmdline}
+ETC=${LIRCD_ETC:-/etc}
+
+id_producator() {
+	l=" $(cat "$LINIE" 2>/dev/null) "
+	case "$l" in
+		*" STB_ID="*) v=${l#* STB_ID=} ;;
+		*"ethaddr:"*) v=${l#*ethaddr:}; case "$v" in 24:*) v=09${v#24} ;; esac ;;
+		*) return 0 ;;
+	esac
+	v=$(echo "${v%% *}" | cut -c1-8 | tr ':' '_')
+	case "$v" in
+		[0-9A-Fa-f][0-9A-Fa-f]_[0-9A-Fa-f][0-9A-Fa-f]_[0-9A-Fa-f][0-9A-Fa-f]) echo "$v" ;;
+	esac
+}
+
+alege_config() {
+	id=$(id_producator)
+	if [ -n "$id" ] && [ -f "$ETC/lircd.conf.$id" ]; then
+		echo "$ETC/lircd.conf.$id"
+	elif [ -f "$ETC/lircd.conf" ]; then
+		echo "$ETC/lircd.conf"
+	fi
+}
+
+case "$1" in
+	alege)
+		alege_config
+		;;
+	start)
+		test -x /usr/sbin/lircd || exit 0
+		CONF=$(alege_config)
+		[ -n "$CONF" ] || exit 0
+		test -d /var/run/lirc || mkdir -p /var/run/lirc
+		test -e /dev/lirc || ln -s lirc0 /dev/lirc
+		echo -n "Starting lirc daemon: lircd ($CONF)"
+		start-stop-daemon --start --quiet --exec /usr/sbin/lircd -- -u --device=/dev/lirc0 "$CONF"
+		echo "."
+		;;
+	stop)
+		echo -n "Stopping lirc daemon: lircd"
+		start-stop-daemon --stop --quiet --exec /usr/sbin/lircd
+		echo "."
+		;;
+	reload|force-reload)
+		start-stop-daemon --stop --quiet --signal 1 --exec /usr/sbin/lircd
+		;;
+	restart)
+		$0 stop
+		sleep 1
+		$0 start
+		;;
+	*)
+		echo "Usage: /etc/init.d/lircd {start|stop|reload|restart|force-reload}"
+		exit 1
+		;;
+esac
+
+exit 0

@@ -1,0 +1,64 @@
+From dbb93aef7706fd6a1a80f038c9b4e02a0f4c0126 Mon Sep 17 00:00:00 2001
+From: Monea Software <noreply@hdsatelit.com>
+Date: Sun, 20 Dec 2026 19:25:19 +0200
+Subject: [PATCH] arm64: dts: rockchip: add HK1 RBOX R1 (RK3318)
+
+The HK1 RBOX R1 TV box is wired like the A95X Z2 board (read from its
+Android tree): include rk3318-a95x-z2.dts and set the model and the
+active-high power LED of the box.
+
+Upstream-Status: Pending
+---
+ arch/arm64/boot/dts/rockchip/Makefile         |  1 +
+ .../boot/dts/rockchip/rk3318-hk1-rbox-r1.dts  | 27 +++++++++++++++++++
+ 2 files changed, 28 insertions(+)
+ create mode 100644 arch/arm64/boot/dts/rockchip/rk3318-hk1-rbox-r1.dts
+
+diff --git a/arch/arm64/boot/dts/rockchip/Makefile b/arch/arm64/boot/dts/rockchip/Makefile
+index ad684e3..d405991 100644
+--- a/arch/arm64/boot/dts/rockchip/Makefile
++++ b/arch/arm64/boot/dts/rockchip/Makefile
+@@ -20,6 +20,7 @@ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3308-rock-pi-s.dtb
+ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3308-rock-s0.dtb
+ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3308-sakurapi-rk3308b.dtb
+ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3318-a95x-z2.dtb
++dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3318-hk1-rbox-r1.dtb
+ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3326-anbernic-rg351m.dtb
+ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3326-anbernic-rg351v.dtb
+ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3326-gameforce-chi.dtb
+diff --git a/arch/arm64/boot/dts/rockchip/rk3318-hk1-rbox-r1.dts b/arch/arm64/boot/dts/rockchip/rk3318-hk1-rbox-r1.dts
+new file mode 100644
+index 0000000..9f4e6ea
+--- /dev/null
++++ b/arch/arm64/boot/dts/rockchip/rk3318-hk1-rbox-r1.dts
+@@ -0,0 +1,27 @@
++// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
++/*
++ * HK1 RBOX R1 (Rockchip RK3318, 4 GB LPDDR3, 64 GB eMMC, Broadcom BCM4334 SDIO Wi-Fi).
++ * Read from the Android 10 tree of the box (boot.img v2): the power, SDIO, USB VBUS, IR, LED, IO domain and
++ * PWM regulator wiring is the one of the A95X Z2 board, so this tree includes it. Differences of the box:
++ * the power LED is active high and starts on.
++ */
++
++#include "rk3318-a95x-z2.dts"
++
++/ {
++	model = "HK1 RBOX R1";
++	compatible = "hk1,rbox-r1", "rockchip,rk3318";
++};
++
++&cyx_led {
++	gpios = <&gpio2 RK_PC7 GPIO_ACTIVE_HIGH>;
++	label = "power";
++	default-state = "on";
++};
++
++/* "reboot maskrom" (hds-maskrom): the DDR init of the box finds this value after the reset and goes back to the BootROM USB mode */
++&grf {
++	reboot-mode {
++		mode-maskrom = <0xef08a53c>;
++	};
++};
+-- 
+2.53.0
+

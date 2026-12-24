@@ -125,12 +125,6 @@ def _t(text):
 		return text
 
 _server_pornit = None  # keep IListeningPort object so we don't start twice
-def _adresaAscultare():
-	"""WIN1112E: the address the web interface listens on. All interfaces by default (the receiver is visible from the
-	network); with HDS_ASCULTA_ADRESA=127.0.0.1 (the tests on the computer, the launcher of a test) only local."""
-	return os.environ.get("HDS_ASCULTA_ADRESA", "")
-
-
 _server_8080 = None  # port 8080 that points to 80 (only when interface listens on 80)
 _port_folosit = None  # port on which interface listens after startup (80, or 8080 when 80 was occupied)
 # interface port: 80 default; 8080 only if 80 is held by another program (or chosen specifically in settings)
@@ -4392,13 +4386,6 @@ def _construiesteResurse():
 	# board quality block adjustments, half-screen comparison, and HDR output (with the prompt on the TV).
 	from . import calitate_imagine_web
 	_CALITATE, _CALITATE_PAGINA = calitate_imagine_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
-	_SETARI_APLICATIE, _SETARI_APLICATIE_PAGINA = _ruteAmanate(
-		'setari_aplicatie_web', (b'application-settings', b'application-settings-set'),
-		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	# PCP1312A: perechea ecranului „Tunerele calculatorului” (Screens/HdsTunerePC.py), numai pe HD Satelit OS / Linux
-	_TUNERE_PC, _TUNERE_PC_PAGINA = _ruteAmanate(
-		'tunere_pc_web', (b'computer-tuners', b'computer-tuners-report', b'computer-tuners-repair'),
-		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- menu language (limba_interfata_web.py)
 	# Pair of the language screen on the TV (Screens/LanguageSelection.py): same list and same change.
 	_LIMBA_INTERFATA, _LIMBA_INTERFATA_PAGINA = _ruteAmanate(
@@ -4831,7 +4818,7 @@ def _construiesteResurse():
 			for nume_ruta, resursa in _IMAGINE_ONLINE.items():
 				self.putChild(nume_ruta, resursa)
 			# languages, remote controls, menu, settings from setup.xml, information
-			for rute_lot in (_LIMBI, _SETARI_APLICATIE, _TUNERE_PC, _LIMBA_INTERFATA, _STOCARE, _MONTARE, _LOCURI_RETEA, _TELECOMENZI, _MENIU, _RECUPERARE, _SETARI, _INFORMATII, _CANALE, _IPTV_CLASIC, _EDITOR_CANALE, _TEMPORIZATOARE, _SUBTITRARI_FILM, _FILME, _DESCARCARE, _RADIO, _PAZA_MODEL, _ACTUALIZARE, _ACTUALIZARI, _PARTEA_DOUA, _LICENTE, _OCR_LIMBI, _EGALIZATOR, _ACCES_SSH, _TERMINAL, _DABT2, _STANDBY_TV, _CULEGERE_CANALE, _CAUTA_SETARI, _NAVIGATOR, _APLICATII_TV, _OARBA):
+			for rute_lot in (_LIMBI, _LIMBA_INTERFATA, _STOCARE, _MONTARE, _LOCURI_RETEA, _TELECOMENZI, _MENIU, _RECUPERARE, _SETARI, _INFORMATII, _CANALE, _IPTV_CLASIC, _EDITOR_CANALE, _TEMPORIZATOARE, _SUBTITRARI_FILM, _FILME, _DESCARCARE, _RADIO, _PAZA_MODEL, _ACTUALIZARE, _ACTUALIZARI, _PARTEA_DOUA, _LICENTE, _OCR_LIMBI, _EGALIZATOR, _ACCES_SSH, _TERMINAL, _DABT2, _STANDBY_TV, _CULEGERE_CANALE, _CAUTA_SETARI, _NAVIGATOR, _APLICATII_TV, _OARBA):
 				for nume_ruta, resursa in rute_lot.items():
 					self.putChild(nume_ruta, resursa)
 			self.putChild(b"portal", _PORTAL[b"portal"])
@@ -4959,8 +4946,6 @@ def _construiesteResurse():
 			self.putChild(b"favicon.ico", FaviconResource())
 			# skin fonts for the page frame (cadru_web.py), no gate, like the icon
 			self.putChild(b"frame", _CADRU)
-			self.putChild(b"application-settings", _SETARI_APLICATIE_PAGINA)
-			self.putChild(b"computer-tuners", _TUNERE_PC_PAGINA)
 			self.putChild(b"language-interface", _LIMBA_INTERFATA_PAGINA)
 			self.putChild(b"storage", _STOCARE_PAGINA)
 			self.putChild(b"mount-disks", _MONTARE_PAGINA)
@@ -5378,14 +5363,14 @@ def porneste(reason, session=None, **kwargs):
 		radacina = _construiesteResurse()
 		port = config.plugins.hdswebcontrol.port.value
 		try:
-			_server_pornit = reactor.listenTCP(port, _construiesteServer(radacina), interface=_adresaAscultare())
+			_server_pornit = reactor.listenTCP(port, _construiesteServer(radacina))
 		except Exception as eroare:
 			if port != PORT_IMPLICIT:
 				raise
 			# port 80 is held by another program (e.g., a web interface installed by the user): interface switches to 8080
 			_jurnal("portul %d e ocupat (%s), pornesc pe %d" % (port, eroare, PORT_REZERVA))
 			port = PORT_REZERVA
-			_server_pornit = reactor.listenTCP(port, _construiesteServer(radacina), interface=_adresaAscultare())
+			_server_pornit = reactor.listenTCP(port, _construiesteServer(radacina))
 		_jurnal("pornit pe portul %d" % port)
 		_port_folosit = port
 		_scriePortulAcum(port)
@@ -5463,7 +5448,7 @@ def _pornesteTrimitereaDin8080():
 				return "Interfața web a receptorului e acum pe portul 80.\n".encode("utf-8")
 
 		# same factory as the interface server: request body limited (MAX_CORP_CERERE) and Host header gate
-		_server_8080 = reactor.listenTCP(PORT_REZERVA, _construiesteServer(_Trimite()), interface=_adresaAscultare())
+		_server_8080 = reactor.listenTCP(PORT_REZERVA, _construiesteServer(_Trimite()))
 		_jurnal("portul %d trimite spre %d" % (PORT_REZERVA, PORT_IMPLICIT))
 	except Exception as eroare:
 		_jurnal("portul %d nu trimite spre %d: %s" % (PORT_REZERVA, PORT_IMPLICIT, eroare))

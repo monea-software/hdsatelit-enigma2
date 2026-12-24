@@ -16,7 +16,7 @@ Imaginea gata construită și pașii de instalare de pe stick: https://stb.hdsat
 | `skin/usr/` | skinul HDSatelit (rețeta `hdsatelit-skin`) |
 
 Sunt fișierele din care s-a construit versiunea 0.8.2. Arborele git al dosarului `enigma2/` este
-`829ca632922afd392c5ee624ca53ff98675f3c95`, același cu cel construit (`git rev-parse HEAD:enigma2`). Depozitul are câte un comit pe versiune.
+`99548bdff9f4097304e272a75254eb500e511d1e`, același cu cel construit (`git rev-parse HEAD:enigma2`). Depozitul are câte un comit pe versiune.
 
 ## Construirea
 
@@ -138,7 +138,7 @@ https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `829ca632922afd392c5ee624ca53ff98675f3c95`,
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `99548bdff9f4097304e272a75254eb500e511d1e`,
 the same as the one that was built (`git rev-parse HEAD:enigma2`). The repository has one commit per version.
 
 ## Building
@@ -293,8 +293,8 @@ contact@hdsatelit.com
 | `sf8008` | `sf8008` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `sf8008m` | `sf8008m` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `spark` | `spark` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `starnet-twin4000` | `starnet-twin4000` | `v0.8.2-starnet-twin4000` | `c90c7a7051ce` | `6da97fc4fe2c` |
-| `starnet_twin4000` | `starnet_twin4000` | `v0.8.2-starnet-twin4000` | `c90c7a7051ce` | `6da97fc4fe2c` |
+| `starnet-twin4000` | `starnet-twin4000` | `v0.8.2-starnet-twin4000-r2` | `c90c7a7051ce` | `6925a2fc1489` |
+| `starnet_twin4000` | `starnet_twin4000` | `v0.8.2-starnet-twin4000-r2` | `c90c7a7051ce` | `6925a2fc1489` |
 | `u53` | `u53` | `v0.8.1-strat-c7a27b94ba42` | `f378e3981e2e` | `c7a27b94ba42` |
 | `u57` | `u57` | `v0.8.2-u57` | `c90c7a7051ce` | `b69c082661d7` |
 | `u571` | `u571` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -335,8 +335,8 @@ contact@hdsatelit.com
 
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
-| `enigma2` | `829ca632922afd392c5ee624ca53ff98675f3c95` |
-| `meta-local` | `fara` |
+| `enigma2` | `99548bdff9f4097304e272a75254eb500e511d1e` |
+| `meta-local` | `92f7a7f68c871dd7964dd03d55af367a1c1e1353` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

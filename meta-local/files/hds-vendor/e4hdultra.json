@@ -1,0 +1,202 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "e4hdultra",
+ "generated_by": "pregateste-vendor-surse.py + fa-catalog-vendor.py Model; referinta din surse, radacina imaginii nu e citita; fara imagine construita",
+ "bootstrap": {
+  "rootfs_read": false,
+  "manifest_read": false,
+  "pkgdata_read": false,
+  "coverage_required": "fa-catalog-vendor.py --acoperire pe prima constructie reala"
+ },
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [],
+ "sources": [
+  {
+   "package": "ceryon-dvb-modules-e4hd",
+   "kind": "dl",
+   "name": "e4hd-drivers-4.10.12-20250429.zip",
+   "sha256": "ab0a6a95d98479d4258bae98a53513bb59539e180c47e621d4e95acc66b23041",
+   "recipe": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-drivers/ceryon-dvb-modules-e4hd.bb"
+  },
+  {
+   "package": "ceryon-v3ddriver-8100s",
+   "kind": "dl",
+   "name": "8100s-v3ddriver-20250217.zip",
+   "sha256": "fc06f47c9791c3aea0d696e1c04e2a2af950beca493bcfa563968b94d23d1a19",
+   "recipe": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-graphics/libgles/ceryon-v3ddriver-8100s.bb"
+  }
+ ],
+ "packages": {
+  "ceryon-dvb-modules-e4hd": {
+   "source_sha256": "ab0a6a95d98479d4258bae98a53513bb59539e180c47e621d4e95acc66b23041",
+   "source": "e4hd-drivers-4.10.12-20250429.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-drivers/ceryon-dvb-modules-e4hd.bb",
+   "version": "4.10.12+20250429-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-drivers/ceryon-dvb-modules-e4hd.bb",
+     "sha256": "26d4cb1ea735af0435b3b4b1fd1accc648dbb92c8f27cc1c92819f9033f046be"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "ceryon-v3ddriver-8100s": {
+   "source_sha256": "fc06f47c9791c3aea0d696e1c04e2a2af950beca493bcfa563968b94d23d1a19",
+   "source": "8100s-v3ddriver-20250217.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-graphics/libgles/ceryon-v3ddriver-8100s.bb",
+   "version": "20250217-r2",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-graphics/libgles/ceryon-v3ddriver-8100s.bb",
+     "sha256": "8149613eeda8001e37d519d4e821c60923782ad0a5bf800a291eadb8f98d80a3"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  }
+ },
+ "files": [
+  {
+   "path": "/etc/modules-load.d/_e4hd.conf",
+   "package": "ceryon-dvb-modules-e4hd",
+   "source": "do_install from ceryon-dvb-modules-oem.inc: echo ${MACHINE_DRIVER}_1.._4 >> _${MACHINE_DRIVER}.conf",
+   "algorithm": "sha256",
+   "hash": "9e8ea02de57aabe3109b861c85ddca7bb7663adeacd09a2e2d6d55d2f238f896"
+  },
+  {
+   "path": "/lib/modules/4.10.12/extra/e4hd_1.ko",
+   "package": "ceryon-dvb-modules-e4hd",
+   "source": "e4hd-drivers-4.10.12-20250429.zip:e4hd_1.ko",
+   "algorithm": "sha256",
+   "hash": "150d703c0381d8c36be477526aa2d94dc98196589fd9978d6486bd88dcf928c8"
+  },
+  {
+   "path": "/lib/modules/4.10.12/extra/e4hd_2.ko",
+   "package": "ceryon-dvb-modules-e4hd",
+   "source": "e4hd-drivers-4.10.12-20250429.zip:e4hd_2.ko",
+   "algorithm": "sha256",
+   "hash": "706cd64f5e5979c889f48322ca3414cfe97e8a7b8a1602b26be3249aca286b40"
+  },
+  {
+   "path": "/lib/modules/4.10.12/extra/e4hd_3.ko",
+   "package": "ceryon-dvb-modules-e4hd",
+   "source": "e4hd-drivers-4.10.12-20250429.zip:e4hd_3.ko",
+   "algorithm": "sha256",
+   "hash": "0bb8dbd04eac07c91744d4729dbe48d3bfed88d6984bc73a857c12201ee14c8f"
+  },
+  {
+   "path": "/lib/modules/4.10.12/extra/e4hd_4.ko",
+   "package": "ceryon-dvb-modules-e4hd",
+   "source": "e4hd-drivers-4.10.12-20250429.zip:e4hd_4.ko",
+   "algorithm": "sha256",
+   "hash": "3f4495c468491a6e90766cf378af3fea5da698c9e8197c584198d1f39fc54424"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "ceryon-v3ddriver-8100s",
+   "source": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-graphics/libgles/ceryon-v3ddriver-8100s.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libEGL.so.1"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1",
+   "package": "ceryon-v3ddriver-8100s",
+   "source": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-graphics/libgles/ceryon-v3ddriver-8100s.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libEGL.so.1.4"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1.4",
+   "package": "ceryon-v3ddriver-8100s",
+   "source": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-graphics/libgles/ceryon-v3ddriver-8100s.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so",
+   "package": "ceryon-v3ddriver-8100s",
+   "source": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-graphics/libgles/ceryon-v3ddriver-8100s.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1",
+   "package": "ceryon-v3ddriver-8100s",
+   "source": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-graphics/libgles/ceryon-v3ddriver-8100s.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1.1",
+   "package": "ceryon-v3ddriver-8100s",
+   "source": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-graphics/libgles/ceryon-v3ddriver-8100s.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "ceryon-v3ddriver-8100s",
+   "source": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-graphics/libgles/ceryon-v3ddriver-8100s.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2",
+   "package": "ceryon-v3ddriver-8100s",
+   "source": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-graphics/libgles/ceryon-v3ddriver-8100s.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2.0"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2.0",
+   "package": "ceryon-v3ddriver-8100s",
+   "source": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-graphics/libgles/ceryon-v3ddriver-8100s.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libgbm.so",
+   "package": "ceryon-v3ddriver-8100s",
+   "source": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-graphics/libgles/ceryon-v3ddriver-8100s.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libgbm.so.1"
+  },
+  {
+   "path": "/usr/lib/libgbm.so.1",
+   "package": "ceryon-v3ddriver-8100s",
+   "source": "meta-oe-alliance/meta-brands/meta-ceryon/recipes-graphics/libgles/ceryon-v3ddriver-8100s.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libnexus.so",
+   "package": "ceryon-v3ddriver-8100s",
+   "source": "8100s-v3ddriver-20250217.zip:libnexus.so",
+   "algorithm": "sha256",
+   "hash": "795d243ee8b88606ac9d36826106cfd78eabd642a0318f29eddfa5b89ad3a8c4"
+  },
+  {
+   "path": "/usr/lib/libnxpl.so",
+   "package": "ceryon-v3ddriver-8100s",
+   "source": "8100s-v3ddriver-20250217.zip:libnxpl.so",
+   "algorithm": "sha256",
+   "hash": "a125b583e85bd2fbdeb69a4f52095752a51ac97702aa3ed1c932151d9c4bf449"
+  },
+  {
+   "path": "/usr/lib/libv3ddriver.so",
+   "package": "ceryon-v3ddriver-8100s",
+   "source": "8100s-v3ddriver-20250217.zip:libv3ddriver.so",
+   "algorithm": "sha256",
+   "hash": "6c3ef21164c72179ad76daf413d00d9e7105da9278816745b082fa084809405e",
+   "exception": {
+    "reason": "OE-Alliance recipe ceryon-v3ddriver.inc: patchelf --set-soname libv3ddriver.so",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-ceryon/recipes-graphics/libgles/ceryon-v3ddriver.inc (sha256 bb62e01fe8d53b046e55951a494b872a24f7f2d6f6bdba370577772cddf20c15); patchelf-native 0.19.2 (openembedded-core ae5caface, builds/hds070/sf8008/tmp/sysroots-components/x86_64/patchelf-native/usr/bin/patchelf, sha256 9fb24af2415a5b79f89e84b52a2f06ef3500bcac17b5dcce452ebc623c0edbc3)",
+    "algorithm": "sha256",
+    "hash": "9fb23e5ef388a047c17a167db803a1ce1b1a5c508ba5fe53c088d2bf01ce65a2"
+   }
+  }
+ ]
+}

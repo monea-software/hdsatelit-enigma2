@@ -1,0 +1,21 @@
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+# BSP: OE-Alliance 87fb811889 meta-dream dm820.conf, kernel 3.4-4.0, BCM7435.
+# Masuratori AS210, Atef, 25.11: model dm820, eMMC p1 / si p2 /data;
+# cmdline root=/dev/mmcblk0p1 rootfstype=ext4; panou 96x64 RGB565_BE.
+# kernel_kib=0: nucleul este fisier /boot/vmlinux.bin in p1, nu partitie bruta.
+# confirmat=nu: constructia oficiala completa nu a pornit inca din flash.
+format=1
+distro=hdsatelit
+model=Dreambox DM820
+machine=dm820
+machinebuild=dm820
+chip=-
+boxtype=dm820
+hw=-
+partitions=-
+kernel_part=mmcblk0p1
+kernel_kib=0
+rootfs_part=mmcblk0p1
+confirmat=nu
+familie=broadcom

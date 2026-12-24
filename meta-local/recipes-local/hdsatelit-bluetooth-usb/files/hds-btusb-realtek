@@ -1,0 +1,29 @@
+#!/bin/sh
+# Leaga la btusb o interfata Bluetooth USB pe care tabela btusb a nucleului n-o stie (BTF1512A: orice ID).
+# $1 = numele interfetei (ex. 1-1:1.0), din regula 98-hds-btusb-realtek.rules. Daca interfata are deja un driver
+# (btusb din tabela lui, ath3k, rtk_btusb...) nu se atinge: un ID dinamic ar trece inaintea tabelei si ar sterge
+# felul cipului (BTUSB_BCM_PATCHRAM, BTUSB_INTEL...).
+i=$1
+case "$i" in ''|*/*) exit 0 ;; esac
+c=/sys/bus/usb/devices/$i
+[ -d "$c" ] || exit 0
+# udev a pornit deja modulul dupa MODALIAS (80-drivers.rules); legarea se poate termina putin dupa
+n=0
+while [ ! -e "$c/driver" ] && [ $n -lt 10 ]; do
+    if [ $n -eq 0 ] && [ ! -d /sys/bus/usb/drivers/btusb ]; then
+        /sbin/modprobe btusb 2>/dev/null || :
+    fi
+    sleep 0.2 2>/dev/null || sleep 1
+    n=$((n + 1))
+done
+[ -e "$c/driver" ] && exit 0
+[ -w /sys/bus/usb/drivers/btusb/new_id ] || exit 0
+d=$(dirname "$(readlink -f "$c")")
+v=$(cat "$d/idVendor" 2>/dev/null)
+p=$(cat "$d/idProduct" 2>/dev/null)
+case "$v$p" in *[!0-9a-fA-F]*|'') exit 0 ;; esac
+# Campul e0 limiteaza ID-ul dinamic la clasa Bluetooth (interfata Wi-Fi a stickului combinat ramane a driverului ei).
+if ! grep -qi "^$v $p e0$" /sys/bus/usb/drivers/btusb/new_id 2>/dev/null; then
+    printf '%s %s e0\n' "$v" "$p" > /sys/bus/usb/drivers/btusb/new_id 2>/dev/null || :
+fi
+exit 0

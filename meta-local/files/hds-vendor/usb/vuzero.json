@@ -1,0 +1,239 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "vuzero",
+ "generated_by": "NMC2012A: NAND catalog plus the identical 3.13.5 Turbo sources and files from USB Solo SE",
+ "bootstrap": {
+  "rootfs_read": false,
+  "manifest_read": false,
+  "pkgdata_read": false,
+  "coverage_required": "fa-catalog-vendor.py --acoperire pe prima constructie reala"
+ },
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [],
+ "sources": [
+  {
+   "package": "vuplus-pau",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau/pau",
+   "sha256": "a766a812dd83ac763962c58d6dea0caae0caba93abbdbce5bd58b5a93f8b1bac",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau.bb"
+  },
+  {
+   "package": "vuplus-pau",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau/pau.sh",
+   "sha256": "a12d15e8cdc307dcdd87ab644c6aca5139572ab28f17bd66a37dc7ef209c1c91",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau.bb"
+  },
+  {
+   "package": "vuplus-dvb-modules-vuzero",
+   "kind": "dl",
+   "name": "vuplus-dvb-modules-vuzero-3.13.5-20190715.tar.gz",
+   "sha256": "99132a0f1321970efc726e6c4fd71fc237865347d9dd4bf3e365e817226b0349",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-drivers/vuplus-dvb-modules-vuzero.bb"
+  },
+  {
+   "package": "vuplus-tuner-turbo",
+   "kind": "dl",
+   "name": "vuplus_tuner_turbo_driver_3.13.5_20150303.tar.gz",
+   "sha256": "c35bacdaafd522f9fc07f51c0f016a48371457d9175c33ce1b3cd4c607c51174",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo_3.13.5.bb",
+   "sum_name": "driver"
+  },
+  {
+   "package": "vuplus-tuner-turbo",
+   "kind": "dl",
+   "name": "vuplus_tuner_turbo_bin_fw_20150303.tar.gz",
+   "sha256": "b39f0b38684c44a13dd62ac4286a4a73bcf74fd25a881ecfe97d292535163ca0",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo_3.13.5.bb",
+   "sum_name": "binfw"
+  },
+  {
+   "package": "vuplus-tuner-turbo2",
+   "kind": "dl",
+   "name": "vuplus_tuner_turbo2_driver_3.13.5_mipsel_20210205.tar.gz",
+   "sha256": "514967476ac33252a3adb0ea793e7c57002e17393bf92be75c27c969928db592",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo2_3.13.5.bb",
+   "sum_name": "driver"
+  },
+  {
+   "package": "vuplus-tuner-turbo2",
+   "kind": "dl",
+   "name": "vuplus_tuner_turbo2_bin_fw_mipsel_20210205.tar.gz",
+   "sha256": "85540afb31966978cafe765b304e66f1b7496fc656facf12d6da3eb2cad69093",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo2_3.13.5.bb",
+   "sum_name": "binfw"
+  }
+ ],
+ "packages": {
+  "vuplus-dvb-modules-vuzero": {
+   "source_sha256": "99132a0f1321970efc726e6c4fd71fc237865347d9dd4bf3e365e817226b0349",
+   "source": "vuplus-dvb-modules-vuzero-3.13.5-20190715.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-drivers/vuplus-dvb-modules-vuzero.bb",
+   "version": "3.13.5-r1",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-drivers/vuplus-dvb-modules-vuzero.bb",
+     "sha256": "4967fd46f1466247f1c9b6288598c5716a4beade380fdf07fe936ebe364ce45e"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "vuplus-pau": {
+   "source_sha256": "16afb3dde442be68376aea9d8ac64dcb57de9022ced3e83bed9da7b0fe2f92a9",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau/pau + meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau/pau.sh",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau.bb",
+   "version": "1.0-r2",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau.bb",
+     "sha256": "23aa4817cef42154947b918fd7f2f1ebe24a9f268d5267a99ddbd9c09fa62760"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "vuplus-tuner-turbo": {
+   "source_sha256": "1440b4f067dbbbf59ce7e5aaf83590e5186d184387a537cc3c593e3a33ee886a",
+   "source": "vuplus_tuner_turbo_driver_3.13.5_20150303.tar.gz + vuplus_tuner_turbo_bin_fw_20150303.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo_3.13.5.bb",
+   "version": "3.13.5-20150303"
+  },
+  "vuplus-tuner-turbo2": {
+   "source_sha256": "718b1a8dfe1d5d06a4f045b855f7525d9d6286f459e62d1ed9c5a06ca84695a5",
+   "source": "vuplus_tuner_turbo2_driver_3.13.5_mipsel_20210205.tar.gz + vuplus_tuner_turbo2_bin_fw_mipsel_20210205.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo2_3.13.5.bb",
+   "version": "3.13.5-20210205"
+  }
+ },
+ "files": [
+  {
+   "path": "/etc/init.d/vuplus-dvb-modules",
+   "package": "vuplus-dvb-modules-vuzero",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-drivers/vuplus-dvb-modules-vuzero/vuplus-dvb-modules.sysvinit",
+   "algorithm": "sha256",
+   "hash": "a75b971d2253a8760dc38e8f0064c6d708c3a84bb0dea183be33e2dce8226cab"
+  },
+  {
+   "path": "/lib/modules/3.13.5/extra/bcm_chp.ko",
+   "package": "vuplus-dvb-modules-vuzero",
+   "source": "vuplus-dvb-modules-vuzero-3.13.5-20190715.tar.gz:bcm_chp.ko",
+   "algorithm": "sha256",
+   "hash": "82e585bc5a84608238d9c5e90272f9427462cc1aa53a196c338ee011e5c7fe1e"
+  },
+  {
+   "path": "/lib/modules/3.13.5/extra/brcmfb.ko",
+   "package": "vuplus-dvb-modules-vuzero",
+   "source": "vuplus-dvb-modules-vuzero-3.13.5-20190715.tar.gz:brcmfb.ko",
+   "algorithm": "sha256",
+   "hash": "2e628a769af2d2c1802c531ef0e8bc2fdb7e406bf8bdf5a32c1a5fabc07cc4a9"
+  },
+  {
+   "path": "/lib/modules/3.13.5/extra/dvb-bcm7362.ko",
+   "package": "vuplus-dvb-modules-vuzero",
+   "source": "vuplus-dvb-modules-vuzero-3.13.5-20190715.tar.gz:dvb-bcm7362.ko",
+   "algorithm": "sha256",
+   "hash": "224846bff6a580e2ebdee4f998d1425e17cec2b872f87412280db56571789712"
+  },
+  {
+   "path": "/lib/modules/3.13.5/extra/dvb-bcm73625.ko",
+   "package": "vuplus-dvb-modules-vuzero",
+   "source": "vuplus-dvb-modules-vuzero-3.13.5-20190715.tar.gz:dvb-bcm73625.ko",
+   "algorithm": "sha256",
+   "hash": "90bbc0b248f65648a70e68eff8d57e190dab7487fdc31dc2cb36e57185c5b9d5"
+  },
+  {
+   "path": "/lib/modules/3.13.5/extra/fpga_directc.ko",
+   "package": "vuplus-dvb-modules-vuzero",
+   "source": "vuplus-dvb-modules-vuzero-3.13.5-20190715.tar.gz:fpga_directc.ko",
+   "algorithm": "sha256",
+   "hash": "b7a8fd5c3b0dfc7ceff2300ce6039f5a6c44a3b5fb87b541690fdcf1698b1e24"
+  },
+  {
+   "path": "/lib/modules/3.13.5/extra/procmk.ko",
+   "package": "vuplus-dvb-modules-vuzero",
+   "source": "vuplus-dvb-modules-vuzero-3.13.5-20190715.tar.gz:procmk.ko",
+   "algorithm": "sha256",
+   "hash": "32e734b9c16cde96f0c65686f7e8391fe3aee460a0ca758d3f28061214a544ee"
+  },
+  {
+   "path": "/etc/init.d/pau.sh",
+   "package": "vuplus-pau",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau/pau.sh",
+   "algorithm": "sha256",
+   "hash": "a12d15e8cdc307dcdd87ab644c6aca5139572ab28f17bd66a37dc7ef209c1c91"
+  },
+  {
+   "path": "/usr/bin/pau",
+   "package": "vuplus-pau",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau/pau",
+   "algorithm": "sha256",
+   "hash": "a766a812dd83ac763962c58d6dea0caae0caba93abbdbce5bd58b5a93f8b1bac",
+   "exception": {
+    "reason": "OE desparte depanarea si curata binarul la impachetare (reteta fara INHIBIT_PACKAGE_STRIP)",
+    "decision": "openembedded-core ae5caface meta/lib/oe/package.py (sha256 ce7e4ed332ed8cf6d3ee0567d6446dcc4d4e2ce2a2b0b59b7e40354414a60332) splitdebuginfo + runstrip; meta-oe-alliance 87fb81188 meta-oe/conf/layer.conf (sha256 6c06b895975102adf6ffedea7df7f6ce6e7a6e5df5d2cc0ab64ee7aeb5db2b38); mipsel-oe-linux-objcopy si -strip din hds070/vusolose (GNU strip (GNU Binutils) 2.47.20260726; sha256 131b66ff706868c550c365ab14e4fa9ef3a402f4df61cc6f9b8e96b1d53bcd43 / da28aeecdd9bd2b47809c50eb20b96a7176aa2c5ca1330a8d5f69a09446c136c)",
+    "algorithm": "sha256",
+    "hash": "dfdcc1466fe72611b26e4402288014980916141e95e9517fe696e72d26fa3510"
+   }
+  },
+  {
+   "path": "/lib/firmware/Vuplus_Turbo_USB_0101.fw",
+   "package": "vuplus-tuner-turbo",
+   "source": "vuplus_tuner_turbo_bin_fw_20150303.tar.gz:Vuplus_Turbo_USB_0101.fw",
+   "algorithm": "sha256",
+   "hash": "c46ac6f3dc30ee7d3d2bb102c86ed4b082545007d147df381b12c9c49d7267a5"
+  },
+  {
+   "path": "/lib/modules/3.13.5/kernel/drivers/media/usb/vuplus/vuplus_tuner_turbo_driver.ko",
+   "package": "vuplus-tuner-turbo",
+   "source": "vuplus_tuner_turbo_driver_3.13.5_20150303.tar.gz:vuplus_tuner_turbo_driver.ko",
+   "algorithm": "sha256",
+   "hash": "ded9d1c5124ccf8034f44b29af54598991bd5c23d173c3e870924d9ebfcfb193"
+  },
+  {
+   "path": "/usr/bin/vuplus_turbo_c",
+   "package": "vuplus-tuner-turbo",
+   "source": "vuplus_tuner_turbo_bin_fw_20150303.tar.gz:vuplus_turbo_c",
+   "algorithm": "sha256",
+   "hash": "f0ce59f30d268cbb548ac1d958173bec7ef7bb6190eaa73b1ac8893a9011b1ff"
+  },
+  {
+   "path": "/usr/bin/vuplus_turbo_t",
+   "package": "vuplus-tuner-turbo",
+   "source": "vuplus_tuner_turbo_bin_fw_20150303.tar.gz:vuplus_turbo_t",
+   "algorithm": "sha256",
+   "hash": "598b2f51c0f17ac8cc0f2b1f3299a54cb58eed48353b06034319af0439af3321"
+  },
+  {
+   "path": "/lib/firmware/Vuplus_Turbo2_USB_0100.fw",
+   "package": "vuplus-tuner-turbo2",
+   "source": "vuplus_tuner_turbo2_bin_fw_mipsel_20210205.tar.gz:Vuplus_Turbo2_USB_0100.fw",
+   "algorithm": "sha256",
+   "hash": "fb0afe66a11c08a0f3d2262b8c7a25e66960fa3daee11432532d80903c6127b3"
+  },
+  {
+   "path": "/lib/modules/3.13.5/kernel/drivers/media/usb/vuplus/vuplus_tuner_turbo2_driver.ko",
+   "package": "vuplus-tuner-turbo2",
+   "source": "vuplus_tuner_turbo2_driver_3.13.5_mipsel_20210205.tar.gz:vuplus_tuner_turbo2_driver.ko",
+   "algorithm": "sha256",
+   "hash": "2167d172bec333f1a9e09773a5ae3abdcb571ba81002497c432cfec1ea12bb29"
+  },
+  {
+   "path": "/usr/bin/vuplus_turbo2_c",
+   "package": "vuplus-tuner-turbo2",
+   "source": "vuplus_tuner_turbo2_bin_fw_mipsel_20210205.tar.gz:vuplus_turbo2_c",
+   "algorithm": "sha256",
+   "hash": "4aaf750a583d6ede4857f62e58fdfd9c6afb556a9cb108c111a852827c3a663e"
+  },
+  {
+   "path": "/usr/bin/vuplus_turbo2_t",
+   "package": "vuplus-tuner-turbo2",
+   "source": "vuplus_tuner_turbo2_bin_fw_mipsel_20210205.tar.gz:vuplus_turbo2_t",
+   "algorithm": "sha256",
+   "hash": "114548eba39abf0ccfdc026178e59ccbdea1818c05428555c9092fe7299e4fe5"
+  }
+ ]
+}

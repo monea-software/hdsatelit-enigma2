@@ -1,0 +1,387 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "gbquad4kpro",
+ "generated_by": "receptor/imagine-hdsatelit/oe-build/fa-catalog-vendor.py (PRT0212A); sumele din arhivele DL_DIR si din stratul OE-Alliance, schimbarile refacute pe ele; radacina imaginii nu e citita",
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [
+  {
+   "package": "gigablue-aic8800-driver",
+   "reason": "construit de OE din sursa (git oe-alliance-drivers/aic8800, module-base, oe_runmake modules): aic_load_fw.ko, aic8800_fdrv.ko si aic_btusb.ko sunt iesirea compilatorului nostru, iar cele patru .conf din /etc sunt scrise de do_install cu echo; niciun fisier al producatorului",
+   "files": [
+    "/etc/modprobe.d/aic8800.conf",
+    "/etc/modules-load.d/aaic_btusb.conf",
+    "/etc/modules-load.d/aic8800_fdrv.conf",
+    "/etc/modules-load.d/aic_load_fw.conf",
+    "/lib/modules/4.1.20-1.9/kernel/drivers/bluetooth/aic_btusb.ko",
+    "/lib/modules/4.1.20-1.9/kernel/drivers/net/wireless/aic8800/aic8800_fdrv/aic8800_fdrv.ko",
+    "/lib/modules/4.1.20-1.9/kernel/drivers/net/wireless/aic8800/aic_load_fw/aic_load_fw.ko"
+   ]
+  },
+  {
+   "package": "gigablue-ddbootup",
+   "reason": "scris in intregime de reteta OE-Alliance gigablue-ddbootup.bb (do_install: echo in /etc/init.d/ddbootup si legatura rcS.d/S66ddbootup); fara arhiva si fara fisier al producatorului",
+   "files": [
+    "/etc/init.d/ddbootup",
+    "/etc/rcS.d/S66ddbootup"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "package": "gb-v3ddriver-gb7252pro",
+   "kind": "dl",
+   "name": "gb7252pro-v3ddriver-20250326.r0.zip",
+   "sha256": "1b2ce9d5457292f2c704020bad1427dba15774c879e83365b9af3cdcb461ba15",
+   "recipe": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-graphics/libgles/gb-v3ddriver-gb7252pro.bb"
+  },
+  {
+   "package": "gigablue-platform-util-gb7252pro",
+   "kind": "dl",
+   "name": "platform-util-gb7252pro-4.1.20-20261020.r0.zip",
+   "sha256": "f7d8bfafe7940c33354b3c1cce879038f5730e0ea3423ef8cc6f6bfc6e292c12",
+   "recipe": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-drivers/gigablue-platform-util-gb7252pro.bb"
+  },
+  {
+   "package": "firmware-mn8847x",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb"
+  },
+  {
+   "package": "firmware-aic8800d80",
+   "kind": "git",
+   "name": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814",
+   "sha256": "e83bc571875279ed8dc31486b245376f8aa07312b171eacc9417e36d3dfa3a48",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-aic8800d80.bb",
+   "srcrev": "SRCREV = ${AUTOREV} in reteta; revizia din versiunea pachetului din manifest (1.0+git166+f58fbc20+f58fbc2898-r1); catalogul se invecheste la o comitere noua din amonte (versiunea se schimba si poarta opreste)"
+  }
+ ],
+ "packages": {
+  "firmware-aic8800d80": {
+   "source_sha256": "e83bc571875279ed8dc31486b245376f8aa07312b171eacc9417e36d3dfa3a48",
+   "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-aic8800d80.bb",
+   "version": "1.0+git166+f58fbc20+f58fbc2898-r1"
+  },
+  "firmware-mn8847x": {
+   "source_sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+   "version": "1.0-r0.hds1"
+  },
+  "gb-v3ddriver-gb7252pro": {
+   "source_sha256": "1b2ce9d5457292f2c704020bad1427dba15774c879e83365b9af3cdcb461ba15",
+   "source": "gb7252pro-v3ddriver-20250326.r0.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-graphics/libgles/gb-v3ddriver-gb7252pro.bb",
+   "version": "20250326.r0-r2"
+  },
+  "gigablue-platform-util-gb7252pro": {
+   "source_sha256": "f7d8bfafe7940c33354b3c1cce879038f5730e0ea3423ef8cc6f6bfc6e292c12",
+   "source": "platform-util-gb7252pro-4.1.20-20261020.r0.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-drivers/gigablue-platform-util-gb7252pro.bb",
+   "version": "4.1.20+20261020.r0-r1"
+  }
+ },
+ "files": [
+  {
+   "path": "/lib/firmware/aic8800D80/aic_powerlimit_8800d80.txt",
+   "package": "firmware-aic8800d80",
+   "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814:src/USB/driver_fw/fw/aic8800D80/aic_powerlimit_8800d80.txt",
+   "algorithm": "sha256",
+   "hash": "a21645878dd5a065c48eaf4aee36349d214fd43e530a47af23973e5e81b9904a"
+  },
+  {
+   "path": "/lib/firmware/aic8800D80/aic_userconfig_8800d80.txt",
+   "package": "firmware-aic8800d80",
+   "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814:src/USB/driver_fw/fw/aic8800D80/aic_userconfig_8800d80.txt",
+   "algorithm": "sha256",
+   "hash": "56c039d10af63c888b18890f508968a143f034de279fd2c4ec7ee65133e3dbdb"
+  },
+  {
+   "path": "/lib/firmware/aic8800D80/calibmode_8800d80.bin",
+   "package": "firmware-aic8800d80",
+   "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814:src/USB/driver_fw/fw/aic8800D80/calibmode_8800d80.bin",
+   "algorithm": "sha256",
+   "hash": "4ede0b9c1a224aca0d37de4968d8b034c07629b2d77eaaa91a4d2103d56879b6"
+  },
+  {
+   "path": "/lib/firmware/aic8800D80/fmacfw_8800d80_h_u02.bin",
+   "package": "firmware-aic8800d80",
+   "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814:src/USB/driver_fw/fw/aic8800D80/fmacfw_8800d80_h_u02.bin",
+   "algorithm": "sha256",
+   "hash": "c5c8c774dfae93aed71f8da7489e35159192135e4929591ea8a945b76deba6bd"
+  },
+  {
+   "path": "/lib/firmware/aic8800D80/fmacfw_8800d80_h_u02_ipc.bin",
+   "package": "firmware-aic8800d80",
+   "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814:src/USB/driver_fw/fw/aic8800D80/fmacfw_8800d80_h_u02_ipc.bin",
+   "algorithm": "sha256",
+   "hash": "bb5a851f5cb397eb56c4f7c27cb2a4e187f57842a77f064a0ddccb4355d0c525"
+  },
+  {
+   "path": "/lib/firmware/aic8800D80/fmacfw_8800d80_u02.bin",
+   "package": "firmware-aic8800d80",
+   "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814:src/USB/driver_fw/fw/aic8800D80/fmacfw_8800d80_u02.bin",
+   "algorithm": "sha256",
+   "hash": "23f2bed2ac0e8f7bda8f36df7defd30d9b928c97867f6f0f01f28d89dd78d670"
+  },
+  {
+   "path": "/lib/firmware/aic8800D80/fmacfw_8800d80_u02_ipc.bin",
+   "package": "firmware-aic8800d80",
+   "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814:src/USB/driver_fw/fw/aic8800D80/fmacfw_8800d80_u02_ipc.bin",
+   "algorithm": "sha256",
+   "hash": "a6964c67f3b38a6fda6655cf3fbbc55b0cd3e2928c9933f1ac09dbf05c723707"
+  },
+  {
+   "path": "/lib/firmware/aic8800D80/fw_adid_8800d80_u02.bin",
+   "package": "firmware-aic8800d80",
+   "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814:src/USB/driver_fw/fw/aic8800D80/fw_adid_8800d80_u02.bin",
+   "algorithm": "sha256",
+   "hash": "a526cbd02fcdc495f049f3ad6b5933cb08cd984b16790c716a060d582fee1a56"
+  },
+  {
+   "path": "/lib/firmware/aic8800D80/fw_ble_scan_ad_filter.bin",
+   "package": "firmware-aic8800d80",
+   "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814:src/USB/driver_fw/fw/aic8800D80/fw_ble_scan_ad_filter.bin",
+   "algorithm": "sha256",
+   "hash": "9cc0dde69252c2f9ed281195a638878991cc54d88c86bbbbed89d64ab9fc7317"
+  },
+  {
+   "path": "/lib/firmware/aic8800D80/fw_patch_8800d80_u02.bin",
+   "package": "firmware-aic8800d80",
+   "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814:src/USB/driver_fw/fw/aic8800D80/fw_patch_8800d80_u02.bin",
+   "algorithm": "sha256",
+   "hash": "f0e2f5bbc17bc327ca7f1574ff55370dfd863d931514347bb4abc18a74f6218f"
+  },
+  {
+   "path": "/lib/firmware/aic8800D80/fw_patch_8800d80_u02_ext0.bin",
+   "package": "firmware-aic8800d80",
+   "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814:src/USB/driver_fw/fw/aic8800D80/fw_patch_8800d80_u02_ext0.bin",
+   "algorithm": "sha256",
+   "hash": "ca738f5ea5aca6021c4f48b60ff35e835dfdaf072a8490e3ba8ba0a42440e3e5"
+  },
+  {
+   "path": "/lib/firmware/aic8800D80/fw_patch_8800d80_u04.bin",
+   "package": "firmware-aic8800d80",
+   "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814:src/USB/driver_fw/fw/aic8800D80/fw_patch_8800d80_u04.bin",
+   "algorithm": "sha256",
+   "hash": "3e3f966e18610f5cb154a47a884c8a805e9307223df3e17a703582778f162337"
+  },
+  {
+   "path": "/lib/firmware/aic8800D80/fw_patch_table_8800d80_u02.bin",
+   "package": "firmware-aic8800d80",
+   "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814:src/USB/driver_fw/fw/aic8800D80/fw_patch_table_8800d80_u02.bin",
+   "algorithm": "sha256",
+   "hash": "9decb77435b7e9713e33e32da483d683b7329ed93b672b2d1b134031d7da5f67"
+  },
+  {
+   "path": "/lib/firmware/aic8800D80/fw_patch_table_8800d80_u04.bin",
+   "package": "firmware-aic8800d80",
+   "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814:src/USB/driver_fw/fw/aic8800D80/fw_patch_table_8800d80_u04.bin",
+   "algorithm": "sha256",
+   "hash": "6d7862576f665aa4a73ae4728ff418870c784fc6e2b965ed0417396fd7d5d9e2"
+  },
+  {
+   "path": "/lib/firmware/aic8800D80/lmacfw_rf_8800d80_u02.bin",
+   "package": "firmware-aic8800d80",
+   "source": "github.com.oe-alliance-drivers.aic8800.git@f58fbc2898376388b6771ed2cc3cf0e1ce4fa814:src/USB/driver_fw/fw/aic8800D80/lmacfw_rf_8800d80_u02.bin",
+   "algorithm": "sha256",
+   "hash": "5abae35d6718d031f93ae8287d008b6b9ee9504c47dd212239907e30c006bba8"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88472-02.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:dvb-demod-mn88472-02.fw",
+   "algorithm": "sha256",
+   "hash": "7c5f7cd2675d0c69cae61bc4f0a442d9a0f7907fdc16fbd4c2ca34ab6c8cb94e"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88473-01.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/firmware/mn88472.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88472.fw",
+   "algorithm": "sha256",
+   "hash": "42845f794903eed6a4fd2c5628655dd258cac1c99cc9ba83af5f0adb575d9e19"
+  },
+  {
+   "path": "/lib/firmware/mn88473.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "gb-v3ddriver-gb7252pro",
+   "source": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-graphics/libgles/gb-v3ddriver-gb7252pro.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "gb-v3ddriver-gb7252pro",
+   "source": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-graphics/libgles/gb-v3ddriver-gb7252pro.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libnexus.so",
+   "package": "gb-v3ddriver-gb7252pro",
+   "source": "gb7252pro-v3ddriver-20250326.r0.zip:v3ddriver/libnexus.so",
+   "algorithm": "sha256",
+   "hash": "f45dd6a32e73ee89e4d7390f9d83eaed6198b409e0c57d152dbb8d1453390db2",
+   "exception": {
+    "reason": "do_package din openembedded-core desparte depanarea (in pachetul -dbg) si curata biblioteca; reteta nu opreste curatarea",
+    "decision": "openembedded-core ae5caface meta/lib/oe/package.py process_split_and_strip_files/splitdebuginfo/runstrip (sha256 ce7e4ed332ed8cf6d3ee0567d6446dcc4d4e2ce2a2b0b59b7e40354414a60332), la do_package, fiindca meta-brands/meta-gigablue/recipes-graphics/libgles/gb-v3ddriver-gb7252pro.bb nu pune INHIBIT_PACKAGE_STRIP; GNU objcopy (GNU Binutils) 2.47.20260726, objcopy sha256 80b24e5a68b3ea5209a0e6932ce18a88e17dc6475384f56b91e0334f17728cbc, strip sha256 ad68d630bd1a7cff22dbd41ed02857c6896845775b8bf4da02e1513376b87dea (builds/hds070/sf8008/tmp/sysroots-components/x86_64/binutils-cross-arm/usr/bin/arm-oe-linux-gnueabi)",
+    "algorithm": "sha256",
+    "hash": "31b1fe2b10c8dd90d82fe8e8c00625d03bbfa716d846671be1f4ef131a852c30"
+   }
+  },
+  {
+   "path": "/usr/lib/libnxclient.so",
+   "package": "gb-v3ddriver-gb7252pro",
+   "source": "gb7252pro-v3ddriver-20250326.r0.zip:v3ddriver/libnxclient.so",
+   "algorithm": "sha256",
+   "hash": "c11af1e74994869e7d1d72f1a09a28f0c0bb46005444b8f4d2c12ae00c8a6e99",
+   "exception": {
+    "reason": "do_package din openembedded-core desparte depanarea (in pachetul -dbg) si curata biblioteca; reteta nu opreste curatarea",
+    "decision": "openembedded-core ae5caface meta/lib/oe/package.py process_split_and_strip_files/splitdebuginfo/runstrip (sha256 ce7e4ed332ed8cf6d3ee0567d6446dcc4d4e2ce2a2b0b59b7e40354414a60332), la do_package, fiindca meta-brands/meta-gigablue/recipes-graphics/libgles/gb-v3ddriver-gb7252pro.bb nu pune INHIBIT_PACKAGE_STRIP; GNU objcopy (GNU Binutils) 2.47.20260726, objcopy sha256 80b24e5a68b3ea5209a0e6932ce18a88e17dc6475384f56b91e0334f17728cbc, strip sha256 ad68d630bd1a7cff22dbd41ed02857c6896845775b8bf4da02e1513376b87dea (builds/hds070/sf8008/tmp/sysroots-components/x86_64/binutils-cross-arm/usr/bin/arm-oe-linux-gnueabi)",
+    "algorithm": "sha256",
+    "hash": "2d24270d7480877b9d37b758e88df4c7e4bf59c3a71c6143c47c480bca22fa18"
+   }
+  },
+  {
+   "path": "/usr/lib/libnxpl.so",
+   "package": "gb-v3ddriver-gb7252pro",
+   "source": "gb7252pro-v3ddriver-20250326.r0.zip:v3ddriver/libnxpl.so",
+   "algorithm": "sha256",
+   "hash": "ec8658db7ec4014831cd6e74446f592fe473f80cfd5f647ef5942ceb1ce8e90c"
+  },
+  {
+   "path": "/usr/lib/libv3ddriver.so",
+   "package": "gb-v3ddriver-gb7252pro",
+   "source": "gb7252pro-v3ddriver-20250326.r0.zip:v3ddriver/libv3ddriver.so",
+   "algorithm": "sha256",
+   "hash": "d735c2eeda944555267cd3e019a95b743a20a228a03f33dae6c4b4e965522343",
+   "exception": {
+    "reason": "reteta OE-Alliance gb-v3ddriver.inc: patchelf --set-soname libv3ddriver.so",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-gigablue/recipes-graphics/libgles/gb-v3ddriver.inc (sha256 72d99ad38a6d8d7a90608b05c0389a1c979b147d8ac3e634a76a4a31081a416f); patchelf-native 0.19.2 (openembedded-core ae5caface, builds/hds070/sf8008/tmp/sysroots-components/x86_64/patchelf-native/usr/bin/patchelf, sha256 9fb24af2415a5b79f89e84b52a2f06ef3500bcac17b5dcce452ebc623c0edbc3)",
+    "algorithm": "sha256",
+    "hash": "c8dbc43c67b9909cd3706a1507aacda5d3cc8588fd6887e68f20ecd4b7d2b941"
+   }
+  },
+  {
+   "path": "/etc/init.d/gigablue-platform-util",
+   "package": "gigablue-platform-util-gb7252pro",
+   "source": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-drivers/gigablue-platform-util-gb7252pro/gigablue-platform-util.sysvinit",
+   "algorithm": "sha256",
+   "hash": "d808b39a67a4ffe417f38f2e896fd82cb4c96d12531ab2361bbb0f7ffec927b3"
+  },
+  {
+   "path": "/home/root/platform/config",
+   "package": "gigablue-platform-util-gb7252pro",
+   "source": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-drivers/gigablue-platform-util-gb7252pro/files/config",
+   "algorithm": "sha256",
+   "hash": "0ad8d071797abdc1dd3e76d008cc97f2ca5d074af3b7c4b08b77245c30840d0f"
+  },
+  {
+   "path": "/home/root/platform/dvb.ko",
+   "package": "gigablue-platform-util-gb7252pro",
+   "source": "platform-util-gb7252pro-4.1.20-20261020.r0.zip:platform/dvb.ko",
+   "algorithm": "sha256",
+   "hash": "daf589c8c5aa3568022650965ab18fe997be2a7e910ff78f3485da49062fc7c0",
+   "exception": {
+    "reason": "dvb.ko peticit (ACM) de vendor-driver-fixes, profilul gigablue din reteta OE-Alliance; dvb.ko peticit (gamma) de vendor-driver-fixes, profilul gigablue din reteta OE-Alliance; dvb.ko peticit (repetarea tastelor telecomenzii) de vendor-driver-fixes, profilul gigablue",
+    "decision": "meta-oe-alliance 87fb81188 meta-oe/recipes-bsp/vendor-driver-fixes/files/patch_dvb_acm.py (sha256 edd7b7c60e66d5224e275f5c2453d1a9346a6ec07b293e5b140331fd1e2e7d37), rulat din meta-oe/recipes-bsp/vendor-driver-fixes/vendor-driver-fixes.inc profilul gigablue (sha256 65bba8b16ad5922eacbb5bdb6ae528f6b5037d6d81ad67ddcab0d03532203dcf); meta-oe-alliance 87fb81188 meta-oe/recipes-bsp/vendor-driver-fixes/files/patch_dvb_gamma.py (sha256 02f512fc2292c166b183b5b05d9cc309e62b6afab11b349968c9e7b586070fba), rulat din meta-oe/recipes-bsp/vendor-driver-fixes/vendor-driver-fixes.inc profilul gigablue (sha256 65bba8b16ad5922eacbb5bdb6ae528f6b5037d6d81ad67ddcab0d03532203dcf); meta-oe-alliance 87fb81188 meta-oe/recipes-bsp/vendor-driver-fixes/files/patch_dvb_ir.py (sha256 4607d6614a3e51d8633b8a2539cec440901d36106af4c80eae3e59bbbcb43fd6), rulat din meta-oe/recipes-bsp/vendor-driver-fixes/vendor-driver-fixes.inc profilul gigablue (sha256 65bba8b16ad5922eacbb5bdb6ae528f6b5037d6d81ad67ddcab0d03532203dcf)",
+    "algorithm": "sha256",
+    "hash": "ad37195601f5a850fac93aafeafa305d3f42ee1e270c6ab38efcf29f42e8412a"
+   }
+  },
+  {
+   "path": "/home/root/platform/dvb_init",
+   "package": "gigablue-platform-util-gb7252pro",
+   "source": "platform-util-gb7252pro-4.1.20-20261020.r0.zip:platform/dvb_init",
+   "algorithm": "sha256",
+   "hash": "e49845ad3ede2e380fa19900bb503edecc8f94a1148cb7b5f7b764f3bab8dce6",
+   "exception": {
+    "reason": "dvb_init peticit (sacadarea, judder) de vendor-driver-fixes, profilul gigablue din reteta OE-Alliance",
+    "decision": "meta-oe-alliance 87fb81188 meta-oe/recipes-bsp/vendor-driver-fixes/files/patch_dvb_init.py (sha256 fc22a5a069f55de7d5c880e9f4bebfd5e91cc7c29ee8cd2542f16126f3f0904c), rulat din meta-oe/recipes-bsp/vendor-driver-fixes/vendor-driver-fixes.inc profilul gigablue (sha256 65bba8b16ad5922eacbb5bdb6ae528f6b5037d6d81ad67ddcab0d03532203dcf)",
+    "algorithm": "sha256",
+    "hash": "67515cf3989c452154317b50ed1fea41cd964667fce2ca2e448d1543fb680a99"
+   }
+  },
+  {
+   "path": "/home/root/platform/gigablue-platform-util",
+   "package": "gigablue-platform-util-gb7252pro",
+   "source": "platform-util-gb7252pro-4.1.20-20261020.r0.zip:platform/gigablue-platform-util",
+   "algorithm": "sha256",
+   "hash": "8f65ee7cc4d1ed22baed41cf2b212cf0ed99245240ad2ec5fa36a4434051cba7"
+  },
+  {
+   "path": "/home/root/platform/libjsonrpccpp-client.so",
+   "package": "gigablue-platform-util-gb7252pro",
+   "source": "platform-util-gb7252pro-4.1.20-20261020.r0.zip:platform/libjsonrpccpp-client.so",
+   "algorithm": "sha256",
+   "hash": "dcb7a2a28c212a0f322a4852c50cea124eede25db33ccbcd811894b8ba1526b6"
+  },
+  {
+   "path": "/home/root/platform/libnexus.so",
+   "package": "gigablue-platform-util-gb7252pro",
+   "source": "platform-util-gb7252pro-4.1.20-20261020.r0.zip:platform/libnexus.so",
+   "algorithm": "sha256",
+   "hash": "c006f8fb5e62c838355ec87037d648abe25c3547b652ca2c6cdcb8e94d96d92e"
+  },
+  {
+   "path": "/home/root/platform/libnxclient.so",
+   "package": "gigablue-platform-util-gb7252pro",
+   "source": "platform-util-gb7252pro-4.1.20-20261020.r0.zip:platform/libnxclient.so",
+   "algorithm": "sha256",
+   "hash": "8eb54acc8908a22d476c48fd651242b36ad4f8ac06bb97ffbfab356bbd9f2279"
+  },
+  {
+   "path": "/home/root/platform/libnxpl.so",
+   "package": "gigablue-platform-util-gb7252pro",
+   "source": "platform-util-gb7252pro-4.1.20-20261020.r0.zip:platform/libnxpl.so",
+   "algorithm": "sha256",
+   "hash": "ec8658db7ec4014831cd6e74446f592fe473f80cfd5f647ef5942ceb1ce8e90c"
+  },
+  {
+   "path": "/home/root/platform/libv3ddriver.so",
+   "package": "gigablue-platform-util-gb7252pro",
+   "source": "platform-util-gb7252pro-4.1.20-20261020.r0.zip:platform/libv3ddriver.so",
+   "algorithm": "sha256",
+   "hash": "d735c2eeda944555267cd3e019a95b743a20a228a03f33dae6c4b4e965522343"
+  },
+  {
+   "path": "/home/root/platform/nexus.ko",
+   "package": "gigablue-platform-util-gb7252pro",
+   "source": "platform-util-gb7252pro-4.1.20-20261020.r0.zip:platform/nexus.ko",
+   "algorithm": "sha256",
+   "hash": "0aa67d870bb27dbb2d2399e0bb8a286ee747cc2613ceeba03068bdcbc38fcc58",
+   "exception": {
+    "reason": "nexus.ko peticit (HLG semnalat in VUI) de vendor-driver-fixes, profilul gigablue din reteta OE-Alliance",
+    "decision": "meta-oe-alliance 87fb81188 meta-oe/recipes-bsp/vendor-driver-fixes/files/patch_nexus_hlg.py (sha256 d30289e2e8fc7fcdfaf9ac3bc69034eddc0c57f0881fb911cd7ce43c795fa5d6), rulat din meta-oe/recipes-bsp/vendor-driver-fixes/vendor-driver-fixes.inc profilul gigablue (sha256 65bba8b16ad5922eacbb5bdb6ae528f6b5037d6d81ad67ddcab0d03532203dcf); suma dupa schimbare = cea din meta-oe/recipes-bsp/vendor-driver-fixes/README.txt",
+    "algorithm": "sha256",
+    "hash": "baa947b9c199497836e85e0765ed1fe8f8a0360c833a15e402e104acbc54d056"
+   }
+  },
+  {
+   "path": "/home/root/platform/nxserver",
+   "package": "gigablue-platform-util-gb7252pro",
+   "source": "platform-util-gb7252pro-4.1.20-20261020.r0.zip:platform/nxserver",
+   "algorithm": "sha256",
+   "hash": "beb53a3d1537b8999016fc5dc0bbbaeb26557b3accebbd5e9e5218dd500aea00"
+  }
+ ]
+}

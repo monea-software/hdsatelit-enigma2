@@ -1,0 +1,25 @@
+Subject: [PATCH] dash: seek within a repeated segment using its own start
+
+The timestamp and segment start are already in the same presentation clock.
+Adding the first segment start again pushes live SSAI far into the future.
+Clamp a target before the first segment and reject zero duration.
+
+Upstream-Status: Pending
+
+--- a/ext/adaptivedemux2/dash/gstmpdclient.c
++++ b/ext/adaptivedemux2/dash/gstmpdclient.c
+@@ -1715,10 +1715,10 @@
+            * the first repetition of selectedChunk. */
+           repeat_index = 0;
+         } else {
+-          repeat_index =
+-              ((ts - segment->start) +
+-              ((GstMediaSegment *) stream->segments->pdata[0])->start) /
+-              segment->duration;
++          if (!segment->duration)
++            return FALSE;
++          repeat_index = ts > segment->start ?
++              (ts - segment->start) / segment->duration : 0;
+         }
+ 
+         chunk_time = segment->start + segment->duration * repeat_index;

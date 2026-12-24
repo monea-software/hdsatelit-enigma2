@@ -1,0 +1,10 @@
+# PCX1112A/B: stick USB / disc cu UEFI (GPT) si DOUA SLOTURI A/B (PCX1112B, hotararea coordonatorului 16:12):
+#   HDSBOOT (ESP, vfat, systemd-boot + nucleele fiecarui slot in /hds-a, /hds-b), HDSROOTA (sistemul), HDSROOTB (gol: aici se scrie
+#   actualizarea, apoi se incearca de 3 ori; vezi recipes-local/hdspc-slot-ab), HDS-DATE (setari, liste, jurnale, inregistrari,
+#   ultima: se mareste pana la capatul stickului la prima pornire, hdspc-primapornire). Partitiile se monteaza dupa eticheta
+#   (hdspc-fstab), de aceea --no-fstab-update. Marimea unui slot: 3 GiB (sistemul trebuie sa incapa; actualizarea refuza altfel).
+part /boot --source bootimg-efi --sourceparams="loader=systemd-boot,initrd=" --ondisk sda --label HDSBOOT --active --align 1024 --size 512M --fstype=vfat --no-fstab-update
+part / --source rootfs --ondisk sda --fstype=ext4 --label HDSROOTA --align 1024 --size 3072M --no-fstab-update
+part --ondisk sda --fstype=ext4 --label HDSROOTB --align 1024 --size 3072M --no-fstab-update
+part /media/hdd --ondisk sda --fstype=ext4 --label HDS-DATE --align 1024 --size 1024M --no-fstab-update
+bootloader --ptable gpt --timeout=1 --append="rootwait console=tty0 quiet loglevel=3 vt.global_cursor_default=0"

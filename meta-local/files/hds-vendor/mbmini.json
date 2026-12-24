@@ -1,0 +1,57 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "mbmini",
+ "generated_by": "pregateste-vendor-surse.py + fa-catalog-vendor.py Model; referinta din surse, radacina imaginii nu e citita; fara imagine construita",
+ "bootstrap": {
+  "rootfs_read": false,
+  "manifest_read": false,
+  "pkgdata_read": false,
+  "coverage_required": "fa-catalog-vendor.py --acoperire pe prima constructie reala"
+ },
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [],
+ "sources": [
+  {
+   "package": "ini-dvb-modules-inihde",
+   "kind": "dl",
+   "name": "ini-1000-drivers-3.12.1-20160122.zip",
+   "sha256": "f2acb694b38f6ab90c79cb7ef4650253c2b204ad611cdf9ad22469a7850e3af7",
+   "recipe": "meta-oe-alliance/meta-brands/meta-ini/recipes-drivers/ini-dvb-modules-inihde.bb"
+  }
+ ],
+ "packages": {
+  "ini-dvb-modules-inihde": {
+   "source_sha256": "f2acb694b38f6ab90c79cb7ef4650253c2b204ad611cdf9ad22469a7850e3af7",
+   "source": "ini-1000-drivers-3.12.1-20160122.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-ini/recipes-drivers/ini-dvb-modules-inihde.bb",
+   "version": "3.12.1+20160122-r1",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-ini/recipes-drivers/ini-dvb-modules-inihde.bb",
+     "sha256": "edd0d68b8db09215a14cd9270017a8895e1be5af9f25c09c2fe1b79e52bae88d"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  }
+ },
+ "files": [
+  {
+   "path": "/etc/modules-load.d/_inihde.conf",
+   "package": "ini-dvb-modules-inihde",
+   "source": "do_install din ini-dvb-modules-inihde.bb: for i in dvb; echo $i >> _${MACHINE}.conf (MACHINE inihde)",
+   "algorithm": "sha256",
+   "hash": "fe2e75671c64a079cbb36d5339310c764da589524191b433a1ab17495e7e2acf"
+  },
+  {
+   "path": "/lib/modules/3.12.1/extra/dvb.ko",
+   "package": "ini-dvb-modules-inihde",
+   "source": "ini-1000-drivers-3.12.1-20160122.zip:dvb.ko",
+   "algorithm": "sha256",
+   "hash": "21734880bdfd811e93e2b917d98608d9d5c228e8bc44be8851eb8cd20efd5a4b"
+  }
+ ]
+}

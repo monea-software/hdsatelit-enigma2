@@ -1,0 +1,18 @@
+# Dream Amlogic profile from OE-Alliance machine metadata; hardware unconfirmed.
+# No raw-memory reads. The native model and device-tree identify the board.
+# GPT can differ with the installed rescue loader; kernel size stays informative.
+format=1
+distro=hdsatelit
+model=Dreambox One
+machine=dreamone
+machinebuild=dreamone
+chip=-
+boxtype=dreamone
+model_id=dreamone
+hw=-
+partitions=-
+kernel_part=mmcblk0p6
+kernel_kib=0
+rootfs_part=mmcblk0p7
+confirmat=nu
+familie=meson64

@@ -1,0 +1,886 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "dreamone",
+ "generated_by": "pregateste-vendor-dreambox.py + fa-catalog-vendor.py Model; referinta din surse, radacina imaginii nu e citita; fara imagine construita",
+ "bootstrap": {
+  "rootfs_read": false,
+  "manifest_read": false,
+  "pkgdata_read": false,
+  "coverage_required": "fa-catalog-vendor.py --acoperire pe prima constructie reala"
+ },
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [
+  {
+   "package": "tpm-ca",
+   "reason": "construit de OE din sursa (git oe-mirrors/tpm-ca: tpm-ca.c si Makefile, oe_runmake install); /usr/bin/tpm-ca e iesirea compilatorului nostru, nu un fisier al producatorului",
+   "files": [
+    "/usr/bin/tpm-ca"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "package": "dreambox-dvb-modules-meson64",
+   "kind": "dl",
+   "name": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz",
+   "sha256": "f60ed1693d1af7e876249ec9dbfa670bf76d2b00dabf9619748ecf5935f9cd65",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+   "sum_name": "meson64"
+  },
+  {
+   "package": "dreambox-dvb-modules-meson64-early",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64/dvb-modules-early.sh",
+   "sha256": "65875b596305e5c982094b868c9d428c683f37f54ada45bddeaa3086a3016487",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb"
+  },
+  {
+   "package": "dreambox-dvb-modules-meson64-firmware",
+   "kind": "dl",
+   "name": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz",
+   "sha256": "f60ed1693d1af7e876249ec9dbfa670bf76d2b00dabf9619748ecf5935f9cd65",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+   "sum_name": "meson64"
+  },
+  {
+   "package": "dreambox-dvb-modules-meson64-fp",
+   "kind": "dl",
+   "name": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz",
+   "sha256": "f60ed1693d1af7e876249ec9dbfa670bf76d2b00dabf9619748ecf5935f9cd65",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+   "sum_name": "meson64"
+  },
+  {
+   "package": "dreambox-dvb-modules-meson64-lcd",
+   "kind": "dl",
+   "name": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz",
+   "sha256": "f60ed1693d1af7e876249ec9dbfa670bf76d2b00dabf9619748ecf5935f9cd65",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+   "sum_name": "meson64"
+  },
+  {
+   "package": "dreambox-dvb-modules-meson64-stb-core",
+   "kind": "dl",
+   "name": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz",
+   "sha256": "f60ed1693d1af7e876249ec9dbfa670bf76d2b00dabf9619748ecf5935f9cd65",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+   "sum_name": "meson64"
+  },
+  {
+   "package": "meson-mali",
+   "kind": "dl",
+   "name": "meson-mali_2.0r1_aarch64.tar.xz",
+   "sha256": "ba238397849c115046fd269e47209a95ce41e4e88140a23b0eea166c66fc2422",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-graphics/meson-mali/meson-mali_2.0r1.bb",
+   "sum_name": "aarch64"
+  },
+  {
+   "package": "tpmd",
+   "kind": "dl",
+   "name": "tpmd_2.2_aarch64.tar.xz",
+   "sha256": "50c33c00ba47c508a24e872287bc344be6ceb44bb4103c08af65b127293757e6",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/tpmd_2.2.bb",
+   "sum_name": "aarch64"
+  },
+  {
+   "package": "flash-scripts",
+   "kind": "git",
+   "name": "github.com.oe-mirrors.recovery.git@6a605edfa30f302fb22bee39e030e06f6a7e4595",
+   "sha256": "7b1bfd90db92e7f9371306b128ee42ca4131747e967cc72bc8c889fa3945370c",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-recovery/recovery_1.4.bb",
+   "srcrev": "SRCREV:dreamone fixat in reteta"
+  },
+  {
+   "package": "bcmdhd-firmware",
+   "kind": "dl",
+   "name": "bcmdhd-firmware_1.0r2_all.tar.xz",
+   "sha256": "9b36fa0981ec605e13372aff4a1cba7a0f4cb632d26de0967302624870449ce3",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/bcmdhd-firmware_1.0r2.bb",
+   "sum_name": "all"
+  },
+  {
+   "package": "bcm4356-bt-firmware",
+   "kind": "git",
+   "name": "github.com.LibreELEC.brcmfmac_sdio-firmware.git@c44d5848cff873686968151a6b83156282f6a864",
+   "sha256": "0bd88ada4488240d5123fc93418b5136715d6e955fbcb39beb82974328746dd9",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/bcm4356-bt-firmware_1.0.bb",
+   "srcrev": "SRCREV fixat in reteta"
+  }
+ ],
+ "packages": {
+  "bcm4356-bt-firmware": {
+   "source_sha256": "0bd88ada4488240d5123fc93418b5136715d6e955fbcb39beb82974328746dd9",
+   "source": "github.com.LibreELEC.brcmfmac_sdio-firmware.git@c44d5848cff873686968151a6b83156282f6a864",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/bcm4356-bt-firmware_1.0.bb",
+   "version": "1.0-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/bcm4356-bt-firmware_1.0.bb",
+     "sha256": "0b8853b74fcaf18200b323f7d15f84a0917325c7823af0f083cc4d2e54b0c468"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "bcmdhd-firmware": {
+   "source_sha256": "9b36fa0981ec605e13372aff4a1cba7a0f4cb632d26de0967302624870449ce3",
+   "source": "bcmdhd-firmware_1.0r2_all.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/bcmdhd-firmware_1.0r2.bb",
+   "version": "1.0r2-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/bcmdhd-firmware_1.0r2.bb",
+     "sha256": "ec6fc79ec464fdb2851fa5bf980d90392bc4cd5f1262d4069f17c46ea4fd7649"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "dreambox-dvb-modules-meson64": {
+   "source_sha256": "f60ed1693d1af7e876249ec9dbfa670bf76d2b00dabf9619748ecf5935f9cd65",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+   "version": "4.9-20230404r0-r2",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+     "sha256": "9e5f6f34906d122817226287e8c66b773298f63dd7d25ac6c78287c2027a0823"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "dreambox-dvb-modules-meson64-early": {
+   "source_sha256": "65875b596305e5c982094b868c9d428c683f37f54ada45bddeaa3086a3016487",
+   "source": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64/dvb-modules-early.sh",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+   "version": "4.9-20230404r0-r2",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+     "sha256": "9e5f6f34906d122817226287e8c66b773298f63dd7d25ac6c78287c2027a0823"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "dreambox-dvb-modules-meson64-firmware": {
+   "source_sha256": "f60ed1693d1af7e876249ec9dbfa670bf76d2b00dabf9619748ecf5935f9cd65",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+   "version": "4.9-20230404r0-r2",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+     "sha256": "9e5f6f34906d122817226287e8c66b773298f63dd7d25ac6c78287c2027a0823"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "dreambox-dvb-modules-meson64-fp": {
+   "source_sha256": "f60ed1693d1af7e876249ec9dbfa670bf76d2b00dabf9619748ecf5935f9cd65",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+   "version": "4.9-20230404r0-r2",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+     "sha256": "9e5f6f34906d122817226287e8c66b773298f63dd7d25ac6c78287c2027a0823"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "dreambox-dvb-modules-meson64-lcd": {
+   "source_sha256": "f60ed1693d1af7e876249ec9dbfa670bf76d2b00dabf9619748ecf5935f9cd65",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+   "version": "4.9-20230404r0-r2",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+     "sha256": "9e5f6f34906d122817226287e8c66b773298f63dd7d25ac6c78287c2027a0823"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "dreambox-dvb-modules-meson64-stb-core": {
+   "source_sha256": "f60ed1693d1af7e876249ec9dbfa670bf76d2b00dabf9619748ecf5935f9cd65",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+   "version": "4.9-20230404r0-r2",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb",
+     "sha256": "9e5f6f34906d122817226287e8c66b773298f63dd7d25ac6c78287c2027a0823"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "flash-scripts": {
+   "source_sha256": "7b1bfd90db92e7f9371306b128ee42ca4131747e967cc72bc8c889fa3945370c",
+   "source": "github.com.oe-mirrors.recovery.git@6a605edfa30f302fb22bee39e030e06f6a7e4595",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-recovery/recovery_1.4.bb",
+   "version": "1.4+git188+6a605ed0+6a605edfa3-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-recovery/recovery_1.4.bb",
+     "sha256": "1b808805f7d2a0613f09a8226853a34c0def69db1b39ad23f2d6ee99b160e926"
+    }
+   ],
+   "version_source": "gitpkgv: 188 comiteri pana la 6a605edfa3; PKGV = <PV>+git<N>+<rev[:7]> (gitpkgv.bbclass) + AUTOINC+<rev[:10]> (package.bbclass package_setup_pkgv), AUTOINC = PRSERV_PV_AUTOINC = 0 fara server PR; verificat pe manifestul constructiilor dreamtwo si dreamone din 07.12.2026 (VDR0712A)"
+  },
+  "meson-mali": {
+   "source_sha256": "ba238397849c115046fd269e47209a95ce41e4e88140a23b0eea166c66fc2422",
+   "source": "meson-mali_2.0r1_aarch64.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-graphics/meson-mali/meson-mali_2.0r1.bb",
+   "version": "2.0r1-r1",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-graphics/meson-mali/meson-mali_2.0r1.bb",
+     "sha256": "913f7f8835b2a5b83aee84bc47529af941b5881b82768029a4a45f8f1e90c23d"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "tpmd": {
+   "source_sha256": "50c33c00ba47c508a24e872287bc344be6ceb44bb4103c08af65b127293757e6",
+   "source": "tpmd_2.2_aarch64.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/tpmd_2.2.bb",
+   "version": "2.2-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/tpmd_2.2.bb",
+     "sha256": "21cb7773d2a468a4e3dccb42f9aa50c938021ac7a1b21e2181b2403260befa9e"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  }
+ },
+ "files": [
+  {
+   "path": "/etc/firmware/BCM4354A2.hcd",
+   "package": "bcm4356-bt-firmware",
+   "source": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/bcm4356-bt-firmware_1.0.bb (ln -s)",
+   "kind": "symlink",
+   "target": "/lib/firmware/brcm/BCM4356A2.hcd"
+  },
+  {
+   "path": "/lib/firmware/brcm/BCM4356A2.hcd",
+   "package": "bcm4356-bt-firmware",
+   "source": "github.com.LibreELEC.brcmfmac_sdio-firmware.git@c44d5848cff873686968151a6b83156282f6a864:BCM4356A2.hcd",
+   "algorithm": "sha256",
+   "hash": "f1daa6ab28699b72c8e47a34f43c095941c9aa542d0a5f4b55baebc5fd1aae99"
+  },
+  {
+   "path": "/etc/brcm/config.txt",
+   "package": "bcmdhd-firmware",
+   "source": "bcmdhd-firmware_1.0r2_all.tar.xz:bcmdhd-firmware_1.0r2_all/etc/brcm/config.txt",
+   "algorithm": "sha256",
+   "hash": "5ccaae3bee012f9cd4111e06c04c1d54036a46093cf84e3f348f41f22fb51dd3"
+  },
+  {
+   "path": "/etc/brcm/nvram_ap6356.txt",
+   "package": "bcmdhd-firmware",
+   "source": "bcmdhd-firmware_1.0r2_all.tar.xz:bcmdhd-firmware_1.0r2_all/etc/brcm/nvram_ap6356.txt",
+   "algorithm": "sha256",
+   "hash": "776b9016f4105a39dda357dfd933f2524885ad6bc7d8226afb95740d74139edb"
+  },
+  {
+   "path": "/lib/firmware/brcm/fw_bcm4356a2_ag.bin",
+   "package": "bcmdhd-firmware",
+   "source": "bcmdhd-firmware_1.0r2_all.tar.xz:bcmdhd-firmware_1.0r2_all/lib/firmware/brcm/fw_bcm4356a2_ag.bin",
+   "algorithm": "sha256",
+   "hash": "ec56a2ee186b5370cc3952cde3bb46cfa9aebeee1961a0a25ef5b122027b5df7"
+  },
+  {
+   "path": "/lib/firmware/brcm/fw_bcm4356a2_ag_apsta.bin",
+   "package": "bcmdhd-firmware",
+   "source": "bcmdhd-firmware_1.0r2_all.tar.xz:bcmdhd-firmware_1.0r2_all/lib/firmware/brcm/fw_bcm4356a2_ag_apsta.bin",
+   "algorithm": "sha256",
+   "hash": "ec56a2ee186b5370cc3952cde3bb46cfa9aebeee1961a0a25ef5b122027b5df7"
+  },
+  {
+   "path": "/lib/firmware/brcm/fw_bcm4356a2_ag_p2p.bin",
+   "package": "bcmdhd-firmware",
+   "source": "bcmdhd-firmware_1.0r2_all.tar.xz:bcmdhd-firmware_1.0r2_all/lib/firmware/brcm/fw_bcm4356a2_ag_p2p.bin",
+   "algorithm": "sha256",
+   "hash": "ec56a2ee186b5370cc3952cde3bb46cfa9aebeee1961a0a25ef5b122027b5df7"
+  },
+  {
+   "path": "/etc/modules-load.d/10-dreambox-dvb-modules.conf",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/etc/modules-load.d/10-dreambox-dvb-modules.conf",
+   "algorithm": "sha256",
+   "hash": "34368dc784284e24bf5d038f237af5b1c4b06269703411caea927824f782a841"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/amvdec_ports/amvdec_ports.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/amvdec_ports/amvdec_ports.ko",
+   "algorithm": "sha256",
+   "hash": "670377f1ec9e4e2bb79ab2bf130751b27dde8505b64e27176d060b2ae0d61d0b"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/common/firmware/firmware.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/common/firmware/firmware.ko",
+   "algorithm": "sha256",
+   "hash": "07114aafb5ef063a6f84b4605edfa0edd0db07d45e08bcd8d7f3cfa89bec4ba5"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/common/media_clock/media_clock.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/common/media_clock/media_clock.ko",
+   "algorithm": "sha256",
+   "hash": "0a9ba3222e5afd3551ffb623bde4c99a5cb6a7eb5036b84c7cecd627dbea9851"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/fake_video_out/fake_video.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/fake_video_out/fake_video.ko",
+   "algorithm": "sha256",
+   "hash": "a652942cc6650ca9317d361a3433827753ee59e98fd47b70a523eb62a4931a13"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/avs/amvdec_avs.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/avs/amvdec_avs.ko",
+   "algorithm": "sha256",
+   "hash": "e62ade7ca6e0ba45d178c0ec9c02d9530e62bbe179111e765aee9799b985306a",
+   "exception": {
+    "reason": "modulele peticite de reteta OE-Alliance (patch_ko: cronometrul decodoarelor la scoatere, AVS pe tipul 7, asteptarea in tamponul fluxului, intreruperea scrierii pe semnal)",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb (sha256 9e5f6f34906d122817226287e8c66b773298f63dd7d25ac6c78287c2027a0823): patch_ko si md5sum -c din do_install:append, refacute din textul retetei",
+    "algorithm": "sha256",
+    "hash": "d24c17571209d2db96ef879aa623569f6c422f195cf1168ac5adad40020408de"
+   }
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/avs2/amvdec_avs2.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/avs2/amvdec_avs2.ko",
+   "algorithm": "sha256",
+   "hash": "255c5be06d54848d7a2ed5fadbb40473e097c3e30fab1e217c35b4e26ce77aea"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/h264/amvdec_h264.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/h264/amvdec_h264.ko",
+   "algorithm": "sha256",
+   "hash": "8553700b43efcc13bd58c2d948b031e6a2178e8c2f66316bc16cf077b9568aca"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/h264/amvdec_h264mvc.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/h264/amvdec_h264mvc.ko",
+   "algorithm": "sha256",
+   "hash": "cce9622badc8741da2fa9a4c6332c0c25c7881e0ba3992583294fe5fa4af0902"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/h264_multi/amvdec_mh264.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/h264_multi/amvdec_mh264.ko",
+   "algorithm": "sha256",
+   "hash": "a5153909a63ee559be98452135e5a1fb8cc314aef7622eca987199bafba4064d",
+   "exception": {
+    "reason": "modulele peticite de reteta OE-Alliance (patch_ko: cronometrul decodoarelor la scoatere, AVS pe tipul 7, asteptarea in tamponul fluxului, intreruperea scrierii pe semnal)",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb (sha256 9e5f6f34906d122817226287e8c66b773298f63dd7d25ac6c78287c2027a0823): patch_ko si md5sum -c din do_install:append, refacute din textul retetei",
+    "algorithm": "sha256",
+    "hash": "411fad1cb8353685ad5b7e8c1ebc0e3eddaf0a9383787d5f92ce420fccd93be0"
+   }
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/h265/amvdec_h265.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/h265/amvdec_h265.ko",
+   "algorithm": "sha256",
+   "hash": "208afcad3fe3aa8e747bb1d7acce28916c0c9c963d971bc83a6921e5786a30c2"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/mjpeg/amvdec_mjpeg.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/mjpeg/amvdec_mjpeg.ko",
+   "algorithm": "sha256",
+   "hash": "94e188a18e482d16c611da051fba19ab7f13cc9cc1bb621bc19da32637d092c2"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/mjpeg/amvdec_mmjpeg.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/mjpeg/amvdec_mmjpeg.ko",
+   "algorithm": "sha256",
+   "hash": "f474dba93b903f3c820d20da70060296ff459b5e8ffde83a2e8e0c8fe178bbe6"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/mpeg12/amvdec_mmpeg12.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/mpeg12/amvdec_mmpeg12.ko",
+   "algorithm": "sha256",
+   "hash": "ce0e536dcf87e35581353fa15f27039fbc086490dae20c0beb28b79ae4562901",
+   "exception": {
+    "reason": "modulele peticite de reteta OE-Alliance (patch_ko: cronometrul decodoarelor la scoatere, AVS pe tipul 7, asteptarea in tamponul fluxului, intreruperea scrierii pe semnal)",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb (sha256 9e5f6f34906d122817226287e8c66b773298f63dd7d25ac6c78287c2027a0823): patch_ko si md5sum -c din do_install:append, refacute din textul retetei",
+    "algorithm": "sha256",
+    "hash": "8ca3833dc6bb9e05e81dedfe426e959bf4a9278d0e24dce3932dfd3c615f4524"
+   }
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/mpeg12/amvdec_mpeg12.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/mpeg12/amvdec_mpeg12.ko",
+   "algorithm": "sha256",
+   "hash": "5942a44d06fec62e4e1d61d8b4fcf094584247b4482b33081537e95b0436df77"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/mpeg4/amvdec_mmpeg4.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/mpeg4/amvdec_mmpeg4.ko",
+   "algorithm": "sha256",
+   "hash": "1712e52803bca43979b9f88baac02c2970305099a9801c9bca17b822fd66cb6c"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/mpeg4/amvdec_mpeg4.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/mpeg4/amvdec_mpeg4.ko",
+   "algorithm": "sha256",
+   "hash": "d3073ed40e369772133723b212d683bf65bd43a7cae88178842c1ce939fbc121"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/real/amvdec_real.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/real/amvdec_real.ko",
+   "algorithm": "sha256",
+   "hash": "bf5122de8e28d1faeb1961acb611768af9c121c2a32185a5a6a3c94e44ed0a02"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/utils/decoder_common.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/utils/decoder_common.ko",
+   "algorithm": "sha256",
+   "hash": "615b19e9527add92d5eea44a54022b2963bff7c4396d2a5ea83deec3b181bab6"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/vc1/amvdec_vc1.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/vc1/amvdec_vc1.ko",
+   "algorithm": "sha256",
+   "hash": "586baa8495e721dedfe30f288c68ff0f602e58b6fff859431f468c84fb47b0f5"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/vp9/amvdec_vp9.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_provider/decoder/vp9/amvdec_vp9.ko",
+   "algorithm": "sha256",
+   "hash": "71c83fe7700aed7154c96136bbf13eda737f38e33900b0ef486e184abd1b6f47"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_sink/encoder/h264/encoder.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_sink/encoder/h264/encoder.ko",
+   "algorithm": "sha256",
+   "hash": "c92f02ac2fdc135a1f27cf9c5c01127e87b34e5be7af34e45e72931b9880cb13"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/frame_sink/encoder/h265/vpu.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/frame_sink/encoder/h265/vpu.ko",
+   "algorithm": "sha256",
+   "hash": "dba209e72dc5cbb2f4af2c5a6563c10c18d659e211a5c18dbe1a9089e9aa40ff"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/framerate_adapter/video_framerate_adapter.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/framerate_adapter/video_framerate_adapter.ko",
+   "algorithm": "sha256",
+   "hash": "ccdd52c3cd7f110d3a1248cf81a6acb5e7fb0f88e9669f3f82afb4588d453d4f"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/aml-4.9/stream_input/stream_input.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/aml-4.9/stream_input/stream_input.ko",
+   "algorithm": "sha256",
+   "hash": "b5e9dbdb4b8a2979c55b2c92136ee4ab02bc063f12cfd70e921d64e77b47239e"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/core/meson64.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/core/meson64.ko",
+   "algorithm": "sha256",
+   "hash": "ace11a1f42956d69b72ac6af37bf4bdef88119fbe1c74924f1a41b717e736c70",
+   "exception": {
+    "reason": "modulele peticite de reteta OE-Alliance (patch_ko: cronometrul decodoarelor la scoatere, AVS pe tipul 7, asteptarea in tamponul fluxului, intreruperea scrierii pe semnal)",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64_4.9-20230404r0.bb (sha256 9e5f6f34906d122817226287e8c66b773298f63dd7d25ac6c78287c2027a0823): patch_ko si md5sum -c din do_install:append, refacute din textul retetei",
+    "algorithm": "sha256",
+    "hash": "e0d1fb6c93194c1fc70435f77b502e7c6fa3fccf9846fbd1a933b9bd92a257b2"
+   }
+  },
+  {
+   "path": "/lib/modules/4.9/extra/core/s912/demux.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/core/s912/demux.ko",
+   "algorithm": "sha256",
+   "hash": "9d41922c001fd7f1b44a4c4744866c1c6e513c41865ea5bcca5bcae3bfc469ec"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/efm_mux/efm-dev.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/efm_mux/efm-dev.ko",
+   "algorithm": "sha256",
+   "hash": "844b8595f327bf593858cf6499a14439f442eae0c17d5e6dc1c69e2e2e6fc067"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/fp/ble.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/fp/ble.ko",
+   "algorithm": "sha256",
+   "hash": "e011a9367ce7eddeb4a6b9fa167d4b4fa3a2181fb4a9f119f2de34b4d456bd49"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/frameinject/dreamframeinject.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/frameinject/dreamframeinject.ko",
+   "algorithm": "sha256",
+   "hash": "14aa63a78b497f6b7b1d6ee137691c1c1ab2492569361f2dc5637de94c33a788"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/ir/dreambox_rc2.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/ir/dreambox_rc2.ko",
+   "algorithm": "sha256",
+   "hash": "385871a0ea78aa0b51a929509666d6f4ddd4b9d3d6a683838ad608c96705d3eb"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/nims/bcm/bcm.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/nims/bcm/bcm.ko",
+   "algorithm": "sha256",
+   "hash": "dd70cce4c765b75217f5ec10d6874d0b2c47538537db860710d27de143e62b39"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/nims/bcm4506/bcm4506.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/nims/bcm4506/bcm4506.ko",
+   "algorithm": "sha256",
+   "hash": "ed3d8cd9ce1faf598103954ab4425e02abe2d4c07870a4b8cf82aeca200b7924"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/nims/cu1216mk3/cu1216mk3.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/nims/cu1216mk3/cu1216mk3.ko",
+   "algorithm": "sha256",
+   "hash": "3578dc69bd753e0b688c4464b1f4c3e594fdb789daedef4514443adf752d1425"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/nims/cxd1981/cxd1981.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/nims/cxd1981/cxd1981.ko",
+   "algorithm": "sha256",
+   "hash": "080833ca3f1be19e7765fc220d2a4bc4a33e04f890dcb6953b2461c56207119a"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/nims/lnb-ctrl.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/nims/lnb-ctrl.ko",
+   "algorithm": "sha256",
+   "hash": "f3ea9172d51c8fe2d417b52d034402fc20ab9f25773a9e24593540340e3ebdc8"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/nims/mxl/mxl.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/nims/mxl/mxl.ko",
+   "algorithm": "sha256",
+   "hash": "cfdc70a51de25398bc54c3e7be093cec932022bb1c7e9fe9aa617eeb39a5c568"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/nims/si2166b/si2166b.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/nims/si2166b/si2166b.ko",
+   "algorithm": "sha256",
+   "hash": "4e3f05e2c08016ad1d5ad5523e972394cd25ea64b039428f34926044ac861af2"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/nims/si2183/si2183.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/nims/si2183/si2183.ko",
+   "algorithm": "sha256",
+   "hash": "851898146269c220b839a1a9b2535e7fa71875cfbc405260f47175e312ad81ba"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/nims/stid135/stid135.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/nims/stid135/stid135.ko",
+   "algorithm": "sha256",
+   "hash": "4e90354f28d02bfbcf040f6483e4e62c89adcba392260144f835070fba72f6f7"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/usb_helper/usb-helper.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/usb_helper/usb-helper.ko",
+   "algorithm": "sha256",
+   "hash": "9752f3113554aca11611292cf6563345a102a7c41307d3d45c706d32bdb54f8f"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/videograbber/videograbber.ko",
+   "package": "dreambox-dvb-modules-meson64",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/videograbber/videograbber.ko",
+   "algorithm": "sha256",
+   "hash": "bd8907e796d68fb3a38a9fe7f6907b291ad74415adaefd5e97683dbe0530a800"
+  },
+  {
+   "path": "/etc/init.d/dvb-modules-early",
+   "package": "dreambox-dvb-modules-meson64-early",
+   "source": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-meson64/dvb-modules-early.sh",
+   "algorithm": "sha256",
+   "hash": "65875b596305e5c982094b868c9d428c683f37f54ada45bddeaa3086a3016487"
+  },
+  {
+   "path": "/lib/firmware/video/gxl_divx311.bin",
+   "package": "dreambox-dvb-modules-meson64-firmware",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/firmware/video/gxl_divx311.bin",
+   "algorithm": "sha256",
+   "hash": "7bf1f3d08cd2b7f5a08b12f2206004b0454de1f53220e06c72a920334fef1c1f"
+  },
+  {
+   "path": "/lib/firmware/video/gxl_divx4x.bin",
+   "package": "dreambox-dvb-modules-meson64-firmware",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/firmware/video/gxl_divx4x.bin",
+   "algorithm": "sha256",
+   "hash": "a5fd3093f441aa09c30df3d90e857fe438bd50a0fd57e8ed1646e660ad160931"
+  },
+  {
+   "path": "/lib/firmware/video/gxl_divx4x_multi.bin",
+   "package": "dreambox-dvb-modules-meson64-firmware",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/firmware/video/gxl_divx4x_multi.bin",
+   "algorithm": "sha256",
+   "hash": "7b8ce128602639787c2a9034b308be8ff925fa330a52a200026d3adf65ac6ddd"
+  },
+  {
+   "path": "/lib/firmware/video/gxl_xvid_multi.bin",
+   "package": "dreambox-dvb-modules-meson64-firmware",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/firmware/video/gxl_xvid_multi.bin",
+   "algorithm": "sha256",
+   "hash": "319ae9d90f7d7507ae4d1201215e133f30beb50294bba5f6297edfecfcda42bc"
+  },
+  {
+   "path": "/lib/firmware/video/h264_enc.bin",
+   "package": "dreambox-dvb-modules-meson64-firmware",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/firmware/video/h264_enc.bin",
+   "algorithm": "sha256",
+   "hash": "12b5df945663c9d49a927dc1a7b1fba0f3cb030e479818fa99d66e4f68b6b447"
+  },
+  {
+   "path": "/lib/firmware/video/video_ucode.bin",
+   "package": "dreambox-dvb-modules-meson64-firmware",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/firmware/video/video_ucode.bin",
+   "algorithm": "sha256",
+   "hash": "b9a6e2a5d1c4ba1a416d2350d2254f7bd2ae91edb27467702741c0a96002e36c"
+  },
+  {
+   "path": "/etc/modules-load.d/02-dreambox-dvb-modules-fp.conf",
+   "package": "dreambox-dvb-modules-meson64-fp",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/etc/modules-load.d/02-dreambox-dvb-modules-fp.conf",
+   "algorithm": "sha256",
+   "hash": "5c6970e6ec86c79d8f0f67e59bbe6576a5723cec26b83094ff47383c03ae3087"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/fp/fp-dev.ko",
+   "package": "dreambox-dvb-modules-meson64-fp",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/fp/fp-dev.ko",
+   "algorithm": "sha256",
+   "hash": "82549b013b870417ea2c193a4fc622af8583b2322f456aa7a43a96249bc73ae3"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/lcd/lcd.ko",
+   "package": "dreambox-dvb-modules-meson64-lcd",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/lcd/lcd.ko",
+   "algorithm": "sha256",
+   "hash": "c6b3b771113ed23a49f63189cd853f3ecb35b2ff29c1b967fb550b9c716835db"
+  },
+  {
+   "path": "/etc/modules-load.d/01-dreambox-dvb-modules-stb-core.conf",
+   "package": "dreambox-dvb-modules-meson64-stb-core",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/etc/modules-load.d/01-dreambox-dvb-modules-stb-core.conf",
+   "algorithm": "sha256",
+   "hash": "5532863ad3c1904486bc74cd1a203e0f8109bd0428a2a3b1fdc08b14d8c0ebff"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/core/boxsec.ko",
+   "package": "dreambox-dvb-modules-meson64-stb-core",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/core/boxsec.ko",
+   "algorithm": "sha256",
+   "hash": "a6e69a9f4a8c813f2cf8ca0c5ab02053a3e8930c668254c31c490ca1ea4a6386"
+  },
+  {
+   "path": "/lib/modules/4.9/extra/stb/stb-core.ko",
+   "package": "dreambox-dvb-modules-meson64-stb-core",
+   "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/stb/stb-core.ko",
+   "algorithm": "sha256",
+   "hash": "63746294c19a594cf92f58ed5cc2c12ea90c07b911308b04bc352bfbcde31dbe"
+  },
+  {
+   "path": "/usr/sbin/flash-fsbl",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@6a605edfa30f302fb22bee39e030e06f6a7e4595:flash-fsbl",
+   "algorithm": "sha256",
+   "hash": "f03a1b7e0e28b2dbfd98bdf1d4fe070062ed6724e4dad5b73a2d8814be5e4755"
+  },
+  {
+   "path": "/usr/sbin/flash-kernel",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@6a605edfa30f302fb22bee39e030e06f6a7e4595:flash-kernel",
+   "algorithm": "sha256",
+   "hash": "3861c48707b6bc281f0d977ebbc0f25ab055fa0bdcb512bb7f206d36daceb941"
+  },
+  {
+   "path": "/usr/sbin/flash-rescue",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@6a605edfa30f302fb22bee39e030e06f6a7e4595:flash-rescue",
+   "algorithm": "sha256",
+   "hash": "fb2b0540153b984b21e15b5a61276178275b3fddde17ee627dd56bc787810680"
+  },
+  {
+   "path": "/usr/sbin/force-fsbl",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@6a605edfa30f302fb22bee39e030e06f6a7e4595:force-fsbl",
+   "algorithm": "sha256",
+   "hash": "4f90d3af83f15ba16d8376ec06ca4e168e158766ae1868fa73ba3116626e557c"
+  },
+  {
+   "path": "/usr/sbin/librecovery",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@6a605edfa30f302fb22bee39e030e06f6a7e4595:librecovery",
+   "algorithm": "sha256",
+   "hash": "293cc2489b16bdb2d33049736fbc0c1885081eb07a705a6342cbff947a3047e8"
+  },
+  {
+   "path": "/usr/sbin/update-autoexec",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@6a605edfa30f302fb22bee39e030e06f6a7e4595:update-autoexec",
+   "algorithm": "sha256",
+   "hash": "33658de9d512a3fab98a71092f42fc2aab6e364718e6db950f8e5aeaf65891ff"
+  },
+  {
+   "path": "/usr/sbin/update-rescue",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@6a605edfa30f302fb22bee39e030e06f6a7e4595:update-rescue",
+   "algorithm": "sha256",
+   "hash": "22f3d65184e6d7a9557712516003041466876658e77cc1191b639cbd60a0aeb1"
+  },
+  {
+   "path": "/etc/meson_egl.conf",
+   "package": "meson-mali",
+   "source": "meson-mali_2.0r1_aarch64.tar.xz:meson-mali_2.0r1_aarch64/etc/meson_egl.conf",
+   "algorithm": "sha256",
+   "hash": "46f13818879abf88e8e6e8278f96a536bc85373bc0019a40740ea9192848b5c4"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "meson-mali",
+   "source": "meson-mali_2.0r1_aarch64.tar.xz:meson-mali_2.0r1_aarch64/usr/lib/libEGL.so",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1",
+   "package": "meson-mali",
+   "source": "meson-mali_2.0r1_aarch64.tar.xz:meson-mali_2.0r1_aarch64/usr/lib/libEGL.so.1",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1.4",
+   "package": "meson-mali",
+   "source": "meson-mali_2.0r1_aarch64.tar.xz:meson-mali_2.0r1_aarch64/usr/lib/libEGL.so.1.4",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so",
+   "package": "meson-mali",
+   "source": "meson-mali_2.0r1_aarch64.tar.xz:meson-mali_2.0r1_aarch64/usr/lib/libGLESv1_CM.so",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1",
+   "package": "meson-mali",
+   "source": "meson-mali_2.0r1_aarch64.tar.xz:meson-mali_2.0r1_aarch64/usr/lib/libGLESv1_CM.so.1",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1.1",
+   "package": "meson-mali",
+   "source": "meson-mali_2.0r1_aarch64.tar.xz:meson-mali_2.0r1_aarch64/usr/lib/libGLESv1_CM.so.1.1",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "meson-mali",
+   "source": "meson-mali_2.0r1_aarch64.tar.xz:meson-mali_2.0r1_aarch64/usr/lib/libGLESv2.so",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2",
+   "package": "meson-mali",
+   "source": "meson-mali_2.0r1_aarch64.tar.xz:meson-mali_2.0r1_aarch64/usr/lib/libGLESv2.so.2",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2.0",
+   "package": "meson-mali",
+   "source": "meson-mali_2.0r1_aarch64.tar.xz:meson-mali_2.0r1_aarch64/usr/lib/libGLESv2.so.2.0",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libMali.so",
+   "package": "meson-mali",
+   "source": "meson-mali_2.0r1_aarch64.tar.xz:meson-mali_2.0r1_aarch64/usr/lib/libMali.so",
+   "algorithm": "sha256",
+   "hash": "857e86cb265580a64cff32d854e81080e38970d9058512a93d0438705e90ea03"
+  },
+  {
+   "path": "/etc/init.d/tpmd",
+   "package": "tpmd",
+   "source": "tpmd_2.2_aarch64.tar.xz:tpmd_2.2_aarch64/etc/init.d/tpmd",
+   "algorithm": "sha256",
+   "hash": "27e963210168f462a12d9f426b22b31fecde26a6134628c6f87ccd42da3827ee"
+  },
+  {
+   "path": "/usr/bin/tpmd",
+   "package": "tpmd",
+   "source": "tpmd_2.2_aarch64.tar.xz:tpmd_2.2_aarch64/usr/bin/tpmd",
+   "algorithm": "sha256",
+   "hash": "4b301dc9a36a659fd3b7e0def9d3ecfdf8a4a0a254525d382dabb363109fcfec"
+  },
+  {
+   "path": "/usr/lib/libsystemd.so.0",
+   "package": "tpmd",
+   "source": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/tpmd_2.2.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libsystemd.so.0.17.0"
+  },
+  {
+   "path": "/usr/lib/libsystemd.so.0.17.0",
+   "package": "tpmd",
+   "source": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/tpmd/libsystemd.so.0.17.0",
+   "algorithm": "sha256",
+   "hash": "6039063ce6777c9cecb0e586a5f60b4caee6873ab9e22fb38c0564258d36bf6e"
+  }
+ ],
+ "compiled": [
+  {
+   "path": "/usr/sbin/to-the-rescue",
+   "package": "flash-scripts",
+   "reason": "compilat de OE (make install din recovery.inc) din sursele C ale producatorului, la revizia fixata",
+   "built_from": [
+    "github.com.oe-mirrors.recovery.git@6a605edfa30f302fb22bee39e030e06f6a7e4595:to-the-rescue.c",
+    "github.com.oe-mirrors.recovery.git@6a605edfa30f302fb22bee39e030e06f6a7e4595:io.c",
+    "github.com.oe-mirrors.recovery.git@6a605edfa30f302fb22bee39e030e06f6a7e4595:io.h",
+    "github.com.oe-mirrors.recovery.git@6a605edfa30f302fb22bee39e030e06f6a7e4595:Makefile"
+   ]
+  }
+ ]
+}

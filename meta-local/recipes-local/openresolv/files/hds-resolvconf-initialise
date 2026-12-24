@@ -1,0 +1,32 @@
+#!/bin/sh
+# Preserve the active resolver when installing DNS support on a running receiver, and keep a server at every start until
+# the network brings its own. It is only a reserve (LOT2212V): registered as "lo", as before, it stayed ahead of the
+# servers of the network and of the user for the whole session, and the file it is read from kept the servers of every
+# network the receiver had ever been in; the C library asks only the first three. So: the last of all sources (metric),
+# and at most three servers.
+set -eu
+case "${1:-start}" in stop) exit 0 ;; start|restart|reload|force-reload) ;; *) exit 1 ;; esac
+command -v resolvconf >/dev/null 2>&1 || exit 0
+if resolvconf -l 2>/dev/null | grep -q '^nameserver[[:space:]]'; then
+    # Existing registrations include the normal network and any active VPN.
+    # Rebuild from them without saving the VPN DNS as the normal network DNS.
+    resolvconf -u
+    exit 0
+fi
+tmp=$(mktemp /tmp/hds-dns.XXXXXX)
+trap 'rm -f "$tmp"' EXIT HUP INT TERM
+# The DNS server of the VPN left by a power cut answers only through the tunnel: as a reserve it would leave the receiver
+# without names, so without the VPN too, at every start. The first line is TEXT_RESOLV of Components/HdsVpn.py.
+if [ -r /etc/resolv.conf ] && ! head -n 1 /etc/resolv.conf | grep -q '^# HD Satelit: DNS-ul VPN-ului'; then
+    awk '$1 == "nameserver" { if (++n <= 3) print; next } $1 == "search" || $1 == "domain" || $1 == "options" { print }' /etc/resolv.conf > "$tmp"
+fi
+if ! grep -q '^nameserver[[:space:]]' "$tmp"; then
+    gateway=$(ip -o route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="via") {print $(i+1); exit}}')
+    case "$gateway" in ''|*[!0-9.]*) gateway=1.1.1.1 ;; esac
+    printf 'nameserver %s\n' "$gateway" >> "$tmp"
+fi
+if ! resolvconf -m 9999 -a hds-rezerva < "$tmp"; then
+    # The first registration is stored even when the old header is unmanaged.
+    resolvconf -u
+fi
+resolvconf -u

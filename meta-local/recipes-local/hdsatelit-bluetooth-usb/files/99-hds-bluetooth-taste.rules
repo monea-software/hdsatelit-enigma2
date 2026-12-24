@@ -1,0 +1,1 @@
+ACTION=="add", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="VUPLUS-BLE-RCU", RUN+="/usr/bin/python3 /usr/lib/enigma2/python/Components/HdsBluetoothTaste.py /dev/input/%k"

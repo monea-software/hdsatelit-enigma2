@@ -240,10 +240,10 @@ def _asculta(reactor, fotografie=None):
 	if fotografie is None:
 		cert_pem, cheie_pem, unused = asiguraCertificat()
 		nume, adrese = numeDorite()
-		port = reactor.listenSSL(PORT_HTTPS, _fabrica(), optiuniTls(cert_pem, cheie_pem), interface=os.environ.get("HDS_ASCULTA_ADRESA", ""))
+		port = reactor.listenSSL(PORT_HTTPS, _fabrica(), optiuniTls(cert_pem, cheie_pem))
 	else:
 		nume, adrese, cert_pem, cheie_pem, unused, optiuni = fotografie
-		port = reactor.listenSSL(PORT_HTTPS, _fabrica(), optiuni, interface=os.environ.get("HDS_ASCULTA_ADRESA", ""))
+		port = reactor.listenSSL(PORT_HTTPS, _fabrica(), optiuni)
 	_certificat = (cert_pem, cheie_pem)
 	_stare.update(pornit=True, motiv="", nume=nume + adrese, port=port)
 	_jurnal("pornit pe portul %d" % PORT_HTTPS)

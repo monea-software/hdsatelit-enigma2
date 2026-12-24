@@ -1,0 +1,39 @@
+Subject: [PATCH] audioresample: use 48 kHz for nonstandard receiver PCM
+
+Only when the downstream side offers exactly the receiver PCM rates
+32/44.1/48 kHz, choose 48 kHz for every nonstandard input. The usual
+nearest-rate rule would send e.g. 16 kHz to 32 kHz. Standard inputs and
+every other downstream rate set keep the upstream behaviour.
+
+Upstream-Status: Inappropriate [receiver PCM clock selection]
+---
+diff --git a/gst/audioresample/gstaudioresample.c b/gst/audioresample/gstaudioresample.c
+--- a/gst/audioresample/gstaudioresample.c
++++ b/gst/audioresample/gstaudioresample.c
+@@ -365,6 +365,26 @@ gst_audio_resample_fixate_caps (GstBaseTransform * base,
+   othercaps = gst_caps_truncate (othercaps);
+   othercaps = gst_caps_make_writable (othercaps);
+   s = gst_caps_get_structure (othercaps, 0);
++  if (direction == GST_PAD_SINK && rate != 32000 && rate != 44100 && rate != 48000) {
++    const GValue *rates = gst_structure_get_value (s, "rate");
++    if (rates && GST_VALUE_HOLDS_LIST (rates) && gst_value_list_get_size (rates) == 3) {
++      guint mask = 0;
++      guint i;
++      for (i = 0; i < 3; ++i) {
++        const GValue *item = gst_value_list_get_value (rates, i);
++        if (!G_VALUE_HOLDS_INT (item))
++          break;
++        switch (g_value_get_int (item)) {
++          case 32000: mask |= 1; break;
++          case 44100: mask |= 2; break;
++          case 48000: mask |= 4; break;
++          default: break;
++        }
++      }
++      if (mask == 7)
++        rate = 48000;
++    }
++  }
+   gst_structure_fixate_field_nearest_int (s, "rate", rate);
+ 
+   return gst_caps_fixate (othercaps);

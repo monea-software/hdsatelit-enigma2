@@ -1,0 +1,184 @@
+--- a/src/decompiler.rs
++++ b/src/decompiler.rs
+@@ -29123,7 +29123,7 @@
+         cond: ExprRef,
+         jump_if_true: bool,
+         target: usize,
+-    ) -> Option<ExprRef> {
++    ) -> Option<(ExprRef, bool)> {
+         self.dup_tail_ternary_skip = None;
+         // the live stack at entry is the full preload the arms consume
+         // (cond already popped by the PJIF handler) — record its length so
+@@ -29178,7 +29178,7 @@
+                 break;
+             };
+             cond = Rc::new(Expr::BoolOp {
+-                op: BoolOpKind::And,
++                op: if jump_if_true { BoolOpKind::Or } else { BoolOpKind::And },
+                 values: vec![cond, e],
+             });
+             tstart = j + 1;
+@@ -29214,6 +29214,22 @@
+             k += 1;
+         }
+         let re = ret_e?;
++        // HDSatelit: a duplicated expression statement discards the call
++        // result before returning None. Keep that distinct from return f().
++        let discarded_end = |ret: usize| -> Option<usize> {
++            let ins = &self.instrs[ret];
++            if ins.op != Op::RETURN_CONST || !matches!(
++                self.code.consts.get(ins.arg as usize).map(|v| &**v),
++                Some(PyObject::None)
++            ) { return None; }
++            let previous = (0..ret).rev().find(|&i| !is_pad(&self.instrs[i]))?;
++            (self.instrs[previous].op == Op::POP_TOP).then_some(previous)
++        };
++        let (tail_t, tail_e, discarded) = match (discarded_end(rt), discarded_end(re)) {
++            (Some(a), Some(b)) => (a, b, true),
++            (None, None) => (rt, re, false),
++            _ => return None,
++        };
+         // common preload region before the cond jump (the 3.13 value
+         // boolop idiom interposes TO_BOOL between the operand and the
+         // jump — walk through it)
+@@ -29242,8 +29258,8 @@
+                 .map(|x| (x.op as u8, x.arg))
+                 .collect()
+         };
+-        let tt = trace(tstart, rt);
+-        let et = trace(ti, re);
++        let tt = trace(tstart, tail_t);
++        let et = trace(ti, tail_e);
+         if tt.is_empty() || et.is_empty() {
+             return None;
+         }
+@@ -29278,8 +29294,8 @@
+             }
+             None
+         };
+-        let mt = phys_past(tstart, rt, t_mid_end - 1)?;
+-        let me = phys_past(ti, re, e_mid_end - 1)?;
++        let mt = phys_past(tstart, tail_t, t_mid_end - 1)?;
++        let me = phys_past(ti, tail_e, e_mid_end - 1)?;
+         // the middles must leave the same net stack depth
+         let depth = |a: usize, b: usize| -> Option<i32> {
+             let acc = self.sim_stack_region(a, b, Vec::new())?;
+@@ -29342,20 +29358,29 @@
+             }
+         }
+         // full-arm return expressions (continue the sim through the tails)
+-        let full_t = self.sim_stack_region(mt, rt + 1, st_t)?;
+-        let full_e = self.sim_stack_region(me, re + 1, st_e)?;
+-        if full_t.len() != 1 || full_e.len() != 1 {
+-            return None;
+-        }
+-        let expr_t = full_t[0].clone();
+-        let expr_e = full_e[0].clone();
+-        let tern: ExprRef = Rc::new(Expr::Ternary {
+-            cond,
+-            then_expr: slot_t,
+-            else_expr: slot_e,
+-        });
++        let full_t = self.sim_stack_region(mt, if discarded { tail_t } else { rt + 1 }, st_t)?;
++        let full_e = self.sim_stack_region(me, if discarded { tail_e } else { re + 1 }, st_e)?;
++        let (expr_t, expr_e) = if full_t.len() == 1 && full_e.len() == 1 {
++            (full_t[0].clone(), full_e[0].clone())
++        } else {
++            // The live 3.11-3.13 method stack retains its receiver below
++            // the bound callable. The value simulator already embeds that
++            // receiver in Attribute; accept only this exact redundant pair.
++            // Arbitrary prefix values and compound expressions still bail.
++            if full_t.len() != 2 || full_e.len() != 2 || !expr_eq(&full_t[0], &full_e[0]) {
++                return None;
++            }
++            let bound_call = |values: &[ExprRef]| -> Option<ExprRef> {
++                let [receiver, call] = values else { return None; };
++                let Expr::Call { func, .. } = &**call else { return None; };
++                let Expr::Attribute { value, .. } = &**func else { return None; };
++                expr_eq(receiver, value).then(|| call.clone())
++            };
++            (bound_call(&full_t)?, bound_call(&full_e)?)
++        };
++        let (then_expr, else_expr) = if jump_if_true { (slot_e, slot_t) } else { (slot_t, slot_e) };
++        let tern: ExprRef = Rc::new(Expr::Ternary { cond, then_expr, else_expr });
+         let merged = Self::ternary_merge_slot(&expr_t, &expr_e, &tern)?;
+-        let _ = jump_if_true;
+         // the preloaded base operands were executed by the real walk and
+         // sit under the popped cond — the simulated arms consumed them.
+         // Drain the FULL live preload (stack_len_at_entry), not base_depth:
+@@ -29366,7 +29391,7 @@
+             self.stack.pop();
+         }
+         self.dup_tail_ternary_skip = Some(self.instrs[re].end());
+-        Some(merged)
++        Some((merged, discarded))
+     }
+ 
+ /// Structural single-slot merge: a and b must be identical except for
+@@ -29555,6 +29580,7 @@
+         init: Vec<ExprRef>,
+     ) -> Option<Vec<ExprRef>> {
+         let mut st: Vec<ExprRef> = init;
++        let mut keyword_names: Option<Vec<String>> = None;
+         let is_pad = |x: &crate::bytecode::Instruction| {
+             matches!(
+                 x.op,
+@@ -29674,7 +29700,12 @@
+                 }
+                 Op::PRECALL | Op::TO_BOOL => {}
+                 Op::KW_NAMES => {
+-                    return None;
++                    if keyword_names.is_some() { return None; }
++                    let PyObject::Tuple(values) = &**self.code.consts.get(arg)? else { return None; };
++                    keyword_names = Some(values.iter().map(|value| match &**value {
++                        PyObject::Str(name) => Some(name.clone()),
++                        _ => None,
++                    }).collect::<Option<Vec<String>>>()?);
+                 }
+                 Op::CALL | Op::CALL_FUNCTION | Op::CALL_METHOD => {
+                     let n = if ins.op == Op::CALL_FUNCTION && !self.version.at_least(3, 6) {
+@@ -29704,6 +29735,11 @@
+                         args.push(pop1(&mut st));
+                     }
+                     args.reverse();
++                    let names = keyword_names.take().unwrap_or_default();
++                    if names.len() > args.len() { return None; }
++                    let values = args.split_off(args.len() - names.len());
++                    let keywords = names.into_iter().zip(values)
++                        .map(|(name, value)| (Some(name), value)).collect();
+                     let mut callable = pop1(&mut st);
+                     let is_null = |e: &ExprRef| {
+                         matches!(&**e, Expr::Name(s) if s == "\u{0}null")
+@@ -29722,7 +29758,7 @@
+                     st.push(Rc::new(Expr::Call {
+                         func: callable,
+                         args,
+-                        keywords: Vec::new(),
++                        keywords,
+                         star_args: None,
+                         star_kwargs: None,
+                     }));
+@@ -29899,6 +29935,7 @@
+                 _ => return None,
+             }
+         }
++        if keyword_names.is_some() { return None; }
+         Some(st)
+     }
+ 
+@@ -31209,8 +31246,13 @@
+         // exactly ONE value slot and the op sequences after it match,
+         // rebuild the single expression with a ternary at that slot.
+         if self.version.at_least(3, 12) {
+-            if let Some(e) = self.try_dup_tail_ternary(cond.clone(), jump_if_true, target) {
+-                self.push_stmt(Stmt::Return(Some(e)));
++            if let Some((e, discarded)) = self.try_dup_tail_ternary(cond.clone(), jump_if_true, target) {
++                if discarded {
++                    self.push_stmt(Stmt::Expr(e));
++                    self.push_stmt(Stmt::Return(None));
++                } else {
++                    self.push_stmt(Stmt::Return(Some(e)));
++                }
+                 if let Some(sk) = self.dup_tail_ternary_skip.take() {
+                     self.skip_until = Some(sk);
+                 }

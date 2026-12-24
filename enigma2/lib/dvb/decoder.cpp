@@ -2316,20 +2316,6 @@ template<class T> RESULT eTSMPEGDecoder::hdsCeas(T &decodor, const char *comanda
 
 RESULT eTSMPEGDecoder::getPTS(int what, pts_t &pts)
 {
-#if HAVE_HDS_PCDEC
-	/* WIN1112E: pe calculator nu exista decodor de placa; PTS-ul video e al ultimului cadru predat ferestrei (altfel verificarea
-	   „fara imagine” din hdsjurnalzap dadea mereu „PTS neconfirmat”, si pe canalele care au imagine) */
-	if (m_hds_pc && !m_video && (what == 0 || what == 1))
-	{
-		long long p = hdsPcVideoPts();
-		if (p > 0)
-		{
-			pts = p;
-			return 0;
-		}
-		return -1;
-	}
-#endif
 	if (what == 0) /* auto */
 		what = m_video ? 1 : 2;
 
@@ -2733,10 +2719,6 @@ int eTSMPEGDecoder::getVideoWidth()
 {
 	if (m_video)
 		return m_video->getWidth();
-#if HAVE_HDS_PCDEC
-	if (m_hds_pc && hdsPcVideoWidth() > 0)
-		return hdsPcVideoWidth();
-#endif
 	return -1;
 }
 
@@ -2744,10 +2726,6 @@ int eTSMPEGDecoder::getVideoHeight()
 {
 	if (m_video)
 		return m_video->getHeight();
-#if HAVE_HDS_PCDEC
-	if (m_hds_pc && hdsPcVideoHeight() > 0)
-		return hdsPcVideoHeight();
-#endif
 	return -1;
 }
 
@@ -2755,10 +2733,6 @@ int eTSMPEGDecoder::getVideoProgressive()
 {
 	if (m_video)
 		return m_video->getProgressive();
-#if HAVE_HDS_PCDEC
-	if (m_hds_pc && hdsPcVideoWidth() > 0)
-		return 1;
-#endif
 	return -1;
 }
 

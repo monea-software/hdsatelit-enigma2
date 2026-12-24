@@ -1,0 +1,53 @@
+From: HD Satelit
+Subject: AAC raw: build ADTS from the core object in explicit SBR/PS configuration
+Upstream-Status: Pending
+
+--- a/gstdvbaudiosink.c
++++ b/gstdvbaudiosink.c
+@@ -75,6 +75,7 @@
+ 
+ #include "common.h"
+ #include "gstdvbaudiosink.h"
++#include "hds-aac-asc.h"
+ #include "gstdvbsink-marshal.h"
+ 
+ GST_DEBUG_CATEGORY_STATIC(dvbaudiosink_debug);
+@@ -696,28 +697,16 @@
+ 					GST_INFO_OBJECT(self, "MIMETYPE %s version %d(AAC-RAW)", type, mpegversion);
+ 					if (codec_data)
+ 					{
+-						guint8 h[2];
+-						gst_buffer_extract(gst_value_get_buffer(codec_data), 0, h, sizeof(h));
+-						guint8 obj_type =h[0] >> 3;
+-						guint8 rate_idx =((h[0] & 0x7) << 1) |((h[1] & 0x80) >> 7);
+-						guint8 channels =(h[1] & 0x78) >> 3;
+-						GST_INFO_OBJECT(self, "have codec data -> obj_type = %d, rate_idx = %d, channels = %d\n",
+-							obj_type, rate_idx, channels);
+-						/* Sync point over a full byte */
+-						self->aac_adts_header[0] = 0xFF;
+-						/* Sync point continued over first 4 bits + static 4 bits
+-						 *(ID, layer, protection)*/
+-						self->aac_adts_header[1] = 0xF1;
+-						if (mpegversion == 2)
+-							self->aac_adts_header[1] |= 8;
+-						/* Object type over first 2 bits */
+-						self->aac_adts_header[2] = (obj_type - 1) << 6;
+-						/* rate index over next 4 bits */
+-						self->aac_adts_header[2] |= rate_idx << 2;
+-						/* channels over last 2 bits */
+-						self->aac_adts_header[2] |= (channels & 0x4) >> 2;
+-						/* channels continued over next 2 bits + 4 bits at zero */
+-						self->aac_adts_header[3] = (channels & 0x3) << 6;
++						GstBuffer *asc_buffer = gst_value_get_buffer(codec_data);
++						gsize asc_size = asc_buffer ? gst_buffer_get_size(asc_buffer) : 0;
++						guint8 asc[64];
++						if (!asc_size || asc_size > sizeof(asc) ||
++							gst_buffer_extract(asc_buffer, 0, asc, asc_size) != asc_size ||
++							!hds_aac_adts_config(asc, asc_size, mpegversion == 2, self->aac_adts_header))
++						{
++							GST_ELEMENT_ERROR(self, STREAM, FORMAT, (NULL), ("Invalid AAC AudioSpecificConfig"));
++							return FALSE;
++						}
+ 						self->aac_adts_header_valid = TRUE;
+ 					}
+ 					else

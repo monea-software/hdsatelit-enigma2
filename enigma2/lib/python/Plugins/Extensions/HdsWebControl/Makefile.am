@@ -193,9 +193,6 @@ hds_lib_python_Plugins_Extensions_HdsWebControl_tvwasm_DATA = \
 hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON += \
 	lib/python/Plugins/Extensions/HdsWebControl/calibration_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/infrared_web.py
-
-hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON += lib/python/Plugins/Extensions/HdsWebControl/setari_aplicatie_web.py
-hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON += lib/python/Plugins/Extensions/HdsWebControl/tunere_pc_web.py
 hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON += lib/python/Plugins/Extensions/HdsWebControl/tailscale_web.py
 hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON += lib/python/Plugins/Extensions/HdsWebControl/zerotier_web.py
 hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON += lib/python/Plugins/Extensions/HdsWebControl/retea_privata_web.py

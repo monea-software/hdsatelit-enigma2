@@ -1,0 +1,156 @@
+#!/bin/sh
+# Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# /etc/init.d/crond (pachetul busybox-cron, imaginea 0.7.4): sarcinile programate ale pluginurilor (Cron Manager din
+# AIO Panel, CronTimers, SimpleZOOMPanel si altele), din /etc/cron/crontabs. Aceleasi fisiere se vad si prin /etc/crontabs
+# si /var/spool/cron/crontabs (legaturile din postinst), deci orice plugin scrie in acelasi loc.
+# crond (busybox) porneste MEREU, ca in celelalte imagini OE-Alliance (Actualizarea 7 de 0.8.0, 09.12.2026, AS822): pana la
+# .hds6 pornea numai cand exista deja o sarcina, iar o sarcina scrisa de un plugin dupa pornire (SimpleZOOMPanel la 06:00,
+# Novaler 4K PRO) ramanea fara crond pana la repornire. Tabelul lui root exista mereu (gol, 0600), ca "crontab -l" sa nu mai
+# iasa cu "can't open 'root'" si "crontab -e" sa porneasca de la el.
+# - la pornirea receptorului (S90), start, restart, reload: tabelul root, apoi crond (o singura copie);
+# - stop: il opreste.
+# /etc/init.d/busybox-cron (numele din OE-Alliance, chemat de pluginuri si de restaurarea setarilor) e o legatura spre acest
+# script. Busybox crond reciteste dosarul cand i se schimba data (fisier nou, sau scris de crontab, care lasa si cron.update)
+# si o data pe ora. Fisierele cu "." in nume (cron.update, root.new) nu sunt sarcini: nici crond nu le citeste.
+### BEGIN INIT INFO
+# Provides:          crond
+# Required-Start:    $local_fs $syslog
+# Required-Stop:     $local_fs
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: sarcinile programate (busybox crond)
+### END INIT INFO
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+DAEMON=${HDS_CROND_DAEMON:-/usr/sbin/crond}
+DOSAR=${HDS_CROND_DOSAR:-/etc/cron/crontabs}
+NUME=crond
+URMARITOR=${HDS_CROND_URMARITOR:-/usr/share/hdsatelit/hds-cron-urmareste.sh}
+STARE=${HDS_CROND_STARE:-/run/hds-cron-urmareste}
+
+if [ "${HDS_CROND_SUB_ZAVOR:-}" != "$STARE" ] && [ -f "$URMARITOR" ]; then
+	exec /bin/sh "$URMARITOR" init "$DOSAR" "$STARE" "$0" "$@"
+fi
+unset HDS_CROND_SUB_ZAVOR
+
+urmaritor() {
+	[ -f "$URMARITOR" ] || return 0
+	/bin/sh "$URMARITOR" "$1" "$DOSAR" "$STARE"
+}
+
+# PID-urile lui crond, dupa linia de comanda (/usr/sbin/crond ... sau crond ...). NU dupa nume (start-stop-daemon -n crond):
+# scriptul acesta, pornit ca /etc/init.d/crond, are si el numele "crond", deci "start" se gasea pe sine si nu mai pornea
+# crond, iar "stop" / "restart" se omora singur inainte de start (UNI0912A, 09.12.2026, gasit la proba in containerul ARM;
+# asa se intampla la pluginurile care cheama /etc/init.d/crond restart si la postinst). Procesele moarte (fara linie de
+# comanda) nu se numara. /proc/<pid>/cmdline exista pe toate nucleele noastre (si 2.6.x). Steaua din fata lui
+# /usr/sbin/crond prinde si crond pornit printr-un incarcator (qemu-arm la proba pe PC); /bin/sh /etc/init.d/crond nu se potriveste.
+pid_crond() {
+	for d in /proc/[0-9]*; do
+		p=${d#/proc/}
+		[ "$p" = "$$" ] && continue
+		a=$(tr '\000' ' ' < "$d/cmdline" 2>/dev/null) || continue
+		case "$a" in
+			*/usr/sbin/crond|*/usr/sbin/crond\ *|crond|crond\ *) echo "$p" ;;
+		esac
+	done
+}
+
+ruleaza() {
+	[ -n "$(pid_crond)" ]
+}
+
+opreste() {
+	urmaritor stop || return $?
+	ruleaza || return 0
+	kill $(pid_crond) > /dev/null 2>&1
+	# asteapta iesirea (cel mult 3 s), ca un start imediat sa nu-l mai gaseasca pornit
+	i=0
+	while ruleaza && [ "$i" -lt 30 ]; do
+		usleep 100000 2>/dev/null || sleep 1
+		i=$((i + 1))
+	done
+}
+
+# BusyBox crontab uses the spool path even when crond is started with -c.
+# Restore the directory alias after a volatile /var or an in-place upgrade.
+# Never replace custom links or a directory containing any files.
+restore_spool() {
+	[ "$DOSAR" = /etc/cron/crontabs ] || return 0
+	spool=/var/spool/cron
+	[ ! -L "$spool" ] || return 0
+	if [ ! -e "$spool" ]; then
+		mkdir -p /var/spool && ln -sT /etc/cron "$spool"
+		return
+	fi
+	[ -d "$spool" ] && [ ! -L "$spool/crontabs" ] || return 0
+	if [ -e "$spool/crontabs" ]; then
+		rmdir "$spool/crontabs" 2>/dev/null || return 0
+	fi
+	ln -sT "$DOSAR" "$spool/crontabs"
+}
+
+# Create an empty table only if missing. Keep existing jobs intact.
+tabel_root() {
+	[ -d "$DOSAR" ] || mkdir -p "$DOSAR"
+	chmod 0700 "$DOSAR" 2>/dev/null
+	if [ ! -e "$DOSAR/root" ] && [ ! -L "$DOSAR/root" ]; then
+		(umask 077; set -C; : > "$DOSAR/root")
+	fi
+	restore_spool
+}
+
+porneste() {
+	tabel_root
+	if ruleaza; then
+		urmaritor start
+		return $?
+	fi
+	if [ ! -x "$DAEMON" ]; then
+		echo "crond: lipseste $DAEMON" >&2
+		return 1
+	fi
+	# Keep the service out of the caller's process group and close its capture
+	# pipe. Older systems without setsid still have BusyBox's own daemonization.
+	set -- "$DAEMON" -c "$DOSAR"
+	if command -v setsid >/dev/null 2>&1; then
+		set -- setsid "$@"
+	fi
+	# Use a shell available on the receiver for cron jobs, regardless of caller.
+	SHELL=/bin/sh "$@" </dev/null >/dev/null 2>&1 || return $?
+	# A successful fork does not mean the child survived initialization.
+	usleep 100000 2>/dev/null || sleep 0.1 2>/dev/null || sleep 1
+	if ! ruleaza; then
+		echo "crond: oprit" >&2
+		return 1
+	fi
+	urmaritor start || return $?
+	echo "crond: pornit ($DOSAR)"
+}
+
+case "$1" in
+	start)
+		porneste || exit $?
+		;;
+	stop)
+		opreste || exit $?
+		;;
+	restart|reload|force-reload)
+		opreste || exit $?
+		porneste || exit $?
+		;;
+	status)
+		if ruleaza; then
+			echo "crond: pornit"
+		else
+			echo "crond: oprit"
+			exit 3
+		fi
+		;;
+	*)
+		echo "Folosire: $0 {start|stop|restart|reload|status}"
+		exit 1
+		;;
+esac
+exit 0

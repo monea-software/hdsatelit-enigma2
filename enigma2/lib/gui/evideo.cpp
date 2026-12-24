@@ -1,8 +1,5 @@
 /* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
 #include <lib/gui/evideo.h>
-#ifdef HAVE_HDS_PCDEC
-#include <lib/gdi/sdl.h>
-#endif
 #include <lib/gui/ewidgetdesktop.h>
 #include <lib/base/hdsdm920.h>
 #include <cerrno>
@@ -90,10 +87,6 @@ static bool setVideoAxis(int decoder, int left, int top, int width, int height)
 /* left/top/width/height in coordonate 720x576; 0 0 0 0 = ecran intreg */
 static bool setVideoPosition(int decoder, int left, int top, int width, int height)
 {
-#ifdef HAVE_HDS_PCDEC
-	if (gSDLDC::setVideoPosition(decoder, left, top, width, height))
-		return true;
-#endif
 	eDebug("[eVideoWidget] decoder %d: %d,%d %dx%d (720x576)%s", decoder, left, top, width, height,
 		(width || height) ? "" : " ecran intreg");
 #ifdef HAVE_DREAMBOX_MESON

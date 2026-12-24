@@ -1,0 +1,940 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "dual",
+ "generated_by": "pregateste-vendor-surse.py + fa-catalog-vendor.py Model; referinta din surse, radacina imaginii nu e citita; fara imagine construita",
+ "bootstrap": {
+  "rootfs_read": false,
+  "manifest_read": false,
+  "pkgdata_read": false,
+  "coverage_required": "fa-catalog-vendor.py --acoperire pe prima constructie reala"
+ },
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [
+  {
+   "package": "dags-buildimage",
+   "reason": "construit de OE din sursa (buildimage.zip din stratul OE-Alliance meta-dags: Makefile, mkupdate.c, update.h); singurul fisier, /usr/sbin/mkupdate, e iesirea compilatorului nostru, nu un fisier al producatorului",
+   "files": [
+    "/usr/sbin/mkupdate"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "package": "dags-dvb-modules-dagsmv200",
+   "kind": "dl",
+   "name": "dual-hiko-20230818.tar.gz",
+   "sha256": "0614d155ad59a6ba631c1bd635038ad752168f2dc1a40759a134e05f46eb34f4",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-drivers/dags-dvb-modules-dagsmv200.bb"
+  },
+  {
+   "package": "dags-reader-hisi3798mv200",
+   "kind": "dl",
+   "name": "hisi3798mv200-libreader-20230516.tar.gz",
+   "sha256": "df066a6e7b1b38c6f254257a2d4834a1f8977a5938762e24bb133c2f371da6e4",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/dags-reader-hisi3798mv200.bb"
+  },
+  {
+   "package": "dags-libs-hisi3798mv200",
+   "kind": "dl",
+   "name": "hisi3798mv200-hilib-20230516.tar.gz",
+   "sha256": "ce67b7bc898ec049bccab7740949a2e04d21000a6270c3078a0f101bbffc43ef",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-graphics/dags-libs-hisi3798mv200.bb"
+  },
+  {
+   "package": "dags-opengl-hisi3798mv200",
+   "kind": "dl",
+   "name": "hisi3798mv200-opengl-20200915.tar.gz",
+   "sha256": "95f4ecd9c90f07075dd24493baa4a440d6140007d33e9238fc37de111ae2c574",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-graphics/dags-opengl-hisi3798mv200.bb"
+  },
+  {
+   "package": "dags-partitions-dual",
+   "kind": "dl",
+   "name": "dags-partitions-dual_20230911.tar.gz",
+   "sha256": "ce45ef9e7d6906307111bdea7dacf203e08d2eb7c65de63863ad3631aeef88a8",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/dags-partitions-dual.bb"
+  },
+  {
+   "package": "dags-bootoptions-dual",
+   "kind": "dl",
+   "name": "dags-bootoptions-20220402.zip",
+   "sha256": "0dcae13526db0981a0900ce7102f2eb11330e06bf42e687396f1046a25491293",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/dags-bootoptions-dual.bb"
+  },
+  {
+   "package": "deepsleep-hisi3798mv200",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/deepsleep-hisi3798mv200/deepsleep",
+   "sha256": "d543521db9d68503a340b268ae7be5ca1043b86700e3205265fd5896d1c28620",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/deepsleep-hisi3798mv200.bb"
+  },
+  {
+   "package": "deepsleep-hisi3798mv200",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/deepsleep-hisi3798mv200/suspend.sh",
+   "sha256": "d26cce598b89572f902088c670037c4fdb87ff87eb28e84307cd94d2a97e36ee",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/deepsleep-hisi3798mv200.bb"
+  },
+  {
+   "package": "dags-blindscan-utils-hisi3798mv200",
+   "kind": "dl",
+   "name": "dags_blindscan_hisi3798mv200.tar.gz",
+   "sha256": "3c9f208da566cd4bd60766f7884358e8765aa11129a78c79ec5cec7f903b39c6",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-blindscan/dags-blindscan-utils-hisi3798mv200.bb"
+  }
+ ],
+ "packages": {
+  "dags-blindscan-utils-hisi3798mv200": {
+   "source_sha256": "3c9f208da566cd4bd60766f7884358e8765aa11129a78c79ec5cec7f903b39c6",
+   "source": "dags_blindscan_hisi3798mv200.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-blindscan/dags-blindscan-utils-hisi3798mv200.bb",
+   "version": "1.0-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dags/recipes-blindscan/dags-blindscan-utils-hisi3798mv200.bb",
+     "sha256": "4cdb09d3d1ac56237a5a165eb0861f3a67a73d161032267f3c09381ee621ad27"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "dags-bootoptions-dual": {
+   "source_sha256": "0dcae13526db0981a0900ce7102f2eb11330e06bf42e687396f1046a25491293",
+   "source": "dags-bootoptions-20220402.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/dags-bootoptions-dual.bb",
+   "version": "1.0-20220402",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/dags-bootoptions-dual.bb",
+     "sha256": "c3efede2e785cddcafe719b9ab61b4cc68b3c8d2d0d28b5d509546d8db38fc56"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "dags-dvb-modules-dagsmv200": {
+   "source_sha256": "0614d155ad59a6ba631c1bd635038ad752168f2dc1a40759a134e05f46eb34f4",
+   "source": "dual-hiko-20230818.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-drivers/dags-dvb-modules-dagsmv200.bb",
+   "version": "4.4.35+20230818-r1",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dags/recipes-drivers/dags-dvb-modules-dagsmv200.bb",
+     "sha256": "1d6bdaa1c7bcaa56fdff2cdba780ef46a6811e626b667a8a9e88c0358b56f4b0"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "dags-libs-hisi3798mv200": {
+   "source_sha256": "ce67b7bc898ec049bccab7740949a2e04d21000a6270c3078a0f101bbffc43ef",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-graphics/dags-libs-hisi3798mv200.bb",
+   "version": "20230516-r1",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dags/recipes-graphics/dags-libs-hisi3798mv200.bb",
+     "sha256": "f373c472816b13cbb956ff18233490a7006f84f1b7ed9a715168e75fc7a12bcf"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "dags-opengl-hisi3798mv200": {
+   "source_sha256": "95f4ecd9c90f07075dd24493baa4a440d6140007d33e9238fc37de111ae2c574",
+   "source": "hisi3798mv200-opengl-20200915.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-graphics/dags-opengl-hisi3798mv200.bb",
+   "version": "1.0-r1-20200915",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dags/recipes-graphics/dags-opengl-hisi3798mv200.bb",
+     "sha256": "ae326280f729c4efe33457abb9df8274a9bac7cd7b7704de9e0c56dea07bed62"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "dags-partitions-dual": {
+   "source_sha256": "ce45ef9e7d6906307111bdea7dacf203e08d2eb7c65de63863ad3631aeef88a8",
+   "source": "dags-partitions-dual_20230911.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/dags-partitions-dual.bb",
+   "version": "1.0-20230911.hds1",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/dags-partitions-dual.bb",
+     "sha256": "b43e87bc163f789b73ab10b9e6189aa5e1c169ded21bf9b227d616abc6c54cbc"
+    },
+    {
+     "path": "recipes-local/dags-partitions/dags-partitions-dual.bbappend",
+     "sha256": "f4250004ad892895d2bd71cf5dc264a94f31789a4172b48d62e9ee7b2318f772"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "dags-reader-hisi3798mv200": {
+   "source_sha256": "df066a6e7b1b38c6f254257a2d4834a1f8977a5938762e24bb133c2f371da6e4",
+   "source": "hisi3798mv200-libreader-20230516.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/dags-reader-hisi3798mv200.bb",
+   "version": "20230516-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/dags-reader-hisi3798mv200.bb",
+     "sha256": "64fa46d933666d8031ae943b73e9d6a3f8c6c418e9a095107563942626105ddb"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "deepsleep-hisi3798mv200": {
+   "source_sha256": "ee8d25a225e65ecc197587a72e3b48fa1f7a47e4f89da11a5296973a72d1c19c",
+   "source": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/deepsleep-hisi3798mv200/deepsleep + meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/deepsleep-hisi3798mv200/suspend.sh",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/deepsleep-hisi3798mv200.bb",
+   "version": "1.0-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/deepsleep-hisi3798mv200.bb",
+     "sha256": "8abb1fe3ef6b4aee5dd307fc41cb66a34c7fbb9e7b1b89c79254db58495c4de1"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  }
+ },
+ "files": [
+  {
+   "path": "/usr/bin/dags_blindscan",
+   "package": "dags-blindscan-utils-hisi3798mv200",
+   "source": "dags_blindscan_hisi3798mv200.tar.gz:dags_blindscan_hisi3798mv200",
+   "algorithm": "sha256",
+   "hash": "ee0dae7d8201317e522050595afa5cd2ce0187cbf7b0505f77d38a69751b233f"
+  },
+  {
+   "path": "/boot/STARTUP",
+   "package": "dags-bootoptions-dual",
+   "source": "dags-bootoptions-20220402.zip:STARTUP",
+   "algorithm": "sha256",
+   "hash": "a65c67091c53d43562d2b740827f3ff2239931e6017cad33af4e72754c648479"
+  },
+  {
+   "path": "/boot/STARTUP_1",
+   "package": "dags-bootoptions-dual",
+   "source": "dags-bootoptions-20220402.zip:STARTUP_1",
+   "algorithm": "sha256",
+   "hash": "a65c67091c53d43562d2b740827f3ff2239931e6017cad33af4e72754c648479"
+  },
+  {
+   "path": "/boot/STARTUP_2",
+   "package": "dags-bootoptions-dual",
+   "source": "dags-bootoptions-20220402.zip:STARTUP_2",
+   "algorithm": "sha256",
+   "hash": "ae8085cca848885133f63a858f7271222fd320210bdf7b7fcca0fc8186344381"
+  },
+  {
+   "path": "/boot/STARTUP_3",
+   "package": "dags-bootoptions-dual",
+   "source": "dags-bootoptions-20220402.zip:STARTUP_3",
+   "algorithm": "sha256",
+   "hash": "bcd7e9ed20cc89728f4abd09309e54ef43984f9e0aef37480a34ce0c7a89682d"
+  },
+  {
+   "path": "/boot/STARTUP_4",
+   "package": "dags-bootoptions-dual",
+   "source": "dags-bootoptions-20220402.zip:STARTUP_4",
+   "algorithm": "sha256",
+   "hash": "86e163a252929427866d6b32ad21c711d6192754286be14be8b9b07a0c662c72"
+  },
+  {
+   "path": "/boot/STARTUP_ANDROID",
+   "package": "dags-bootoptions-dual",
+   "source": "dags-bootoptions-20220402.zip:STARTUP_ANDROID",
+   "algorithm": "sha256",
+   "hash": "18718249978cf14cd759d49dc793d6657631b01da07894f1e9c58fd40a86dca6"
+  },
+  {
+   "path": "/etc/modules-load.d/_dual.conf",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dags/recipes-drivers/dags-dvb-modules-dagsmv200/modules",
+   "algorithm": "sha256",
+   "hash": "6f17acc6e225753230f5bfba489423702813d30116b3578fe567077a1987bc01"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/ahci_platform.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/ahci_platform.ko",
+   "algorithm": "sha256",
+   "hash": "a2e5caf41ee80d78969502c1c4e7db778212d6e297c54a44dd89066482f4690c"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/ddr.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/ddr.ko",
+   "algorithm": "sha256",
+   "hash": "4a995a3159bd8b30b2db05d37239630ad1acbfbc2ff2fb24538706f9152b7455"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/ehci-platform.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/ehci-platform.ko",
+   "algorithm": "sha256",
+   "hash": "6afd254ab0fe88cc7f52199b5b2d35ce3be6db446b0c9168be2e38a00b07ebdd"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/fusion.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/fusion.ko",
+   "algorithm": "sha256",
+   "hash": "600dfb5710455c3dad179333a5a76ab58771698823b14599faf8998d1f4ac977"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_adec.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_adec.ko",
+   "algorithm": "sha256",
+   "hash": "b5b432d72df13d998c7549478b3873ccd2a58b0d394a18c2951545c5629e4d46"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_adsp.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_adsp.ko",
+   "algorithm": "sha256",
+   "hash": "f143fd805017432642e41444887c970cbfb5b78590a800735118d298f873987b"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_advca.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_advca.ko",
+   "algorithm": "sha256",
+   "hash": "08ac706c015db0625c36324cac73a123ee9e8d7f6f81108cff5aaf45e4d38784"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_aenc.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_aenc.ko",
+   "algorithm": "sha256",
+   "hash": "473acdab9616497d6da1c69d87881c1d8331fc283cd0e71fcf32266841c7e514"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_aiao.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_aiao.ko",
+   "algorithm": "sha256",
+   "hash": "dbd688c4dfc8468fe7efd96ca508fa48ad58e559cfc47258c6962a2fd66d827a"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_cipher.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_cipher.ko",
+   "algorithm": "sha256",
+   "hash": "a268470e3d0a02fce181119bf7b5e637f2e6116aa4b87a66a159d9a980cd234a"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_common.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_common.ko",
+   "algorithm": "sha256",
+   "hash": "cef06fb0f7b23f27df02eb1ac5a19d80060a2e659e1e0e0fbccbc7d821ea47ed"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_dbe.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_dbe.ko",
+   "algorithm": "sha256",
+   "hash": "8a31aed564eb7a6c736286eab8d7d0ec77bb5e87b475f8c59ff05d3bbc9007c0"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_demux.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_demux.ko",
+   "algorithm": "sha256",
+   "hash": "3e275db508420e2b3000fe7f4ba8b265ff9f33627de998ff7a58148e6237e484"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_drv_intf.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_drv_intf.ko",
+   "algorithm": "sha256",
+   "hash": "5d6d459868453e6bd6b9d77d9f041eda2eca114fb36079bacb9235891a392ee8"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_fb.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_fb.ko",
+   "algorithm": "sha256",
+   "hash": "33adf750e4f9d6b2d64b968a0625ac95a85272b39ea1cad1f2dd2a94d563ee79"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_gpio.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_gpio.ko",
+   "algorithm": "sha256",
+   "hash": "28516bc801ed00728c0bd2943ced99fae799adf5e2c7faeb750fae84d9b72777"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_gpio_i2c.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_gpio_i2c.ko",
+   "algorithm": "sha256",
+   "hash": "ecf34a3a7b16fb4d8f7d34b999fca84496c710ba11a94d424b1982eb7af44076"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_hdmi.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_hdmi.ko",
+   "algorithm": "sha256",
+   "hash": "61c400d9ed1f69b7077fe3b07653e0aaa98a558e51485b2508098a8fe30ee15d"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_i2c.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_i2c.ko",
+   "algorithm": "sha256",
+   "hash": "7beb375c80bb77257f4b196208241e3bb5da2408aecac049219e63fc07169605"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_ir.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_ir.ko",
+   "algorithm": "sha256",
+   "hash": "df82e5c9e88c1bc01e76b094816a8673bb159374d7d72da80ae19e3319503d1e"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_jpeg.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_jpeg.ko",
+   "algorithm": "sha256",
+   "hash": "1a1b9abd7377e13f25324f9b9493b808d6e3f6c532a58cfe8ceb39c240666258"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_jpge.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_jpge.ko",
+   "algorithm": "sha256",
+   "hash": "2e19a302c294103676db6bb2f5082ecb9c70d5050fd783e08078b3e379e3cf4f"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_keyled.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_keyled.ko",
+   "algorithm": "sha256",
+   "hash": "fa22f013459c5c5b0afe58ff7d68f8040d7891dfe1b4ec7c0ae7836612491524"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_mce.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_mce.ko",
+   "algorithm": "sha256",
+   "hash": "57bd6c38a9d7f2730e96f58b01fa3e3b20f7c8a2c4d9dc3740893cad0a3955ba"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_media.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_media.ko",
+   "algorithm": "sha256",
+   "hash": "33c2451f0b794bc2e10a4a01b7ce1ed4e4b5c1a5c0ec1c1f5143fd3bc7200298"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_mmz.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_mmz.ko",
+   "algorithm": "sha256",
+   "hash": "960676978a9a0bfd6b6ccaf3feb4ffcccb0c9c39417f3f39bf00d686bbd1cf3f"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_omxvdec.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_omxvdec.ko",
+   "algorithm": "sha256",
+   "hash": "86f8abd8707d04b2cd9db8bb1f06fb1bb0ccb6d3981d03b848fd8c05365306ce"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_otp.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_otp.ko",
+   "algorithm": "sha256",
+   "hash": "a8e0d24a40b0c120e0b4fd5c6bccd4b50ce0b5f4485aed5c8c192036343f36f6"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_pdm.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_pdm.ko",
+   "algorithm": "sha256",
+   "hash": "ef9592519c13ff05bcf5586a765edf1f5b9692d052e39401c2af27e041c5d9e6"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_pmoc.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_pmoc.ko",
+   "algorithm": "sha256",
+   "hash": "52539b2391d0f221501e6db7ee79d3b072ef625dc590cabb1f208bd652fbe12d"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_png.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_png.ko",
+   "algorithm": "sha256",
+   "hash": "2f430ebe1697e3c75349e4e36573cf85fcc6403fa95d19664200078db8e700e8"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_pq.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_pq.ko",
+   "algorithm": "sha256",
+   "hash": "3453379cd2e53cc773d3bbc6ff727f8b45cc8ef958dad2ecd2398adf5b17f43a"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_pvr.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_pvr.ko",
+   "algorithm": "sha256",
+   "hash": "717667b3f853727b037e54636d1fae52451543f2af12544574007dccfb9ce4fb"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_sci.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_sci.ko",
+   "algorithm": "sha256",
+   "hash": "900d483dd173924863fb561b70106f2c93bc3be82258088287efa981108ba0bd"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_sync.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_sync.ko",
+   "algorithm": "sha256",
+   "hash": "dc60754893488d05d816cfae7856461a476dc1bb69ca58bf8640d17084cb30ee"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_tde.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_tde.ko",
+   "algorithm": "sha256",
+   "hash": "b0192507cdb32e8d59c53362c8af4ea1d31518fd61addd6fe7f192effa6140f6"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_tuner.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_tuner.ko",
+   "algorithm": "sha256",
+   "hash": "508395c5b4620df4bb7a04669f643f6329f08110e7fb809baf6a11623944a279"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_vdec.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_vdec.ko",
+   "algorithm": "sha256",
+   "hash": "b2ed61d409d448cece96f49d07db86e8a617c0095244ec37eeef57079dc6ca51"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_venc.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_venc.ko",
+   "algorithm": "sha256",
+   "hash": "9303e3bdf91167a3ce8fbb0b146369893f9a7aa53b8090d8533bd195bcf4826b"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_vfmw.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_vfmw.ko",
+   "algorithm": "sha256",
+   "hash": "b77779475792547d96f3a48d9c3b60e76b21a1feaa5636eb2d5eff70b13e6fee"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_vi.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_vi.ko",
+   "algorithm": "sha256",
+   "hash": "d27bc875f42afc62906ff13f53c9e13c5103f8e413a6382967c51b5c74f0be1b"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_vou.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_vou.ko",
+   "algorithm": "sha256",
+   "hash": "4345b1c399a03146a9703d431c1bb9b5bf909072816c0a4689085220d9fc47c8"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_vpss.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/hi_vpss.ko",
+   "algorithm": "sha256",
+   "hash": "a58a0e62571c65d7190a72b2dffd7ba27a7bb86fcd97c792b35302e1e9e53c67"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/libahci.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/libahci.ko",
+   "algorithm": "sha256",
+   "hash": "9a2c51bbfa3a4ecbe883975cdd2f6f23f4b1239d4226efe099dad6fab4463f79"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/libahci_platform.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/libahci_platform.ko",
+   "algorithm": "sha256",
+   "hash": "584111712fa02fe11992501af97c5886a838ff1035778c845358b3b6a119a699"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/load",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/load",
+   "algorithm": "sha256",
+   "hash": "e15408b072d02421a65a322bc78815f3294b2a90e3f8d9553d088284ef0ad680"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/mali.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/mali.ko",
+   "algorithm": "sha256",
+   "hash": "a3edd451faef92d9beb9ecd859f744de90931b99f5c32782f0e4f80e83f7dedc"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/ohci-platform.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/ohci-platform.ko",
+   "algorithm": "sha256",
+   "hash": "ac6f297617be0deb98c6ef9c85e4cfdb90717b0d347fec045371239f2cb75438"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/xhci-plat-hcd.ko",
+   "package": "dags-dvb-modules-dagsmv200",
+   "source": "dual-hiko-20230818.tar.gz:lib/modules/4.4.35/extra/xhci-plat-hcd.ko",
+   "algorithm": "sha256",
+   "hash": "04a1b470533203e350adcc42b88f05176d2047f756866930d185343b6da80f43"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AAC.decode.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.AAC.decode.so",
+   "algorithm": "sha256",
+   "hash": "edd15688a73d44a44774dcfa0d6009bae6650282d4bb7c536fa6dcc26da2f852"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AAC.encode.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.AAC.encode.so",
+   "algorithm": "sha256",
+   "hash": "7ff983bd16cd403a349aa9c1ba207f261c9533bf7d71480633276fb1423a839b"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AC3PASSTHROUGH.decode.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.AC3PASSTHROUGH.decode.so",
+   "algorithm": "sha256",
+   "hash": "31ac3022cf2731e9e3c0affdf81a6f84c48eb11fe0f768a0e9d7fe07ada2d799"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AMRNB.codec.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.AMRNB.codec.so",
+   "algorithm": "sha256",
+   "hash": "f26d9cf21f67b7f5aa249ee5849573600e4686ab75234ee5082ed126b3f2d5a7"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AMRWB.codec.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.AMRWB.codec.so",
+   "algorithm": "sha256",
+   "hash": "a9c75a3bf15b08f34f8e2528e00633d2835076028efe9c812122d43b92938ee7"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.BLURAYLPCM.decode.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.BLURAYLPCM.decode.so",
+   "algorithm": "sha256",
+   "hash": "f2500d4939e434f8e9077e26fb3d29f573e9d43506cd07f0b9b84bfbdabe35f7"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.COOK.decode.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.COOK.decode.so",
+   "algorithm": "sha256",
+   "hash": "6c76b0f738b865897065f140a93f60541450a093169a3a3504e889ce351f7896"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.DOLBYPLUS.decode.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.DOLBYPLUS.decode.so",
+   "algorithm": "sha256",
+   "hash": "9925c1836463f32a8a9fd529e0190c4b4faee28c5aa3956ce5cfbbfe2a1d844b"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.DTSPASSTHROUGH.decode.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.DTSPASSTHROUGH.decode.so",
+   "algorithm": "sha256",
+   "hash": "b9eb390dc88f158aa150380c24c9d962f2f1919e029a1704f03125171cec5642"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.FFMPEG_WMAPRO.decode.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.FFMPEG_WMAPRO.decode.so",
+   "algorithm": "sha256",
+   "hash": "9fef0e9cbbf8e5d5176a29cac3fdeaa07a70a6a9d022657c840504cec1a77b8e"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.G711.codec.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.G711.codec.so",
+   "algorithm": "sha256",
+   "hash": "8082fc5ce68be05985387e4942a2101baf38abca4ec6ebfe328dd8ee8eb5d650"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.G722.codec.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.G722.codec.so",
+   "algorithm": "sha256",
+   "hash": "da52ac9632f9d0e0179f7732e3a9140eb8ab2987cb9932568a6d5ebc7d6d3374"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.MP2.decode.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.MP2.decode.so",
+   "algorithm": "sha256",
+   "hash": "0f918c10bf776932753f13a8362464aa2868b5242d6fc97fc78e79a65de9347c"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.MP3.decode.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.MP3.decode.so",
+   "algorithm": "sha256",
+   "hash": "037c59e528a6037d5f0a18b3fd35e0bad15bc59e0c5435b8ddc89ad790e17340"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.OPUS.codec.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.OPUS.codec.so",
+   "algorithm": "sha256",
+   "hash": "d96db30af5e03819b24e1a83ac57e5ab58dd335257a7f84cd1c14d177e4dc0c7"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.PCM.decode.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.PCM.decode.so",
+   "algorithm": "sha256",
+   "hash": "048678683d4d0102029416edf77841ecdd2faf32b07d95cc02f6d1e06202daee"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.SONIC.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.SONIC.so",
+   "algorithm": "sha256",
+   "hash": "c7ef20b937555f9c1790f7114da00f4d039d6154fee02f76d475f75e1defe1a9"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.TRUEHDPASSTHROUGH.decode.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.TRUEHDPASSTHROUGH.decode.so",
+   "algorithm": "sha256",
+   "hash": "ddbb13dd79732f33f423987fe89fe76488ad6bbe986837406801693aba4c34c8"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.VOICE.codec.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.VOICE.codec.so",
+   "algorithm": "sha256",
+   "hash": "46975b2144ce9e1b40742b660c7171b836be9eb1426f2d1d2fd100b98f45200f"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.VORBIS.codec.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libHA.AUDIO.VORBIS.codec.so",
+   "algorithm": "sha256",
+   "hash": "7c15e46bba1003740c824b518b06cbf8e8cdd0fee5e4df529db85dacab655ea2"
+  },
+  {
+   "path": "/usr/lib/libhi_cc.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libhi_cc.so",
+   "algorithm": "sha256",
+   "hash": "02e363bcaee507dcbf466b94ec7d8ab940fa08c485ec4d2f3b7774e1d566930d"
+  },
+  {
+   "path": "/usr/lib/libhi_common.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libhi_common.so",
+   "algorithm": "sha256",
+   "hash": "ba1e1d69c40ec800cf5a65300615afab7ab98aa75c7dc1d0be405339d6d0ef4e"
+  },
+  {
+   "path": "/usr/lib/libhi_msp.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libhi_msp.so",
+   "algorithm": "sha256",
+   "hash": "ba03b2c8e4a3789413b4fa3a31faf64d581508faaefc760b86e845c314543b4e"
+  },
+  {
+   "path": "/usr/lib/libhi_resampler.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libhi_resampler.so",
+   "algorithm": "sha256",
+   "hash": "a4cb4be6b8fba6bf5cc0c803459af87c0089531ed7156b25e11d4d8124338e36"
+  },
+  {
+   "path": "/usr/lib/libhi_so.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libhi_so.so",
+   "algorithm": "sha256",
+   "hash": "157ee29c48ca90a148187ac5edd9c3e6d6a850763841fb44fa4fe12407b8dce6"
+  },
+  {
+   "path": "/usr/lib/libhi_subtitle.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libhi_subtitle.so",
+   "algorithm": "sha256",
+   "hash": "dcfa92c41c576a53415688591e3180991443dc78fbbf98953c3bad7bbdac13ae"
+  },
+  {
+   "path": "/usr/lib/libhi_ttx.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libhi_ttx.so",
+   "algorithm": "sha256",
+   "hash": "8b974c9bf28aea483ea505c8cf3e2460df440eef0b5cbac129cbc7c35b37c395"
+  },
+  {
+   "path": "/usr/lib/libhigo.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libhigo.so",
+   "algorithm": "sha256",
+   "hash": "630e6cacf8583e6d25277f780cdf58194bcd58a21d97cd2cf334360733711c5f"
+  },
+  {
+   "path": "/usr/lib/libhigoadp.so",
+   "package": "dags-libs-hisi3798mv200",
+   "source": "hisi3798mv200-hilib-20230516.tar.gz:hilib/libhigoadp.so",
+   "algorithm": "sha256",
+   "hash": "bed6ad959bcd61bba03ae9acee7405779aa0faf16800b27fe08ab8cca666b7df"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "dags-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dags/recipes-graphics/dags-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libEGL.so.1"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1",
+   "package": "dags-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dags/recipes-graphics/dags-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libEGL.so.1.4"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1.4",
+   "package": "dags-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dags/recipes-graphics/dags-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so",
+   "package": "dags-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dags/recipes-graphics/dags-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1",
+   "package": "dags-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dags/recipes-graphics/dags-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1.1",
+   "package": "dags-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dags/recipes-graphics/dags-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "dags-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dags/recipes-graphics/dags-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2",
+   "package": "dags-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dags/recipes-graphics/dags-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2.0"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2.0",
+   "package": "dags-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dags/recipes-graphics/dags-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libMali.so",
+   "package": "dags-opengl-hisi3798mv200",
+   "source": "hisi3798mv200-opengl-20200915.tar.gz:usr/lib/libmali.so",
+   "algorithm": "sha256",
+   "hash": "a95ebd70d3a2725a86a224ddc6a2ef4b20e7709b3a0d09fe0247e46fe4285ac8",
+   "exception": {
+    "reason": "dags-opengl.inc (cerut de dags-opengl-hisi3798mv200.bb): patchelf --set-soname libMali.so",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-dags/recipes-graphics/dags-opengl.inc (sha256 d6cfb5e34c338f373b5881b86023877113969473fde23ae5fdbc7b9a8840acab); patchelf-native 0.19.2 (openembedded-core ae5caface, builds/hds070/sf8008/tmp/sysroots-components/x86_64/patchelf-native/usr/bin/patchelf, sha256 9fb24af2415a5b79f89e84b52a2f06ef3500bcac17b5dcce452ebc623c0edbc3)",
+    "algorithm": "sha256",
+    "hash": "0528e2fc5bd270515821cd6b3a7a816f0a8d9fa6d546c40cfd4c0e9ee5261288"
+   }
+  },
+  {
+   "path": "/etc/init.d/flash-updater",
+   "package": "dags-partitions-dual",
+   "source": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/files/flash-updater",
+   "algorithm": "sha256",
+   "hash": "8ddf4728f84e5c77ca8ac44cd8c4d6117e77cfff0d0dfd6b9eed9b1727701a72",
+   "exception": {
+    "reason": "scriptul care rescrie loader, fastboot si bootargs la fiecare pornire e scos (nimic nu se scrie pe partitiile de pornire din imagine)",
+    "decision": "hdsatelit-unelte a68acd0c6 meta-local/recipes-local/dags-partitions/dags-partitions-dual.bbappend (sha256 f4250004ad892895d2bd71cf5dc264a94f31789a4172b48d62e9ee7b2318f772)",
+    "kind": "absent"
+   }
+  },
+  {
+   "path": "/usr/share/apploader.bin",
+   "package": "dags-partitions-dual",
+   "source": "dags-partitions-dual_20230911.tar.gz:apploader.bin",
+   "algorithm": "sha256",
+   "hash": "6bedf221ecdf5e9548df5223fd64b83b684a0c02c0aae76bb3f5780230b5f0d0"
+  },
+  {
+   "path": "/usr/share/bootargs.bin",
+   "package": "dags-partitions-dual",
+   "source": "dags-partitions-dual_20230911.tar.gz:bootargs.bin",
+   "algorithm": "sha256",
+   "hash": "ebd23677bd91f973c376f2c51d45ca5f58927d79a9f58c8ca9cd8a2d14e73082"
+  },
+  {
+   "path": "/usr/share/fastboot.bin",
+   "package": "dags-partitions-dual",
+   "source": "dags-partitions-dual_20230911.tar.gz:fastboot.bin",
+   "algorithm": "sha256",
+   "hash": "a1bd727c6ead381046a006b7b54c05d0c97884b0f0dce98ed2e7fda29929113b"
+  },
+  {
+   "path": "/usr/bin/app_init",
+   "package": "dags-reader-hisi3798mv200",
+   "source": "hisi3798mv200-libreader-20230516.tar.gz:app_init",
+   "algorithm": "sha256",
+   "hash": "f7276c5d5999eb1f068a5fb52b9b49da41eb2c6e17e7a2cf0364c4a3cb8b2265",
+   "exception": {
+    "reason": "reteta nu are INHIBIT_PACKAGE_STRIP/_DEBUG_SPLIT, iar app_init din arhiva nu e curatat: OE il desparte (.debug) si il curata la impachetare",
+    "decision": "openembedded-core ae5caface meta/lib/oe/package.py (sha256 ce7e4ed332ed8cf6d3ee0567d6446dcc4d4e2ce2a2b0b59b7e40354414a60332) splitdebuginfo + runstrip; meta-oe-alliance 87fb81188 meta-oe/conf/layer.conf (sha256 6c06b895975102adf6ffedea7df7f6ce6e7a6e5df5d2cc0ab64ee7aeb5db2b38); arm-oe-linux-gnueabi-objcopy si -strip din hds070/sf8008 (GNU strip (GNU Binutils) 2.47.20260726; sha256 80b24e5a68b3ea5209a0e6932ce18a88e17dc6475384f56b91e0334f17728cbc / ad68d630bd1a7cff22dbd41ed02857c6896845775b8bf4da02e1513376b87dea)",
+    "algorithm": "sha256",
+    "hash": "0e53603f02d0284323f025ff24ca1d37f66771d7fc5838ed6ddd4f013509421e"
+   }
+  },
+  {
+   "path": "/etc/init.d/suspend",
+   "package": "deepsleep-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/deepsleep-hisi3798mv200/suspend.sh",
+   "algorithm": "sha256",
+   "hash": "d26cce598b89572f902088c670037c4fdb87ff87eb28e84307cd94d2a97e36ee"
+  },
+  {
+   "path": "/usr/bin/deepsleep",
+   "package": "deepsleep-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dags/recipes-bsp/deepsleep-hisi3798mv200/deepsleep",
+   "algorithm": "sha256",
+   "hash": "d543521db9d68503a340b268ae7be5ca1043b86700e3205265fd5896d1c28620"
+  }
+ ]
+}

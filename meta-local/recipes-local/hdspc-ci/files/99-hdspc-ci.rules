@@ -1,0 +1,2 @@
+# PCX1112A: la orice schimbare a dispozitivelor DVB, legaturile /dev/ciN pentru enigma2 se refac (hdspc-ci-legaturi)
+SUBSYSTEM=="dvb", ACTION=="add|remove", RUN+="/usr/sbin/hdspc-ci-legaturi"

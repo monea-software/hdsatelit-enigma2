@@ -560,93 +560,11 @@ def _grabCuReluareVideo(comanda, termen_s, oprire_s):
 	return prima
 
 
-# HD Satelit on a computer (Windows, Linux, OS): the window itself saves its picture as a BMP at the path written in this file (lib/gdi/sdl.cpp)
-CERERE_PC = "/tmp/hds-captura-cere"
-CADRU_PC = "/tmp/hds-cadru-"
-
-
-def _stergeCadre():
-	import glob
-	for f in glob.glob(CADRU_PC + "*.bmp"):
-		try:
-			os.unlink(f)
-		except OSError:
-			pass
-
-
-def _pePC():
-	try:
-		from Components.HdsSetariAplicatie import pe_pc
-		return pe_pc()
-	except ImportError:
-		return False
-
-
-def _cadruPC(comanda, termen_s):
-	"""The capture on a computer, with the options of `grab`: -j quality, -p PNG, -r width. grab.exe waited for a drawing that comes once a
-	minute on a still menu (502, 503), and the grab of Linux reads /dev/fb0, where a window never is. None: Pillow is missing, use grab."""
-	try:
-		from io import BytesIO
-		from PIL import Image
-	except ImportError:
-		return None
-	from Components.HdsSetariAplicatie import redeseneaza
-	optiune = lambda n, lipsa: int(comanda[comanda.index(n) + 1]) if n in comanda else lipsa
-	sfarsit = time.monotonic() + termen_s
-	_stergeCadre()     # one that came after its capture had given up
-	cadru = "%s%d.bmp" % (CADRU_PC, time.monotonic_ns())
-	try:
-		with open(CERERE_PC + ".nou", "w") as f:
-			f.write(cadru)
-		os.replace(CERERE_PC + ".nou", CERERE_PC)     # the window never sees half of a path
-		date = b""
-		while time.monotonic() < sfarsit:
-			if os.path.exists(CERERE_PC):
-				redeseneaza()
-			else:
-				try:
-					with open(cadru, "rb") as f:
-						date = f.read()
-				except OSError:     # not there yet; on Windows also: the window is still writing it
-					date = b""
-				# SDL_SaveBMP writes the size of the file in its header at the very end; until then it is 0
-				if 54 < int.from_bytes(date[2:6], "little") <= len(date):
-					break
-				date = b""
-			time.sleep(0.03)
-		if not date:
-			_jurnal("captura pe calculator: fereastra nu a dat cadrul in %d s" % termen_s)
-			return "termen", None, b"", b""
-		with Image.open(BytesIO(date)) as im:
-			im = im.convert("RGB")
-			latime = optiune("-r", 0)
-			if 0 < latime != im.width:
-				im = im.resize((latime, max(1, round(im.height * latime / im.width))), Image.LANCZOS)
-			iesire = BytesIO()
-			if "-p" in comanda:
-				im.save(iesire, "PNG", compress_level=1)
-			else:
-				im.save(iesire, "JPEG", quality=max(1, min(95, optiune("-j", CALITATE_JPEG))))
-		return "ok", 0, iesire.getvalue(), b""
-	except Exception as e:
-		_jurnal("captura pe calculator: %r" % (e,))
-		return "ok", 1, b"", repr(e).encode("utf-8", "replace")
-	finally:
-		try:
-			os.unlink(CERERE_PC)
-		except OSError:
-			pass
-		_stergeCadre()
-
-
 def _ruleazaGrabDetaliat(comanda, termen_s, oprire_s):
 	"""grab with bounded waiting, on a separate thread (never on enigma2 thread: on HiSilicon grab started from there, with
 	loop stopped while waiting, passes deadline). Returns (state, code, stdout, stderr). After
 	deadline the process is killed and waited for at most oprire_s; if it still doesn't exit it remains in
 	_grabRemaining. All capture paths use the same guard, including the beta tester report."""
-	rez = _cadruPC(comanda, termen_s) if _pePC() else None
-	if rez is not None:
-		return rez
 	if grabRamasInViata():
 		_jurnal("grab: cel de dinainte, oprit dupa termen, n-a iesit inca")
 		return "ramas", None, b"", b""

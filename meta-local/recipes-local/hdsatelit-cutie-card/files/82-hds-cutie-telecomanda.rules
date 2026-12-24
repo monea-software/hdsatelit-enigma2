@@ -1,0 +1,2 @@
+# Cutiile TV Amlogic (AML1312A): tabela telecomenzii pe receptorul IR al cutiei
+ACTION=="add", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="meson-ir", RUN+="/usr/sbin/hds-cutie-telecomanda %p"

@@ -1,0 +1,40 @@
+# HD Satelit: regulile garzii de model pentru GigaBlue UHD TRIO 4K PRO (masina gbmv200, MACHINEBUILD gbtrio4kpro), NECONFIRMAT
+# confirmat=nu pune garda din enigma2.sh in treapta a doua: hotarasc cipul, tipul placii si locul nucleului si al
+# sistemului; placa (hw), tabela partitiilor si marimea nucleului sunt numai avertismente, aratate de interfata.
+# Aceeasi masina ca GigaBlue UHD TRIO 4K (hdsatelit-modele/gbtrio4k): nucleul linux-gigablue 4.4.35 (defconfig gbmv200),
+# familia libreader, aceeasi asezare a partitiilor. Valorile vin din pachetele publice ale producatorului, verificate pe
+# SHA-256 cu sumele din retetele OE-Alliance 6.0 (GBT0112A, 01.12.2026):
+#   boxtype  /proc/stb/info/boxtype din hi-dvb.ko (gbtrio4kpro-hiko-20240301) = "gbtrio4kpro" (functia info_boxtype_read);
+#            spre deosebire de Trio (acolo "gbmv200"), driverul Pro da numele modelului; /proc/stb/info/gbmodel da tot
+#            "gbtrio4kpro" (info_gbmodel_read), /proc/stb/info/model "dm8000". Sunt constante ale driverului imaginii
+#            care ruleaza, nu citiri de pe placa;
+#   model_id gbtrio4kpro: numele de mai sus, citit de garda din boxtype si gbmodel; numeste receptorul in mesaje si da
+#            pagina lui (Components/HdsPazaModel.MODELE_PLACI);
+#   hw       antetul deviceinfo.bin din gbtrio4kpro-partitions-20230110 (fisier identic cu cel Trio si SF8008):
+#            MAGICNUM=deviceinfo OUI=00000003 HW=00000001;
+#   partitions, kernel_part, rootfs_part: bootargs.bin din acelasi pachet (aceeasi blkdevparts ca Trio si SF8008,
+#            root=/dev/mmcblk0p16 rootsubdir=linuxrootfs1, kernel=/dev/mmcblk0p12, MODEL=gbtrio4kpro); MTD_KERNEL si
+#            MTD_ROOTFS din gigablue-oem.inc (meta-gigablue, randurile gbtrio4kpro);
+#   kernel_kib 16384: linuxkernel1 are 16 MB.
+# Nucleul si sistemul sunt in partitiile cu numele linuxkernel1 si userdata (sistemul intr-un subdosar al lui userdata,
+# linuxrootfs1), ca pe Trio si SF8008: kernel_name si rootfs_name le dau garzii.
+# upd_path lipseste dinadins: recuperarea e arhiva de recuperare a producatorului (usb_update.bin), ca pe Trio.
+# emmc_min_kib nu se pune: marimea memoriei interne nu e masurata de nimeni pentru noi.
+# Se inlocuiesc cu cele din fisa unui tester, iar dupa confirmare randul confirmat=nu se scoate.
+# Reteta imaginii (hdsatelit-image.bb) citeste fisierul cand MACHINEBUILD=gbtrio4kpro.
+format=1
+distro=hdsatelit
+model=GigaBlue UHD TRIO 4K PRO
+machine=gbmv200
+machinebuild=gbtrio4kpro
+chip=Hi3798MV200
+boxtype=gbtrio4kpro
+hw=00000001
+partitions=boot:1M,bootargs:1M,bootoptions:1M,baseparam:3M,pqparam:4M,logo:4M,deviceinfo:4M,softwareinfo:4M,loaderdb:4M,loader:32M,trustedcore:8M,linuxkernel1:16M,linuxkernel2:16M,linuxkernel3:16M,linuxkernel4:16M,userdata
+kernel_name=linuxkernel1
+rootfs_name=userdata
+kernel_part=mmcblk0p12
+kernel_kib=16384
+rootfs_part=mmcblk0p16
+confirmat=nu
+model_id=gbtrio4kpro

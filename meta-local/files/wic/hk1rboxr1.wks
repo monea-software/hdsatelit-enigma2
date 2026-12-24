@@ -1,0 +1,9 @@
+# HK1 RBOX R1 (RBX2012A): one raw image for the eMMC or an SD card of the RK3328/RK3318 BootROM.
+# u-boot-rockchip.bin (box DDR init + U-Boot SPL + FIT with U-Boot proper and TF-A BL31) at sector 64, where the BootROM
+# looks for the loader on both eMMC and SD; then one ext4 partition from 16 MiB with the system and /boot (Image, tree,
+# extlinux/extlinux.conf read by U-Boot's standard boot). MBR, so nothing of the Android GPT is kept. The MBR disk id is
+# fixed (0x48445231, "HDR1"): the kernel has no initramfs, so root= cannot be a file system LABEL/UUID; it is
+# root=PARTUUID=48445231-01, the same on the eMMC (mmcblk2) and on a card (mmcblk0).
+part loader --source rawcopy --sourceparams="file=u-boot-rockchip.bin" --ondisk mmcblk --no-table --align 32
+part / --source rootfs --ondisk mmcblk --fstype=ext4 --label hdsroot --align 16384 --active --extra-space 512M
+bootloader --ptable msdos --diskid 0x48445231
