@@ -123,6 +123,11 @@ try:
 except ImportError:
 	import HdsTransportRezerva as TransportRezerva
 
+try:
+	from Components import HdsPredare
+except ImportError:
+	import HdsPredare
+
 
 def N_(text):
 	"""Mark a text for xgettext (--keyword=N_) without translating it now."""
@@ -783,9 +788,8 @@ def mesaj_ecran_actualizat(ecran=None):
 		modul = getattr(ecran, '__module__', '')
 		if not modul.startswith('Screens.Hds') or modul in ('Screens.HdsActualizari', 'Screens.HdsSoftwareUpdate'):
 			return ''
-	if actualizari.faza != 'instalez':
-		# installed, only the restart is missing (the user stopped its countdown with EXIT, for example): nothing is in progress any more
-		return _t(TEXT_IMAGINE_SCHIMBATA) if actualizari.repornire else ''
+	if actualizari.faza != 'instalez' and not actualizari.repornire:
+		return ''
 	return _t(N_('Actualizarea este în curs. Ecranul se poate deschide după repornirea interfeței.'))
 
 
@@ -843,6 +847,8 @@ def rezultat_pornire(radacina='/'):
 
 
 def text_rezultat_pornire(rez):
+	if HdsPredare.text_dupa_pornire(globals(), rez):
+		return HdsPredare.text_dupa_pornire(globals(), rez)
 	if rez['stare'].startswith('pornire-'):
 		return _t(TEXTE_PORNIRE[rez['stare']]) % (rez.get('straine') or '?')
 	return _t(TEXTE_PORNIRE[rez['stare']]) % (rez.get('versiune') or '?')
@@ -3735,6 +3741,8 @@ def _text_asteptare(a, motiv):
 
 def _text_repornire(cod):
 	"""Countdown text, already translated (Components/HdsMemorieDriver.textRepornire)"""
+	if actualizari._predata:
+		return _t(TEXT_INSTALARE)		# the update is installed after this restart, by the start program (HdsPredare)
 	try:
 		from Components.HdsMemorieDriver import textRepornire
 		return textRepornire(cod)
@@ -3889,6 +3897,8 @@ class Actualizari(object):
 		self._repara_principal = False
 		# 0.8.0 (AUT1): fast update started by automatic updates (VerificareZilnica._try_auto)
 		self._automat = False
+		# PNT2212A: the update was left to the start program (HdsPredare); the restart of the interface installs it
+		self._predata = False
 
 	# ---- listeners (screen and web page refresh automatically)
 	def _schimbat(self):
@@ -4304,6 +4314,9 @@ class Actualizari(object):
 			_nevoie, problema = verifica_loc_radacina(self._semnat, r, radacina)
 			if problema:
 				return None, problema
+			if HdsPredare.nu_incape(intrari, self._de_instalat):
+				HdsPredare.pregateste(self, intrari)
+				return None, ('predare', None)
 			rez = descarca_pachete(intrari, adresa, credentiale)
 			if rez[1] is None and (PACHET_PRINCIPAL in nume or "hdsatelit-skin" in nume):
 				try:
@@ -4321,6 +4334,8 @@ class Actualizari(object):
 
 		def gata(rez, eroare):
 			cai, problema = rez if rez and not eroare else (None, ('descarcare', curata(eroare)))
+			if problema and problema[0] == 'predare':
+				return HdsPredare.preda(globals(), self, nume)
 			if problema:
 				return self._descarcare_cazuta(problema, nume)
 			if self._ocrotite is not None:
@@ -5223,6 +5238,7 @@ class Actualizari(object):
 			'reparare': self.reparare,
 			'rapid': self.rapid,
 			'rapid_pas': self.rapid_pas,
+			'predata': self._predata,
 			# 0.7.8 (RPR8): "Repair image" in progress and result of last repair (FISIER_REPARA, remains after reboot).
 			'repara': self.repara,
 			'reparatie_ultima': citeste_reparatia(self.radacina).get('ultima'),

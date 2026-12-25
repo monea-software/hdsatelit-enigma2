@@ -91,6 +91,13 @@ IMAGE_VERSION = '/etc/image-version'
 OPKG_CONF = '/etc/opkg/opkg.conf'
 ARCH_CONF = '/etc/opkg/arch.conf'
 CONF_CANAL = {'public': '/etc/opkg/hdsatelit-feed.conf', 'proba': '/etc/opkg/hdsatelit-proba-feed.conf'}
+# After a power cut UBIFS gives back empty the files written in the last ~35 s; opkg flushes only at its end. With these on the flash (what
+# the next start reads) it goes on by itself; the rest is flushed every PE_FLASH_S seconds in an update handed over by the menu.
+LISTA_ALATURATA = tuple(d + '/HdsListaAlaturata' + s for d in ('/usr/lib/enigma2/python/Components', '/usr/share/hdsatelit/predare') for s in ('.py', '.pyc'))
+DE_PORNIRE = LISTA_ALATURATA + ('/usr/bin/enigma2.sh', '/usr/bin/hds-actualizare-intrerupta.py', '/usr/lib/enigma2/python/Components/HdsPluginPolicy.py',
+	'/usr/lib/enigma2/python/Components/HdsPluginPolicy.pyc', IMAGE_VERSION, OPKG_CONF, ARCH_CONF) + tuple(CONF_CANAL.values()) + (
+	'/etc/tuxbox/satellites.xml',)		# put back by the script of its package, and only when it is missing: left empty it would stay so
+PE_FLASH_S = 10
 INDEXURI = '/etc/enigma2/hds-indexuri-semnate.json'
 DOSAR_JURNALE = '/home/root/logs'
 JURNAL = DOSAR_JURNALE + '/hds-actualizari.log'
@@ -122,10 +129,41 @@ ASTEPTARE_LACAT_S = 600
 # o descarcare cazuta (reteaua inca nepornita la prima rulare a lui enigma2.sh) se reia in aceeasi pornire, la rularile
 # urmatoare ale lui enigma2.sh (dupa fiecare cadere a interfetei), de cel mult atatea ori pe pornire
 MAX_DESCARCARI_PE_PORNIRE = 3
+MAX_OMORARI = 3
 # inainte de o descarcare: cat se asteapta o ruta implicita; tabelele de rute care nu se pot citi = nu se asteapta
 RETEA_ASTEPTARE_S = int(os.environ.get('HDS_AI_RETEA_S', '60'))
 RUTE = ('/proc/net/route', '/proc/net/ipv6_route')
 _descarcari_inainte = 0      # descarcarile cazute la rularile de dinainte ale acestei porniri (pornire())
+# PNT2212A (22.12.2026, H8.2H Plus, 334 MB): the update from the menu held every package in RAM (163 MB) and ran out of it. The menu now
+# leaves the update to this program when it does not fit ("predare" in the mark, Components/HdsPredare.py): there is no interface in
+# memory here, and opkg keeps only the package it works on. opkg 0.10 fetches each package just before it unpacks it and never reads
+# that file again, but leaves it in its cache; WGET is the wget it finds first in PATH and removes the ones already used.
+WGET = '''#!/bin/sh
+[ ! -e "$HDS_MERS.oprit" ] || exit 4
+p= d=
+for a; do [ "$p" = -O ] && d=$a; p=$a; done
+echo "$$ $d" >> "$HDS_MERS"
+for f in "${d%/*}"/????????????????????????????????_*; do
+	n=${f##*/}; n=${n#*_}
+	case " $HDS_PASTREAZA " in *" ${n%%_*} "*) ;; *) [ "$f" = "$d" ] || rm -f "$f" ;; esac
+done
+exec "$HDS_WGET" "$@"
+'''
+# the internet lost in the middle: opkg stops between two packages; it goes on when the network is back. After this long without a
+# single new package the interface starts (whole, the old or the new one) and the mark stays for the next start. A server that gives a
+# few bytes from time to time never reaches the limit of wget, so _pazeste ends that wget; a big package on a slow line counts by its
+# bytes. Nothing keeps the receiver without the interface longer than TOTAL_S; a script of a package that hangs is ended after SCRIPT_S.
+FARA_PAS_S = int(os.environ.get('HDS_AI_FARA_PAS_S', '300'))
+PAS_OCTETI = int(os.environ.get('HDS_AI_PAS_OCTETI', str(8 * 1024 * 1024)))
+TOTAL_S = int(os.environ.get('HDS_AI_TOTAL_S', '3600'))
+SCRIPT_S = int(os.environ.get('HDS_AI_SCRIPT_S', '1200'))
+TINERE = '/var/lib/opkg/hds-predare.tine'
+MAX_UCIS = 2		# how many times an opkg ended by a signal is started again at once
+COPIA_ECRANULUI = '/usr/share/hdsatelit/predare/hds-rezerva-ecran.py'      # with the small update of 0.8.0 and 0.8.2
+BARA = '/run/hds-bara-pornire'      # the start progress bar (Components/HdsBaraPornire.py) stops drawing while it has the file "pauza"
+RELUARE_S = float(os.environ.get('HDS_AI_RELUARE_S', '10'))
+REPORNIRE = [x for x in os.environ.get('HDS_AI_REPORNIRE', 'reboot').split('|') if x]
+_PROGRAM = '/usr/bin/hds-actualizare-intrerupta.py'
 _ADRESA = re.compile(r'^https://stb\.hdsatelit\.com/feed/(proba|public)/([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})/'
 	r'([a-z0-9][a-z0-9_\-]{0,63})/?\Z')
 _NUME = re.compile(r'^[a-z0-9][a-z0-9+.\-]{0,127}\Z')
@@ -147,7 +185,12 @@ INFO = '/var/lib/opkg/info'
 # randurile lui opkg care arata ca a ajuns la pachete (nu numai la descarcare): numai atunci se numara incercarea
 _A_LUCRAT = re.compile(r'^(Upgrading|Installing|Configuring|Removing obsolete) ')
 _COBORARE = re.compile(r'allow downgrade of (\S+) to (\S+)')
+_NEDESCARCAT = re.compile(r'Failed to download |wget returned |Failed to fetch ')
 _coborari_cerute = []
+_nedescarcat = [False]
+# the resolver of opkg says no to the whole transaction: the packages were not even asked for
+_REFUZAT = re.compile(r'^\s*(Problem [0-9]+/[0-9]+:|- (nothing provides|conflicting requests|package .* requires )|.*No candidates to install)')
+_refuzat = ['']
 
 
 def c(cale):
@@ -278,7 +321,29 @@ def instalate(optiuni):
 		if not nume:
 			continue
 		st = s.get('status', '').split()
-		rez[nume] = (s.get('version', ''), 'installed' in st and 'not-installed' not in st)
+		# "install ok not-installed" with the new version: the package whose download failed. It is not there at all, so it is asked for
+		# by name; opkg refuses to reinstall it ("cannot install both")
+		rez[nume] = ('' if 'not-installed' in st else s.get('version', ''), 'installed' in st and 'not-installed' not in st)
+	return rez
+
+
+def setari_goale(optiuni, inainte=None):
+	"""The settings files (Conffiles) that are empty. One written by a cut run and left empty by the power cut looks changed by the user, so
+	opkg keeps it empty and puts the good one beside it, "-opkg": the address of the updates (hdsatelit-feed.conf) would be lost for ever.
+	With `inainte` = {file: hour of its last change} of those empty before opkg, the ones that are not the user's take the good one."""
+	rez = {}
+	for s in strofe(c(optiuni.get('status_file', STATUS_IMPLICIT))):
+		for cale in re.findall(r'^ (/\S+) [0-9a-f]{32}', s.get('conffiles', ''), re.M):
+			try:
+				st = os.lstat(c(cale))
+				if st.st_size:
+					continue
+				rez[cale] = st.st_ctime
+				if inainte is not None and cale not in inainte and os.path.getsize(c(cale) + '-opkg'):
+					os.replace(c(cale) + '-opkg', c(cale))
+					jurnal('%s ramasese gol dupa pana de curent: pus cel din pachet' % cale)
+			except OSError:
+				pass
 	return rez
 
 
@@ -622,20 +687,24 @@ def asteapta_reteaua():
 
 def descarcari_cazute():
 	"""Cate descarcari au cazut la pornirea aceasta, la rularile de dinainte ale programului (PE_PORNIRE)"""
+	return pe_pornire('descarcari')
+
+
+def pe_pornire(cheie):
 	try:
 		with open(c(PE_PORNIRE), 'r', encoding='utf-8', errors='replace') as f:
 			for rand in f.read(256).splitlines():
 				k, semn, v = rand.partition('=')
-				if semn and k.strip() == 'descarcari' and v.strip().isdigit():
+				if semn and k.strip() == cheie and v.strip().isdigit():
 					return int(v.strip())
 	except (IOError, OSError):
 		pass
 	return 0
 
 
-def scrie_pe_pornire(descarcari):
+def scrie_pe_pornire(descarcari, omorari=0):
 	try:
-		scrie_atomic(c(PE_PORNIRE), '%d\ndescarcari=%d\n' % (int(time.time()), descarcari), sincron=False)
+		scrie_atomic(c(PE_PORNIRE), '%d\ndescarcari=%d\nomorari=%d\n' % (int(time.time()), descarcari, omorari), sincron=False)
 	except (IOError, OSError):
 		pass
 
@@ -649,42 +718,364 @@ def optionalPlugins():
 				spec = importlib.util.spec_from_file_location('hds_optional_plugins', file)
 				module = importlib.util.module_from_spec(spec)
 				spec.loader.exec_module(module)
-				return module
+				if hasattr(module, 'recommendationOptions'):		# an empty file, left by a power cut, is the same as none
+					return module
 			except Exception as error:
 				jurnal('optional plugin policy unavailable during recovery: %s' % error)
 	return None
 
 
-def ruleaza_opkg(argumente):
-	"""(cod, a_lucrat): opkg cu randurile in jurnal, fara termen (nu se opreste niciodata la jumatate)"""
+def mediul_opkg(pastreaza=()):
+	"""Environment of opkg with WGET first in PATH; the packages named in `pastreaza` stay in the cache. As before without the real wget"""
+	mediu = dict(os.environ)
+	dosar = os.path.join(c(LUCRU), 'bin')
+	wget = next((os.path.join(d, 'wget') for d in mediu.get('PATH', os.defpath).split(os.pathsep) if d and d != dosar and
+		os.access(os.path.join(d, 'wget'), os.X_OK)), None)
+	if not wget:
+		return mediu
+	try:
+		os.makedirs(dosar, exist_ok=True)
+		scrie_atomic(os.path.join(dosar, 'wget'), WGET, sincron=False)
+		os.chmod(os.path.join(dosar, 'wget'), 0o755)
+	except (IOError, OSError) as e:
+		jurnal('pachetele raman toate in memorie: %s' % e)
+		return mediu
+	df = next((os.path.join(d, 'df') for d in mediu.get('PATH', os.defpath).split(os.pathsep) if d and d != dosar and
+		os.access(os.path.join(d, 'df'), os.X_OK)), None)
+	sterge(os.path.join(dosar, 'df'))
+	if _loc.pus and df:
+		try:
+			scrie_atomic(os.path.join(dosar, 'df'), DF, sincron=False)
+			os.chmod(os.path.join(dosar, 'df'), 0o755)
+			mediu.update(HDS_DF=df, HDS_LOC_PUS=str(_loc.pus))
+			jurnal('%d MB sunt deja puse de instalarea oprita; se scriu peste ele' % (_loc.pus // 1024))
+		except (IOError, OSError):
+			pass
+	mediu.update(PATH=dosar + os.pathsep + mediu.get('PATH', os.defpath), HDS_WGET=wget, HDS_PASTREAZA=' '.join(pastreaza),
+		HDS_MERS=os.path.join(c(LUCRU), 'mers'))
+	return mediu
+
+
+# An opkg cut half way (power, killed) does not write its status, so the next one puts the same packages again, over the files that are already
+# there: they need no more room. The preinst of hdsatelit-watchdog measures only what is free now, and stopped the update for good at 86 MB
+# after 13-17 MB put by the run before (.132, 23.12.2026). What the cut runs have put (KiB, from the free room before and during them) is
+# kept next to the opkg status and `df` answers it as free to the scripts of opkg, only for / and only then.
+LOC_PUS = '/var/lib/opkg/hds-predare.loc'
+LOC_S = float(os.environ.get('HDS_AI_LOC_S', '20'))
+DF = """#!/bin/sh
+case "$*" in *k*) ;; *) exec "$HDS_DF" "$@" ;; esac
+"$HDS_DF" "$@" | awk -v p="$HDS_LOC_PUS" '$NF == "/" && $4 ~ /^[0-9]+$/ { $4 += p } { print }'
+"""
+
+
+def liber_kib():
+	"""What df -kP / says (as the preinst reads it); None when it does not"""
+	try:
+		p = subprocess.run(['df', '-kP', RADACINA or '/'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20)
+		return int(p.stdout.decode('ascii', 'replace').strip().splitlines()[-1].split()[3])
+	except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+		return None
+
+
+class LocPus(object):
+	def __init__(self):
+		self.pus, self.inainte, self.scris = 0, None, 0
+
+	def incepe(self):
+		"""before an opkg install: what the cut ones before it have put"""
+		try:
+			with open(c(LOC_PUS)) as f:
+				self.pus = max(0, int(f.read()))
+		except (IOError, OSError, ValueError):
+			self.pus = 0
+		self.inainte, self.scris = liber_kib(), time.monotonic()
+
+	def masoara(self, acum=False):
+		"""while it works, every LOC_S seconds"""
+		if self.inainte is None or not acum and time.monotonic() - self.scris < LOC_S:
+			return
+		self.scris, liber = time.monotonic(), liber_kib()
+		if liber is not None and self.inainte > liber:
+			try:
+				scrie_atomic(c(LOC_PUS), '%d\n' % (self.pus + self.inainte - liber), sincron=False)
+			except (IOError, OSError):
+				pass
+
+	def gata(self, cod):
+		"""opkg ended by itself: its status says what it has put. Killed: the next one goes over it"""
+		if cod < 0 or cod == 137:
+			self.masoara(True)
+		else:
+			sterge(c(LOC_PUS))
+		self.inainte = None
+
+
+_loc = LocPus()
+
+
+def nu_ma_omori():
+	"""This program and what it starts are the last ones the kernel picks when memory ends: opkg killed half way leaves no interface"""
+	try:
+		with open('/proc/self/oom_score_adj', 'w') as f:
+			f.write('-900')
+	except (IOError, OSError):
+		pass
+
+
+def elibereaza_memoria():
+	"""The packages opkg fetched so far (RAM) and the read files the kernel keeps"""
+	dosar = c('/var/cache/opkg')
+	try:
+		for n in os.listdir(dosar):
+			if n[:32].isalnum() and n[32:33] == '_':
+				sterge(os.path.join(dosar, n))
+		if not RADACINA:
+			with open('/proc/sys/vm/drop_caches', 'w') as f:
+				f.write('3')
+	except (IOError, OSError):
+		pass
+
+
+class Mers(object):
+	"""How far the update is: for the TV, the front display and the limits."""
+
+	def __init__(self):
+		self.inceput = self.pas = time.monotonic()
+		self.total = self.dinainte = self.octeti = 0
+		self.limita = FARA_PAS_S
+		self.aduse, self.configurate, self.pachet, self.oprit, self.fara_loc = set(), set(), '', False, False
+
+	def de_la_capat(self):
+		self.aduse, self.configurate, self.pachet, self.octeti, self.pas = set(), set(), '', 0, time.monotonic()
+		sterge(os.path.join(c(LUCRU), 'mers'))
+
+	def aduce(self, nume):
+		"""A package not seen before is a step forward; the same one tried again is not"""
+		if nume and nume not in self.aduse:
+			self.aduse.add(nume)
+			self.pas, self.octeti = time.monotonic(), 0
+			if len(self.aduse) > 1:
+				self.limita = FARA_PAS_S		# one came whole: the network is back
+		self.pachet = nume or self.pachet
+
+	def citeste(self):
+		"""The rows of WGET. -> (pid of the wget of now, bytes it has)"""
+		try:
+			with open(os.path.join(c(LUCRU), 'mers'), 'r', encoding='utf-8', errors='replace') as f:
+				randuri = [r.rstrip('\n').split(' ', 1) for r in f if ' ' in r]
+		except (IOError, OSError):
+			return 0, 0
+		for _pid, cale in randuri:
+			p = os.path.basename(cale).split('_')
+			self.aduce(p[1] if len(p) > 1 else '')
+		try:
+			pid, cale = int(randuri[-1][0]), randuri[-1][1]
+			with open('/proc/%d/comm' % pid) as f:
+				if f.read().strip() != 'wget':
+					return 0, 0
+			return pid, os.path.getsize(cale)
+		except (IOError, OSError, ValueError, IndexError):
+			return (pid, 0) if randuri and os.path.isdir('/proc/%s' % randuri[-1][0]) else (0, 0)
+
+	def date(self):
+		"""for the screen: {} until the transaction is known"""
+		if not self.total:
+			return {}
+		gata = min(self.total, self.dinainte + max(0, len(self.aduse) - 1 if not self.configurate else len(self.aduse)))
+		procent = (70 * gata + 30 * min(self.total, self.dinainte + len(self.configurate))) // self.total
+		return {'progres': '%d/%d' % (gata, self.total), 'procent': procent, 'pachet': self.pachet}
+
+
+_mers = Mers()
+
+
+def copiii(pid):
+	rez = []
+	for n in os.listdir('/proc') if os.path.isdir('/proc') else ():
+		if n.isdigit():
+			try:
+				with open('/proc/%s/stat' % n) as f:
+					if int(f.read().rsplit(')', 1)[1].split()[1]) == pid:
+						rez.append(int(n))
+			except (IOError, OSError, ValueError, IndexError):
+				pass
+	return rez
+
+
+def fisierele_pornirii():
+	rez = []
+	for x in DE_PORNIRE:
+		try:
+			s = os.stat(c(x))
+			rez.append((s.st_ino, s.st_size, s.st_ctime))
+		except OSError:
+			rez.append(None)
+	return rez
+
+
+def pe_flash(cale=None):
+	"""One file with its name in the folder, at once; without `cale` everything"""
+	try:
+		if cale is None:
+			return os.sync()
+	except AttributeError:
+		return
+	for x in (cale, os.path.dirname(cale)):
+		try:
+			fd = os.open(x, os.O_RDONLY)
+			try:
+				os.fsync(fd)
+			finally:
+				os.close(fd)
+		except OSError:
+			pass
+
+
+def _pazeste(p, gata):
+	"""On a thread while opkg installs. opkg itself is never stopped: what is ended is the download or the script it waits for, and
+	it goes on or stops by itself between two packages."""
+	import signal
+	import threading
+	pornirea, golire, golit = fisierele_pornirii(), None, time.monotonic()
+	while not gata.wait(1):
+		acum = fisierele_pornirii()
+		for cale, x, inainte in zip(DE_PORNIRE, acum, pornirea):
+			if x is not None and x != inainte:
+				pe_flash(c(cale))
+		pornirea = acum
+		if golire is not None and golire.is_alive():
+			golit = time.monotonic()
+		elif _mers.total and time.monotonic() - golit >= PE_FLASH_S:
+			# on its own thread: a slow memory can take many seconds, and the start files do not wait for it
+			golire, golit = threading.Thread(target=pe_flash, daemon=True), time.monotonic()
+			golire.start()
+		_loc.masoara()
+		pid, octeti = _mers.citeste()
+		acum = time.monotonic()
+		if octeti - _mers.octeti >= PAS_OCTETI * _mers.limita // max(1, FARA_PAS_S):
+			# slow but it comes (27 KB/s are enough, in the short wait too)
+			_mers.pas, _mers.octeti, _mers.limita = acum, octeti, FARA_PAS_S
+		tinte = []
+		if pid and (acum - _mers.pas > _mers.limita or acum - _mers.inceput > TOTAL_S):
+			jurnal('%s: ma opresc aici, interfata porneste' % ('niciun pachet nou in %d s' % _mers.limita if acum - _mers.pas > _mers.limita else
+				'descarcarea dureaza de %d s' % TOTAL_S))
+			_mers.oprit = True
+			try:
+				scrie_atomic(os.path.join(c(LUCRU), 'mers.oprit'), '1\n', sincron=False)
+			except (IOError, OSError):
+				pass
+			tinte = [pid]
+		elif not pid and acum - _mers.pas > SCRIPT_S:
+			tinte = copiii(p.pid)
+			jurnal('un script de pachet nu se mai termina; il opresc: %s' % tinte)
+			_mers.pas = acum
+		for x in tinte:
+			try:
+				os.kill(x, signal.SIGKILL)
+			except OSError:
+				pass
+
+
+def cu_recomandarile_omului(argumente):
 	argumente = list(argumente)
 	if 'install' in argumente:
 		module = optionalPlugins()
 		if module is not None:
 			argumente.extend(module.recommendationOptions(RADACINA or '/'))
+	return argumente
+
+
+def tranzactia(argumente, intrari):
+	"""{name: version} of everything opkg would install with these arguments. What it brings by itself (dependencies, recommended
+	packages) is asked for only by the first command: once a part is installed, a new command no longer brings the rest."""
+	try:
+		p = subprocess.run(OPKG + cu_recomandarile_omului(argumente[:2] + ['--noaction'] + argumente[2:]), stdin=subprocess.DEVNULL,
+			stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+	except OSError:
+		return {}
+	nume = set(re.findall(r'^(?:Installing|Upgrading \S+ \(\S*\) to) (\S+) \(', p.stdout.decode('utf-8', 'replace'), re.M)) if p.returncode == 0 else ()
+	rez = {}
+	for x in intrari:
+		if x['nume'] in nume and (x['nume'] not in rez or compara_versiuni(x['versiune'], rez[x['nume']]) > 0):
+			rez[x['nume']] = x['versiune']
+	return rez
+
+
+def lista_alaturata(argumente):
+	"""opkg rewrites its list in place, at its end: a power cut then leaves it empty and nothing to go on from. With
+	Components/HdsListaAlaturata.py it works on a list beside the good one, moved over it in one step. None without it: as before."""
+	import importlib.util
+	for cale in LISTA_ALATURATA:
+		if os.path.isfile(c(cale)):
+			try:
+				spec = importlib.util.spec_from_file_location('hds_lista', c(cale))
+				modul = importlib.util.module_from_spec(spec)
+				spec.loader.exec_module(modul)
+				return modul.ListaAlaturata(RADACINA, conf=[argumente[1]] if argumente[:1] == ['-f'] else None, jurnal=jurnal)
+			except Exception as e:
+				jurnal('lista alaturata: %r' % (e,))
+	return None
+
+
+def ruleaza_opkg(argumente, pastreaza=()):
+	"""(cod, a_lucrat): opkg cu randurile in jurnal, fara termen (nu se opreste niciodata la jumatate)"""
+	argumente = cu_recomandarile_omului(argumente)
+	lista = lista_alaturata(argumente) if '--noaction' not in argumente else None
+	if lista is not None:
+		argumente = lista.incepe() + argumente[2 if argumente[:1] == ['-f'] else 0:]
 	jurnal('opkg %s' % ' '.join(argumente))
 	a_lucrat = False
 	_coborari_cerute[:] = []
+	_nedescarcat[0], _refuzat[0] = False, ''
+	pune = 'install' in argumente and '--noaction' not in argumente
+	if pune:
+		_loc.incepe()
 	try:
 		p = subprocess.Popen(OPKG + list(argumente), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-			stderr=subprocess.STDOUT)
+			stderr=subprocess.STDOUT, env=mediul_opkg(pastreaza))
 	except OSError as e:
 		jurnal('opkg nu porneste: %s' % e)
+		if lista is not None:
+			lista.incheie(127)
 		return 127, False
+	import threading
+	gata = threading.Event()
+	paza = threading.Thread(target=_pazeste, args=(p, gata), daemon=True) if 'install' in argumente else None
+	if paza is not None:
+		paza.start()
 	for rand in p.stdout:
 		rand = rand.decode('utf-8', 'replace').rstrip()
 		if rand:
+			if 'MB available in' in rand and 'only have' in rand:
+				# hdsatelit-watchdog before the interface is changed; it also stops opkg
+				m = re.search(r'only have ([0-9]+) MB available in the internal memory.* needs ([0-9]+) MB', rand)
+				_mers.fara_loc = 'loc %s/%s' % m.groups() if m else 'loc'
+			m = re.match(r'(Installing|Upgrading \S+ \(\S*\) to|Configuring) ([^\s(]+?)\.?(?: \(|$)', rand)
+			if m and m.group(1) == 'Configuring':
+				if m.group(2) not in _mers.configurate:
+					_mers.configurate.add(m.group(2))
+					_mers.pas, _mers.pachet = time.monotonic(), m.group(2)
+			elif m and not os.path.exists(os.path.join(c(LUCRU), 'mers')):
+				_mers.aduce(m.group(2))		# packages from files: no download to count
 			for cerere in _COBORARE.findall(rand):
 				if cerere not in _coborari_cerute and len(_coborari_cerute) < 33:
 					_coborari_cerute.append(cerere)
 			if _A_LUCRAT.match(rand):
 				a_lucrat = True
+			if _NEDESCARCAT.search(rand):
+				_nedescarcat[0] = True
+			if _REFUZAT.match(rand) and not rand.strip().startswith('Problem '):
+				_refuzat[0] = _refuzat[0] or rand.strip(' -')[:160]
 			jurnal(rand, sincron=False)
 	cod = p.wait()
-	try:
-		os.sync()
-	except (AttributeError, OSError):
-		pass
+	gata.set()
+	if paza is not None:
+		paza.join(10)
+	if pune:
+		_loc.gata(cod)
+	if lista is not None:
+		lista.incheie(cod)
+	pe_flash()
 	return cod, a_lucrat
 
 
@@ -807,7 +1198,7 @@ def goleste_lucrul():
 def scrie_rezultat(stare, versiune, detaliu, ramase=()):
 	try:
 		scrie_atomic(c(REZULTAT), 'stare=%s\nversiune=%s\nramase=%s\ndetaliu=%s\nora=%d\n' % (stare, versiune,
-			' '.join(ramase), detaliu.replace('\n', ' ')[:300], int(time.time())), sincron=False)
+			' '.join(ramase[:20]), detaliu.replace('\n', ' ')[:300], int(time.time())), sincron=False)
 	except (IOError, OSError) as e:
 		jurnal('rezultatul nu se poate scrie: %s' % e)
 
@@ -821,7 +1212,14 @@ def scrie_semnul(semn):
 
 # ---------------------------------------------------------------- pornirea
 
+def scoate_tinerea():
+	"""The interface held in place since the move to the feed of 0.8.2 (Components/HdsPredare.py, TINERE): the update may change it now"""
+	if os.path.exists(c(TINERE)) and ruleaza_opkg(['flag', 'ok', PACHET_PRINCIPAL])[0] == 0:
+		sterge(c(TINERE))
+
+
 def pornire():
+	scoate_tinerea()
 	optiuni, randuri, arh = configurarea()
 	semn = citeste_semnul()
 	ramase = pachete_ramase()
@@ -834,15 +1232,22 @@ def pornire():
 		return 0
 	global _descarcari_inainte
 	_descarcari_inainte = 0
+	omorari = 0
 	if os.path.exists(c(PE_PORNIRE)):
 		# o singura data pe pornire; numai dupa o descarcare cazuta (reteaua) se mai incearca, de cel mult
 		# MAX_DESCARCARI_PE_PORNIRE ori
 		_descarcari_inainte = descarcari_cazute()
-		if not 0 < _descarcari_inainte < MAX_DESCARCARI_PE_PORNIRE:
+		# handed over from the menu: the interface told "it goes on at the next start of the interface", so it does, also after more lost
+		# downloads (they take a minute), and when this program itself was killed (RULEAZA is still there; .132, 23.12.2026), up to
+		# MAX_OMORARI times. An opkg that fails is counted in the mark (MAX_INCERCARI)
+		omorari = pe_pornire('omorari') + (1 if os.path.exists(c(RULEAZA)) else 0)
+		if not 0 < _descarcari_inainte < MAX_DESCARCARI_PE_PORNIRE and not ((semn or {}).get('predare') and omorari <= MAX_OMORARI):
 			return 0
-		jurnal('descarcarea a cazut de %d ori la pornirea aceasta; incerc din nou' % _descarcari_inainte)
+		jurnal('descarcarea a cazut de %d ori la pornirea aceasta, programul a fost omorat de %d ori; incerc din nou' %
+			(_descarcari_inainte, omorari))
 	# descarcari=0 pana se dovedeste altfel: o rulare oprita la jumatate nu se reia la nesfarsit
-	scrie_pe_pornire(0)
+	scrie_pe_pornire(0, omorari)
+	goleste_lucrul()		# of a run that was killed: its counted packages are not of this one
 	try:
 		scrie_atomic(c(RULEAZA), '%d\n' % os.getpid(), sincron=False)
 	except (IOError, OSError):
@@ -866,12 +1271,7 @@ def ecran_actualizare(versiune=''):
 		dosar = c(ECRAN_DOSAR)
 		if not os.path.isdir(dosar):
 			os.makedirs(dosar)
-		model = ''
-		try:
-			with open(c('/proc/stb/info/model'), 'r', encoding='ascii', errors='replace') as f:
-				model = re.sub(r'[^A-Za-z0-9_. -]', '', f.read(40)).strip()
-		except (IOError, OSError):
-			pass
+		model = modelul_placii()
 		scrie_atomic(os.path.join(dosar, 'date.txt'), 'faza=actualizare\nmodel=%s\nimagine=%s\n' % (model,
 			re.sub(r'[^0-9A-Za-z.+~-]', '', versiune or '')[:40]), sincron=False)
 		r = subprocess.run([PYTHON, '-I', '-S', '-B', c(ECRAN), '--date', os.path.join(dosar, 'date.txt'), '--fb',
@@ -884,15 +1284,92 @@ def ecran_actualizare(versiune=''):
 		return False
 
 
+def ecranul_din_modul():
+	"""The screen program loaded here (class Actualizarea of tools/hds-rezerva-ecran.py), or None with one that only draws once"""
+	import importlib.util
+	for cale in (c(COPIA_ECRANULUI), c(ECRAN)):
+		try:
+			with open(cale, 'rb') as f:
+				if b'class Actualizarea' not in f.read():
+					continue
+			spec = importlib.util.spec_from_file_location('hds_ecran', cale)
+			m = importlib.util.module_from_spec(spec)
+			spec.loader.exec_module(m)
+			return m.Actualizarea(c(ECRAN_FB), c(ECRAN_PYTHON))
+		except Exception as e:
+			if os.path.exists(cale):
+				jurnal('ecranul %s: %r' % (cale, e))
+	return None
+
+
+def pauza_barei(opreste):
+	"""The start progress bar draws over the same OSD: "loading" for minutes under our screen. As its own pauza()/continua()."""
+	d = c(BARA)
+	if not opreste:
+		return sterge(os.path.join(d, 'pauza'))
+	if not os.path.isdir(d) or os.path.exists(os.path.join(d, 'pauza')):
+		return False
+	try:
+		import fcntl
+		scrie_atomic(os.path.join(d, 'pauza'), '', sincron=False)
+		fd = os.open(os.path.join(d, 'lock'), os.O_CREAT | os.O_RDWR, 0o600)
+		try:
+			fcntl.flock(fd, fcntl.LOCK_EX)		# the frame being written now ends
+		finally:
+			os.close(fd)
+		return True
+	except (ImportError, IOError, OSError):
+		return False
+
+
+def ecranul_mereu(gata, versiune, dupa):
+	"""On a thread: the TV shows all the time that something is going on, in the language of the receiver, until the interface starts."""
+	if gata.wait(dupa):
+		return
+	pauza = pauza_barei(True)
+	try:
+		e = ecranul_din_modul() if os.path.exists(c(ECRAN_FB)) else None
+		if e is None:
+			ecran_actualizare(versiune)
+		model, spus = modelul_placii(), None
+		while True:
+			t, d = time.monotonic(), _mers.date()
+			if d:
+				afisaj('%d%%' % d['procent'])
+			if e is not None:
+				try:
+					e.arata(faza='actualizare', model=model, imagine=versiune, secunde=int(t - _mers.inceput), **d)
+					if spus != e.stare:
+						spus = e.stare
+						jurnal('ecranul actualizarii: %s' % spus)
+				except Exception as x:
+					jurnal('ecranul actualizarii: %r' % (x,))
+					e = None
+			if gata.wait(max(4.0, 10 * (time.monotonic() - t))):
+				return
+	finally:
+		if pauza:
+			pauza_barei(False)
+
+
+def modelul_placii():
+	try:
+		with open(c('/proc/stb/info/model'), 'r', encoding='ascii', errors='replace') as f:
+			return re.sub(r'[^A-Za-z0-9_. -]', '', f.read(40)).strip()
+	except (IOError, OSError):
+		return ''
+
+
 def _termina(optiuni, randuri, arh, semn, ramase, inst, img, motiv):
 	jurnal('actualizare neterminata: %s' % motiv)
 	afisaj('UPD')
 	# imaginea de pe televizor numai cand lucrul tine mai mult de ECRAN_DUPA_S (pe un fir, ca sa nu intarzie nimic)
-	ceas = None
+	ceas, gata = None, None
 	try:
 		import threading
-		ceas = threading.Timer(ECRAN_DUPA_S, ecran_actualizare, ((semn or {}).get('versiune') or img or '',))
-		ceas.daemon = True
+		gata = threading.Event()
+		ceas = threading.Thread(target=ecranul_mereu, args=(gata, (semn or {}).get('versiune') or img or '',
+			0 if (semn or {}).get('predare') else ECRAN_DUPA_S), daemon=True)
 		ceas.start()
 	except Exception as e:
 		jurnal('ceasul imaginii: %s' % e)
@@ -900,9 +1377,7 @@ def _termina(optiuni, randuri, arh, semn, ramase, inst, img, motiv):
 		return _termina_lucrul(optiuni, randuri, arh, semn, ramase, inst, img)
 	finally:
 		if ceas is not None:
-			ceas.cancel()
-			# un desen inceput se lasa sa termine (cateva secunde), ca sa nu ajunga peste ecranul enigma2
-			ceas.join(10)
+			gata.set()
 			# un desen inceput se lasa sa termine (cateva secunde), ca sa nu ajunga peste ecranul enigma2
 			ceas.join(10)
 
@@ -950,6 +1425,9 @@ def _termina_opkg(optiuni, randuri, arh, semn, ramase, inst, img):
 		else:
 			verificate.append((cale, x))
 	tinta = tinte(semn, verificate, inst, img, intrari, neterminate_imagine(optiuni))
+	toate = dict((x['nume'], x['versiune']) for x in intrari if (semn.get('toate') or {}).get(x['nume']) == x['versiune'])
+	for n, v in toate.items():
+		tinta.setdefault(n, v)
 	lipsa = nesatisfacute(tinta, inst)
 	if not lipsa and principal_coerent(inst, img):
 		if nesatisfacute(tinta, inainte) or not principal_coerent(inainte, img):
@@ -987,42 +1465,166 @@ def _termina_opkg(optiuni, randuri, arh, semn, ramase, inst, img):
 		return 0
 	if nume:
 		asteapta_reteaua()
-	cod, a_lucrat = ruleaza_opkg(['-f', conf, 'install'] + _optiuni_reinstalare(lipsa, tinta, inst) + fisiere + nume)
-	if cod > 0:
-		coborari = coborari_straine(_coborari_cerute, intrari, inst, arh)
-		if coborari:
-			jurnal('reiau o data cu versiunile semnate ale pachetelor straine: %s' %
-				', '.join(n for n, _v in coborari))
-			cod, lucrat_din_nou = ruleaza_opkg(['-f', conf, 'install', '--force-downgrade'] +
-				_optiuni_reinstalare(lipsa, tinta, inst) + fisiere + nume +
-				['%s=%s' % (n, v) for n, v in coborari])
-			a_lucrat = a_lucrat or lucrat_din_nou
-	inst = instalate(optiuni)
-	lipsa = nesatisfacute(tinta, inst)
+	ignorate = ['--add-ignore-recommends=%s' % n for n in semn.get('ignorate') or () if _NUME.match(u'%s' % n)]
+	cale_a = dict((x['nume'], cl) for cl, x in verificate if x['versiune'] == tinta.get(x['nume']))
+	# a cut update that cannot fetch anything leaves the start to go on at once, as before. One handed over tries for a moment: nothing
+	# has changed yet, so the interface can come back. Only an update already half way is worth the long wait.
+	a_lucrat, asteptare, ucis = False, min(30, FARA_PAS_S) if semn.get('predare') else 0, 0
+	nu_ma_omori()
+	goale = dict((cale, ora) for cale, ora in setari_goale(optiuni).items() if ora < float(semn.get('ora') or 0))		# emptied by the user
+	if nume and not toate:
+		toate = tranzactia(['-f', conf, 'install', '--force-overwrite'] + ignorate + [cale_a.get(n, n) for n in lipsa if n in cale_a or n in nume], intrari)
+		if toate:
+			semn['toate'] = toate
+			scrie_semnul(semn)
+	_mers.pas, _mers.total = time.monotonic(), len(toate or lipsa)
+	if semn.get('cazuta'):
+		_mers.limita = min(60, FARA_PAS_S)
+	_mers.dinainte = _mers.total - len(nesatisfacute(toate or dict((n, tinta[n]) for n in lipsa), inst))
+	paznic = _tine_programul() if semn.get('predare') else None
+	era_semn = os.path.exists(c(SEMN))
+	try:
+		while True:
+			inainte_de, cod = inst, 0
+			for grup, optiuni_grup in _grupe(lipsa, tinta, inst):
+				argumente = optiuni_grup + ignorate + [cale_a.get(n, n) for n in grup if n in cale_a or n in nume]
+				if argumente == optiuni_grup + ignorate:
+					continue
+				cod_grup, lucrat = ruleaza_opkg(['-f', conf, 'install'] + argumente, grup if '--force-reinstall' in optiuni_grup else ())
+				if cod_grup > 0 and not _nedescarcat[0]:
+					coborari = coborari_straine(_coborari_cerute, intrari, inst, arh)
+					if coborari:
+						jurnal('reiau o data cu versiunile semnate ale pachetelor straine: %s' %
+							', '.join(n for n, _v in coborari))
+						cod_grup, lucrat_din_nou = ruleaza_opkg(['-f', conf, 'install', '--force-downgrade'] + argumente +
+							['%s=%s' % (n, v) for n, v in coborari], grup if '--force-reinstall' in optiuni_grup else ())
+						lucrat = lucrat or lucrat_din_nou
+				a_lucrat, cod = a_lucrat or lucrat, cod_grup or cod
+				if _nedescarcat[0]:
+					break
+			inst = instalate(optiuni)
+			if _nedescarcat[0]:
+				for n, v in toate.items():
+					if n not in tinta:
+						tinta[n] = v
+						nume.append(n)
+			lipsa = nesatisfacute(tinta, inst)
+			if lipsa and (cod < 0 or cod == 137) and ucis < MAX_UCIS and not _mers.fara_loc and (not era_semn or os.path.exists(c(SEMN))):
+				# opkg ended by a signal while this program lives: the kernel took it for memory (.132, 23.12.2026). The files of the
+				# interface may be half written and the opkg status still says the old version, so the interface must not start now
+				ucis += 1
+				jurnal('opkg a fost oprit de un semnal (cod %d); iau instalarea de la capat, a %d-a oara' % (cod, ucis + 1))
+				elibereaza_memoria()
+				_mers.de_la_capat()
+				continue
+			# the network: every package that did arrive counts as a step forward, and the wait starts again
+			if not lipsa or not _nedescarcat[0] or _mers.oprit:
+				break
+			if inst != inainte_de:
+				_mers.pas, asteptare = time.monotonic(), FARA_PAS_S
+			if time.monotonic() - _mers.pas >= asteptare or time.monotonic() - _mers.inceput >= TOTAL_S:
+				break
+			jurnal('un pachet nu s-a putut descarca; continui cand merge reteaua (%d ramase)' % len(lipsa))
+			time.sleep(RELUARE_S)
+			asteapta_reteaua()
+	finally:
+		if paznic is not None:
+			paznic()
 	if lipsa and all((inst.get(n) or ('', False))[0] == tinta[n] for n in lipsa):
 		# pachetele au versiunea ceruta, dar au ramas dezarhivate (configurarea unui pachet a cazut): inca o configurare
 		ruleaza_opkg(['configure'])
 		inst = instalate(optiuni)
 		lipsa = nesatisfacute(tinta, inst)
+	setari_goale(optiuni, goale)
+	img = versiunea_imaginii() or img      # an update handed over starts with the old one on the disk
 	jurnal('instalare la pornire: cod %s, ramase %s' % (cod, lipsa))
 	if not lipsa and principal_coerent(inst, img):
 		return _gata(semn, versiune, tinta, 'opkg install')
+	if era_semn and (_mers.fara_loc or not os.path.exists(c(SEMN))):
+		# the script of a package took the mark away and stopped opkg (hdsatelit-watchdog, too little room on the internal memory): it is
+		# not tried again at every start; its reason is in the log above
+		jurnal('un pachet a oprit actualizarea si a scos semnul; nu mai incerc')
+		sterge(c(SEMN))
+		scrie_rezultat('esuata', versiune, _mers.fara_loc or 'oprita de un pachet', lipsa)		# "loc": said by HdsPredare
+		return 0
 	# se numara orice incercare in care opkg a ajuns la pachete sau a iesit cu 0 fara sa le schimbe (libsolv tine un
 	# pachet pe loc: se va intampla la fel data viitoare); nu se numara o descarcare cazuta (retea, ceas)
-	if a_lucrat or cod == 0:
+	cazuta = _nedescarcat[0]
+	refuzat = _refuzat[0] if cod and not a_lucrat and not cazuta else ''
+	if (a_lucrat or cod == 0 or refuzat) and not cazuta:
 		semn['incercari'] = int(semn.get('incercari') or 0) + 1
+		if refuzat:
+			jurnal('opkg a refuzat pachetele (cod %s): %s' % (cod, refuzat))
 	else:
 		# descarcarea a cazut: rularea urmatoare a lui enigma2.sh (dupa caderea interfetei) mai incearca o data
-		scrie_pe_pornire(_descarcari_inainte + 1)
+		scrie_pe_pornire(_descarcari_inainte + 1, pe_pornire('omorari'))
 		if _descarcari_inainte + 1 < MAX_DESCARCARI_PE_PORNIRE:
-			jurnal('descarcarea a cazut; incerc din nou la urmatoarea pornire a interfetei')
+			jurnal('%s; incerc din nou la urmatoarea pornire a interfetei' % ('descarcarea a cazut' if cazuta else 'opkg nu a ajuns la pachete (cod %s)' % cod))
 	semn['pachete'] = tinta
+	if cazuta:
+		# the same slow server at every start of the interface: the long wait only once, then a minute for the first package
+		semn['cazuta'] = 1
 	if int(semn.get('incercari') or 0) >= MAX_INCERCARI:
 		semn['renuntat'] = 1
 		jurnal('actualizarea nu s-a putut termina dupa %d incercari; nu mai incerc' % MAX_INCERCARI)
 	scrie_semnul(semn)
-	scrie_rezultat('esuata', versiune, 'cod %s' % cod if (a_lucrat or cod == 0) else 'pachetele nu s-au descarcat', lipsa)
+	detaliu = 'pachetele nu s-au descarcat' if cazuta else 'opkg a refuzat pachetele (cod %s)' % cod if refuzat else 'cod %s' % cod
+	if cazuta and semn.get('predare') and _mers.total:
+		detaliu = 'retea %d/%d' % (_mers.total - len(nesatisfacute(toate, inst)), _mers.total)      # said by HdsPredare: it goes on later
+	scrie_rezultat('esuata', versiune, detaliu, lipsa)
 	return 0
+
+
+def _grupe(lipsa, tinta, inst):
+	"""[(names, options)]: with --force-reinstall opkg fetches every package named in the command before the first one, so the ones it
+	is needed for go each in a command of its own (WGET keeps it), first: they are the ones broken now."""
+	stricate = [n for n in lipsa if (inst.get(n) or ('', False))[0] == tinta[n]]
+	return [(g, _optiuni_reinstalare(g, tinta, inst)) for g in [[n] for n in stricate] + [[n for n in lipsa if n not in stricate]] if g]
+
+
+def _tine_programul():
+	"""An update handed over from the menu replaces this file too, maybe with one that keeps every package in RAM: after a power cut
+	the next start has to find this one. -> the function that puts the file of the package back at the end."""
+	import threading
+	try:
+		with open(os.path.abspath(__file__), 'rb') as f:
+			al_meu = f.read()
+	except (IOError, OSError):
+		return lambda: None
+	cale, gata, al_pachetului = c(_PROGRAM), threading.Event(), [None]
+
+	def scrie(date):
+		with open(cale + '.hds-nou', 'wb') as f:
+			f.write(date)
+			f.flush()
+			os.fsync(f.fileno())
+		os.chmod(cale + '.hds-nou', 0o755)
+		os.replace(cale + '.hds-nou', cale)
+
+	def priveste():
+		while not gata.wait(1):
+			try:
+				with open(cale, 'rb') as f:
+					acum = f.read()
+				# a file still being written by opkg ends without its last lines: it is looked at again
+				if acum != al_meu and b'sys.exit(' in acum[-400:]:
+					al_pachetului[0] = acum
+					if b'HDS_PASTREAZA' not in acum:
+						scrie(al_meu)
+			except (IOError, OSError):
+				pass
+	fir = threading.Thread(target=priveste, daemon=True)
+	fir.start()
+
+	def la_sfarsit():
+		gata.set()
+		fir.join(10)
+		if al_pachetului[0] is not None:
+			try:
+				scrie(al_pachetului[0])
+			except (IOError, OSError) as e:
+				jurnal('programul pachetului nu s-a pus la loc: %s' % e)
+	return la_sfarsit
 
 
 def _gata(semn, versiune, tinta, cum):
@@ -1031,7 +1633,20 @@ def _gata(semn, versiune, tinta, cum):
 	sterge(c(SEMN))
 	for cale in pachete_ramase():
 		sterge(cale)
-	scrie_rezultat('terminata', versiune, cum)
+	if semn.get('predare'):
+		# handed over from the menu nothing was cut, so nothing to tell: "What's new" opens by itself. Also not the stop of a start before
+		sterge(c(REZULTAT))
+	else:
+		scrie_rezultat('terminata', versiune, cum)
+	if semn.get('receptor'):
+		# handed over with a new board driver or kernel module: the interface must not start over the old one
+		jurnal('driverul placii e nou: repornesc receptorul')
+		os.sync() if hasattr(os, 'sync') else None
+		try:
+			if subprocess.call(REPORNIRE, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
+				time.sleep(float(os.environ.get('HDS_AI_REPORNIRE_S', '120')))
+		except OSError as e:
+			jurnal('repornirea nu a pornit: %s' % e)
 	return 0
 
 

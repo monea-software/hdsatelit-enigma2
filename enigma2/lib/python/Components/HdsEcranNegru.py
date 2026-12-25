@@ -1842,8 +1842,6 @@ class Urmaritor(object):
 		ib = self.infobar
 		if ib is None:
 			return False
-		if getattr(getattr(ib, "hdsIntarziere", None), "stare", "") == "aduna":
-			return True		# the picture waits for its translation (Components/HdsImagineIntarziata.py); the seek state stays "play"
 		stare = getattr(ib, "seekstate", None)
 		joc = getattr(ib, "SEEK_STATE_PLAY", None)
 		return stare is not None and joc is not None and stare != joc
@@ -1984,9 +1982,6 @@ class Urmaritor(object):
 		# image first: when it comes, analyze() does not look at the signal, so the tuner status is not requested (on Vu+ each
 		# read is an ioctl on I2C, with the main thread blocked for the duration; watchdog runs at 2 s while the user watches TV).
 		d["imagine"], d["negru_de"] = self.imagine(acum, r.geti("sVideoHeight"), d["criptat"])
-		if d["pauza"] and self.cadre_la >= self.pornit_la:
-			# a pause is not time without a picture: the first reading after it would say so, before the new frames are counted
-			self.cadre_la = acum
 		# A size event or cached height is not a decoded frame. Override that fallback
 		# only with both the native timeout and a fresh invalid width for this zap.
 		if (self.cadre_la < self.pornit_la and d["secunde"] >= PRAG_IMAGINE and not d["eroare"]

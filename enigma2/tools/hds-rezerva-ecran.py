@@ -173,6 +173,7 @@ CULORI = {
 	"text": (236, 240, 248),
 	"adresa": (120, 200, 255),
 	"gri": (150, 160, 176),
+	"bara": (56, 66, 84),
 }
 
 
@@ -589,6 +590,111 @@ LITERE_DATE = (
 	"QI0CKfUleDkcB8YYuy1N/diX01jip8NF6AI73xWLMBYIVwyx16AfYbvEeGjELn3HeJA4X2l27iM1ig9IXVoGTRv4f3qs16k="
 )
 # LITERE-SFARSIT
+# DESENATE-INCEPUT (made by tools/hds-rezerva-litere.py --desenate; Noto Sans CJK, OFL, for the Chinese characters)
+LITERE_IN_PLUS = "\u061b\u10d0\u10d1\u10d2\u10d3\u10d4\u10d5\u10d6\u10d7\u10d8\u10d9\u10da\u10db\u10dc\u10dd\u10de\u10df\u10e0\u10e1\u10e2\u10e3\u10e4\u10e5\u10e6\u10e7\u10e8\u10e9\u10ea\u10eb\u10ec\u10ed\u10ee\u10ef\u10f0\u10f1\u10f2\u10f3\u10f4\u10f5\u10f6\u10f7\u10f8\u10f9\u10fa\u2026\ufe80\ufe83\ufe87\ufe8a\ufe8b\ufe8d\ufe8e\ufe91\ufe92\ufe94\ufe97\ufe98\ufe9a\ufe9e\ufe9f\ufea4\ufea9\ufeaa\ufead\ufeae\ufeaf\ufeb3\ufeb4\ufeb7\ufec0\ufec4\ufeca\ufecb\ufed0\ufed3\ufed4\ufed5\ufed6\ufed7\ufed8\ufedd\ufedf\ufee0\ufee3\ufee7\ufee8\ufeec\ufeee\ufef0\ufef3\ufef4\ufef7\ufefb\ufefc\ue000\ue001\ue002\ue003\ue004\ue005\ue006\ue007\ue008\ue009\ue00a\ue00b\ue00c\ue00d\ue00e\ue00f\ue010\ue011\ue012\ue013\ue014\ue015\ue016\ue017\ue018\ue019\ue01a\ue01b\ue01c\ue01d\ue01e\ue01f\ue020\ue021\ue022\ue023\ue024\ue025\ue026\ue027\ue028\ue029\ue02a\ue02b\ue02c\ue02d\ue02e\ue02f\ue030\ue031\ue032\ue033\ue034\ue035\ue036\ue037\ue038\ue039\ue03a\ue03b\ue03c\ue03d\ue03e\ue03f\ue040\ue041\ue042\ue043\ue044\ue045\ue046\ue047\ue048\ue049\ue04a\ue04b\ue04c\ue04d\ue04e\ue04f\ue050\ue051\ue052\ue053\ue054\ue055"
+LITERE_IN_PLUS_DATE = (
+	"eNrtXc+P3NZ9fyR3loqoXfqQdRO5CXPoIQ0Q8Q8otMPYQH3owWoh2kB0sA8tkDhot4ceclhpGBttgBqFt6g3RdFDdFCAeo1GPuRgFCvNOAGSQw6l4wo5"
+	"hkisJLIPZlKq5a44fP1+vu/x18zs7qw0WstBCfjjWZLDefy+7/t+P98fpIQ41tan/yKfYARIPILUnYbDt6un7+trD7zlNsAhyHjg0hAilvi7xH29J8VW"
+	"L5IGDUWauSvKGqSZ+QEdGN6W9AU5EIGUdIVfD80HH9TWFyDNIQBDCSQEm2E8Ixb2gCDG4bG0RSTpcDxMBiL1Iykyl0aV6eG2gQ/wKcnw9pCuXI/5vaEh"
+	"TmS7dhY3I038uEPDKD2RuKQwiRN7IjbpU0DjF2Kvuq1EyqFIB1tSqPtwSPaFLcYWA/+Ze3SgmoXh4u9obatHVy6HIpM08uLeUFrj73uFXb7t5Q5B1oZ3"
+	"qk/jt/3cKV4ajO38KSmtzB5LI/EyvzWrCY1WpB/iVs0x656/qDFvvWhANzxIY0C/9j4Jp0+zn/gkK4LSjPsEI3wKDAKou4KRTZB6BNmEtis532rk7EPO"
+	"5kLHXNKYWTETjDnlBca/iwGRekgjMgNJZ+9hCbDUxgNx1aBlihVqdMZcNmM27mPMr5/GRGGOoLHZRmmREhYEDtmMDJ9Sb2xCGqbSupHcp4H3RzQWb3IN"
+	"VkLEIPm2kim7cUJr8C+CZfrde5U+fzgsrfFT/dweP9knfT4Ixk/6uV381M+tXHqFkUjnpgjoyMmMeetF6CYtGjIKfdKNfTIKfdg6yDmfMs2su5WwSQVE"
+	"4kdDEfVhPGXinsyYL2A+M8xqhvnN5EC5E1hAHCoB+LSNfRKSlC7ZPzovNqNGn+WsNdjV5+WFy3nUyJkcxoGqTMuABJt6EZ3cJxgNgwHNEd+Zrf0Wmzka"
+	"riUie9z42fls3bUdA3PuaUcwvKPmXAniQq+2XPmgJJmRPseAdPAOTgnUIGfqRrMG2dwI5TXkIqzZxXCt0lOCFACfBg9WwTMk5/xDknOOoznknEOf4ctm"
+	"6LNW5QP4xknZDfaD9wZsNwyyG9IqXvYLe/wSebpyFjy5RnaD5sYmU1lYZDTHJit1jNX4wFsEXY3kMjOKZbg7UqktXmWxWmUV/NcQhrwPcPUnsKe4baS7"
+	"nm6WnKV5MnIWr+2bF/ZJi3PJ8AZprDRJjiWEmbkECSD29J+5ZLAJhsbYvNYjOcMvmhfxqfaD6o54HTG1ml9ztvhyFuRKkEMQ5RNCrfMYwkw2ts5CLYaC"
+	"x1x8AJ/ycp840kvwH7Og0g0HumGTbhQW6Ua5IN0gy9BZbxoMghhePGNXjn03ACUOEJnI3XyAUxTbNGYYvEm7ESzQbkxswReqsCroAnNb/C5rZ7pxnYb7"
+	"jE+8+Gl/TK6clmT5VHshuqXZA5CwFYDCjCH2wgGJbvPnxUcES5/cMsTvDwufFigpSEn8WRTvkMgvjDCcCQiWtUUPQENHYH0xALqhwVMUFi6QuGiEi5LL"
+	"IsFcW9wsvP6ls1gpUuvzG8N9e2z1idqbU2ADLCJPpVH8c/8mnH0JepRZwY6Rsb9ziGcTkKF3omFY2jR5tJBIHLBXT8zrVQSv6YNh6yxshNR+kLgoOUPy"
+	"KWD6GkYDkl+0rJym/loASJ5QppmtRQO13bg1oRsLk/NXt06raEL5FLYbpLEH+5Qx2w0LPgW6S+MjYQ+YdGBQUIMIch1BwoE3poUPBqjt1EK2i0zeLNJO"
+	"iZgEMk19JatylifhtaV4Cc+M+LWvdTxzq69l/v3zuq3T104Te6AwaAyNLX/1r9KU79gEMenmTh3Yiffod4OGI2FUac2RMrceUBM4sa3DKhs1q+w9uQi2"
+	"+fpZnigTq8wR2WDPJZObAhJPf3rmrg2OZGMNeuBIZJqRvJg2zWWT5KADfApF2XSpPiw6rje2T8RzB3ZoiFGfDGzSp59MvZwWvptI5JdofDpvgQzGDhlB"
+	"i1bUWMEOKT/oUQE/CIB6E2WihWhBuaxkuC2NEeZX27q5Of8x7UYCu4HYSqnATP5c68ZDyX2JHfEiXfRH9BuSpj/fuLnn5M5m6moQV09zui5/hXyU1g0a"
+	"QY6x5FU8aCiJO1Nx91TuK1+Mpws7jHMCLkgOq9gsGSIZkIKkbkYhnpNW4OVvIB9mKvNFS7mKocTYFyMjo+DHGSH4mYgHg1m8bq5Z4PhUSfJA+BPEKR8c"
+	"N06ZkLNYtNeYXHVrVV4U+efHAOkPAZJBXhJXpfYJBBslTt4iGHD8YCLkRvKRqF/qxTp/Okn92hHBcXOMr/MKhJ8v4O0zmNKobBIB0lCTHiEwiXA0CFWG"
+	"gMa2w0eH4uLfYgJeeb+yJc1CHNyCkZZSz36+EPssQD6FGp7PI4enoZAbycLMuUi/646htuR2Em/MmUWiaoDEv4hUJx1NcFSd1/Iu7HHGkPMYgTF/qjJ3"
+	"7Ehh68zK1g3A6xaf35jKI03rc1YlXFTOnBPsSsS4wFYpvwblonsb8iImlX+TdGLx2h1u7xgpe2wFHyCnhfyQAs4ng91cuMtZJlvnm66VSr+xzkm63gER"
+	"7n3Eg6+dhua6CAcJ0iHFWiq/QSbDICcXQ3R7RDDe11SDSYe49qKiaKbW+5HUNQ2dHuOB0zAu3G4tjbYJn1qDx8jlXtthvuHonMzwzoDmnCJNUkcN6YAA"
+	"68iG6tliDyAQjF4rpY1bsHEzdjr8lrRpLPV3kQAbJAN1Zc5Vib3hyeQKghcp7k7JY3OcYo2JP9vly34xOx3D8DJINKD4NmoT1+lryXV4pX+RG3S7dYkp"
+	"w6oHfRbMnf59wbncMdRA8kLcd8luE0cn8EUATVXalZP8A4wsZjs+NL6HQZVqmRI9Kq0GlIIMbrMlPKYfnIdD9bbsKkOQgVTGoJfR7DSB2uePeFKGleeE"
+	"D30m5CzErDX4EGKra7Scg6aGRj9kcKifzxIdkrwt0aH+JgpYFlV+/NIawQiDJOUI5C+RR8d5Y0xUsrgMZNc+x/J92OcAZk5n8lU6H2ELEtNDVFuQdSbH"
+	"Q8L8LH0XsV451AFgPEDWavVNXPpz4pHaxj8aFPYsOMExvAa/WvoQFufpscy6xfvED3D0P6AD4CWQbKJOXtaV/gvH+cXErOraCbxTUjt2Rd8GJwkPvH1k"
+	"Y+5VfyZfAxjTgl3g1v2xtPVjZASTQUYh43LO5uJ/nRdF8SuXrN3PCBJA7K8OmVx9QIaC3WoJi/7e3FmvQ4fFOZ30j6phpRhWPKhkkC5Pz1bchYQg3Pd1"
+	"hCJhzORijNnHUZ+FfChgaNIn5KUejLuLaILgqnQfFWN8n7oR8NrwOnAitG9terhqzKQH4Z58tkdLTboKyO+7k9/lqkID99sYg9TSoDDa0PZwFiJGCyTB"
+	"gj+3iCjQvswjH5fbxEJycA9ioD6Xjnpg1664c1bWFZuHv11EEqTMrDYsRjce8pjHGGkDi9GNRaroQUsjPEziF3uiqHOgKldqFRu3pYPwxkX8S6Rb/rEr"
+	"LqydpHm4ECLtTfGRSjQCvsJBK5hqIH/uwhl6ioumiCpR5bYzZ23sZs4gA0SAilTRdCzF0thykHF1kLbnuNRgASyya2bH4PYLA1ff4OCWdtwGcO02k4Zq"
+	"0UD98jt1po7PkmfVGsdc9jvwkDt95hrzgCcEYx7bJL2c9NlIXRpzdOI+ZYczdXZls7ivhUkI17EnEsEUFAbI5UbQIc4VRNy78Prjj/KYDRqztCO9/D7U"
+	"a/CEx3wUd9EJU+V3JqGskk7cGZIPVGvSdim5Fmtovb9uqDz+CW1xv0sUVWPosm5TUck1ToRwRsSBylviDuIwvUxNvUwX5nn45m924eMoZ27xS9yRl//c"
+	"jb2igV+4iU+w1x//il2gI8sPpb2ReygDGJ/8KBU4txgya1DDkBjSU4Cnh4VVviILh932UN6Trle+O1il4HthDoM9dux2QNM8JndmGz4Ocj6E6W4hNBwP"
+	"xbWXSCnzXxA3ze95Y5vC2MIu5XPSaTjShpT+6oMrpP/AcG1ZJBvcGC2RMRyiVOuUBKY0b8tb0m7xOin/7qOLrfY2dGk/RryfDEuHLN3YRkYOBmugS0p0"
+	"9Nleep2Gm7t7BE5Uuqro6Or086lEPn7NHXFYUALeY1/5IBwJyaqtoZp8VWqLkYpQ+YLmsRNPPEb7gnXVBhsAKGb1iW/QLSgbxj1Yyx+ZBuM+NoR6/oNH"
+	"FMh9QKpZqerSS8kKhyXF3Vot9gn8aLGcX5WRrQ60GL2hu4Bj3UhviHSDhpZ6qIFvkENLERlytlbsq04VQ4QoATWl44cYW6k4xe9AO8QVVb8jx3gs57s+"
+	"0aQEgHoFxM6FjLacFx1bIdKO+uM2iAlrhmpfpKolSqgO0brCFRktL/UpxRKio+7r3yAozb17LmYDkDkS5Tv6RHSavLQlLSLbpXdXktpL7vj11HLm1f2A"
+	"El9DPDhsg9aknr4PLtQnWGspWiXoFjSkfmaFidy35QgixqwMkUeiSxQmVMaQRiQp9tobIqryVd2FVW/ePPXBw/tY6LNKDqR2Gx4tfS6sA7jjg8HrpLsW"
+	"yXtsQYsBpQlVNlmVxxuVKqdQCxV0XZw3iRA9tJwtBV1huNcHOWbwBJfKFxRbPBQ42TzS8XIH3wVzgPcrVJsGFtz30SpAce1tfJJQASXsX2LIwc7Dz9od"
+	"4WIeyRzj4czjEckxzrtFigpxSwGJcvwLCPUdAFm9YJi5YntYdmwdIBiOHToKQoXzRPkT1Ls/8PVVEi6M3zQe7sCXdXdMAQZacg/uywA4u/Jrsgcv58LL"
+	"uegoc3UCh+ns2BfhnarqJlXWgKhuaJyY3PkB5QzC/wjqgydQA5qjePDI1YAOLx6IKrdzHcBf8apSDrFC4ldPgGRdO111Y/BzGOTJiHYNkRqSonK87IIL"
+	"UMqMaebzEt6u6sLk0EvFgvyU/ZiIyLdU24epDkasAhcXlBj8/zHrMQ8wZtmjMZcuHUQT0xOJKxaYkSmwTBguhuEnsOfUbOgB/EVBwDabcwVhGB4vRaBN"
+	"JMHzIdlH1vs5gE7m72qY92sNVITPO86QufmCWx0yjryxb5ev5SoItzfoWiNO4oH9pxyW49wbOLd+WUfiU8CV+2jNJYj62OcADPb2RwBaAxXcdz6mNeT6"
+	"9kfOYXDrUmioh6cYDj95Amb92kHbEgxsM0+rUOUV5WsZzmNvCy7QBc8XdWfDRFKdfq6lnUKsd0UJCxsAuHYVO9WUjQ2Vqwq4p43dzqHDZr/E5tzW2mm0"
+	"NFsrQwVhGOPAT2wxK95gCTXameCqB0APcK4GOvm5kHMFLvJm9+8RL2AInLJQUGt9C2QVbqfP3qYQ3EymIDPSCtAjlGPN7Ga0WHdTsomXITNaDysBhYQu"
+	"iZ8WjaPFd0ii/ioAT/blcLg5Any+8F74nbbUeHnqxqQXALQjMQtI7TJgHROBTMI3aX5HP6brjT60NFvlwpsYkHSjPgQ7IMglQZmZnuintifc+LorTK4L"
+	"ib2jQ8bviZaxEOGN0OCW5kAph1cpvFovP6JxJD8gSN+2Tol8ZJ0Ru7ee64Gc8XOLllgaYWonIP7ARooUlcLrdPn3aV9v6rwzAFd/OpQ+WhUoXWvsnn7m"
+	"xxO7IenaJka+LiJH+F8h8HZHtnB26YvWbmyq21VQMJURonr1Aq7FEv9PyP4VdLJiPjLzCs4tIH+iRz7aHB2YTDr/9JFyvqomnDDHet4FnIdUfVpwgZfY"
+	"pGTkcBOH7G7m0IQUDg2udK6I6DpZ3+hVh/zZy5iFSAGovQJaEFHrwDHg8Cjj0K/eer5jcuf4MYkMCwN9d+2hDHnCTGm7TtuZFiBFqMHGnw0cfUB8iow+"
+	"KRV9uoF1kX8f2sEPBEBtIqy6vQ9dcVuaq+rlTHNGgqG2ynrIfKcNNGTCwVptYOKAXUNzgE2tKQ4oB/O+66z2cudxcYe7t7f3D43MH6tXDtuN1Gw70S3x"
+	"AlpPMyzRHKuZThzZ5A4D45yoWgW4hN2YQe5Hr/0g9r2Q/iktuPSuEG+lvzHFZvoO+ZH0G3bgpV9yhJMaBs47hcdYzohgoLjj0Xkg+I/SEltI82X8zBVS"
+	"5Jk4DP4HImHIwstrtO+8UHC3hhzwVg2bNZwHrAN8gAdwABbAUCzh4YWCfA8WaWxuk8Yy0GStiEd5ewwSKkC2x6YCW6nZw924CqA8s01meOSh4DeoFf0P"
+	"mION3HYOxkeQ5BduELboL4yCHx0N/0Bw/dvIG8C/yJfIjg/oQOwRRBb/2mEtS73KLzNwtxhDZ5+pTHNnn7bAHbKtgW69DbxvZ6ec2jd1ciZURVGkc7Qb"
+	"K3cNo5SZlQVRDlhVHogebtx2SNTkFmObPHxqkc7mMCg36cSgT+xs5IErn55FjtvxzBJOPCNSh1S+gDLt4uzPkY+t6pGg0uJv7jsar8UeDm7Bk5M7DzyA"
+	"SxC55DtGDsAmiC26oZTBwKtGwGB2wWAuA9YBPlYnL1EbYEEfjTqaC8Kb0DpunZmjofiFxj5bFb9n/WWpgcs2JJo4NbcyrMyEToBU61JUN4NwKamoyGnC"
+	"6QTuUzJV1U49rfyXc6iG0VEN1orL1dKKPCVxQ8ElxNgTXtKpY5xmyBugAtydeKXWNM5tcYsKP9amWF+Bb/MTS0q83G0QLM9pNyhiTuwcdgPf46t+sTrl"
+	"84DNBhAUbmY0NgX6wCnACgD7RoDMJiAV3USdaROPUm7i2fzNrzfXi1xFczdhEprf+OTcfKOOAkcarhojaF8H7j77Ns77gQZ+F6AE3AP8N+A35vTXZoHE"
+	"5Yf4oV5wy0I2CkT70PpFYLSGV0PqVkBn3LokziDdxrDUOa9wK8CfTwvuW1SdrZHcGLsjaY/d6Iea660AcPIIEKxO/u4t+7VVIa0SbyTaXZ7D0vG6i7pG"
+	"GqtaICQWDt7b47JDwImf1lRKG+mrNUOq47O6INgnbafvWljNJi7gwAYO71rqfQJq9e3B0stv0Mcn1HP70RxxNz/gfU7DVwC7h8AS4AxgBQAb+90azi23"
+	"T8a97u75+oVc5cY5rDyCz9S/1gFYn3Nu9WnpEDlbdeBvVKStERiX+0vAINxbo6WZY33SoSHgHgzMb8HDUmMdl8JDb99EvQRxd/AzW+W3tacoqjw48/zk"
+	"x3hLhEVrswRN6aNe4cDlGPPEg5tHAdiwAhHeDCsDBnsaDIVueh5h6SY3vSWRbq4vie9tFkticzM7JdY3P3cq8DbFmZELsDfFSmBuInbZROyyCY3ZRPS5"
+	"CXu7Ca+5+eY8hiOkyE094sngYbKOD+4McGqwoVbE97+uwASIFlw5X6Wt8yc+YrbKLTZoZxV/RXoXODFZFZtWGVE4S33ifeJcVp23tSx+J7fLddZzvV7D"
+	"dRozfD40EPZxrzjys0R+RiB3sUWQWGQqE5OWcGoQ28mwhHOs08LYxXuY6dKxz6/BrB0zP2GaQZ4FvPeAXHrsk6D37EC/IeDcsTtk4BEL2GeGTaS8Hgrs"
+	"hrecmT/0+blLkk2iAtx2Eg482qQxDmZ4t+unrG6uoClhBe8pWxFBaawg3bgSlHSpgBz2ijjbvsqRXLmvwYaCTMCBR9sHRBuaIQ/B8O7B/P8ULu5pKIUN"
+	"nmSjRG/DTtqoydlQGvruspj/UWrlWiagm2zO6oqLIuoMzIghwwJLYBeW+zKcxzrO7ic2YgUKdLyAU8vLKn6h3UvgpmdU+FsSbQgGxFPJbxI5ODVnO//l"
+	"eglOQH+6WhM0JYamDaUvqodl4WbSe4DfIm35G7r7AjTlBuKIPty5j6u6yJ06IkfEknKa2KvZ+NG9APzcMFNnl6kzqkYcv7Ek31RG5RTgTA0rgFUASi4R"
+	"YASIkVtJkVvJkVuhy5zHk0nnYS3OY1LO46Ln/7pbpJkBxykNhuGtNkc0KgapwAEgBBSweOTLqj89wABQgBJnHCMiZAz6uNRNQPE23n2CTy9M8V8h/vw2"
+	"vxkF2fh53ox5dGmwCaVZ77OXULfCzisUXPAbJmN+3byvukhEMABb8vyLvcBu1f2OKBL2ACvwC2cWUxqczmUYdJS76NhLQF43a23HPW4/r/LDmmc3CZJZ"
+	"sM3kneFI1/0JVRVU9UFOaDBcRghzGXTrMi55GYv5vOgkPftI1vmYfi9mo7Cq7EFuVrWJP5iw/HYmDoR2nnW+0qCp5KdTMK37dzijBVgJ3E4KqZanCXDr"
+	"807xBcrlKcufGucPgVnJqXm28/wSKYPLJhSGs/1SFu9TLdraU5MY9iAX8PvqLk8BzgBWAWSVEY8Fbow0TkrzAbMUuBngak8ZSk52jffpjEEkT0ce8h2O"
+	"2Fo9hhYblZ6Gh5cwtEhUaRg64iGsdGCGEaOS7L36fmlJf2dfVqm/ndt2VbcL2p4j3N45V1/5aP7MMVVh9BB64IU8SFDhmvCwKhDxUJdZnkjB3UxIYH2C"
+	"2A96ymTghSIRTEbk4U9znm6Cg+DI1oJKfjrknm9StLDDW8+vifutT9VwESlBbjpNT+wN0Uds4CGcpOPgMeBh7RmdwBkxM5t6TpLGhvhd3E7VS4bDes4H"
+	"xq8i9fxtmIUnG8/y+eYkh0xGxMZjBT5haYaz4H3Eld0tWIs9glfxXJuLYr4PCgWxl/sbRtSn6wR4qyk0uXecSpvyzZxWarUJbT/f02udjyRVEtUG6/TA"
+	"CYd+xev5VT4F/OMQi9jHcrZhNg3ByX7OjHMuNmiCo0/Xv+aK7fAYzaLz9F8FONCpvi4dBZfCT3S/oYlRtIjwui1YECPV7NiBHsB7ABAHwb/tIK0EPczm"
+	"eY7sXLVgI/ezYG/rsMIImxFK39zet3T77BvfYv20ux15poJdqBbDrH2HH1AQkLbtxqTfu3hc+dA0Uru+GgD2TJFtoVERL4/PNup4ClLOcIcZBJMZ5Ooy"
+	"zHbCGWs8pdG+VIzMAd4jkuAfZUFvlPo3NtoV3i/W1zunrlc9+zRfSJjoX28H0GX9FOI5/KlA9gl2vrAiPo0/I/wZ4M/K9ohud4JmjHF9+cTKxDwwjyoP"
+	"NVg112vcIvdtMLwrX3XEP+38Pf4MlukTBffvgouZM7i3VXPHhsnEVnoQ0GzGP0D76cuDuddfLZzL7ZwoT78C/nMW1Kdoe8l0ZNwh26MuVxnjBVZ7/I07"
+	"gPdcceEOi4h0cfzlYw6Z0/4NNBJKzHQ2NKccaIdU6vlKxzlzQzabCO49/0du6d1iVc7mtM8oRaknIBTMaqabA4xuCqQutO3WCYl+NXIuQTYFWDicYDBv"
+	"Egm8bq3qW2ZQV188nAWs13BOw67wdCtnDmJ3YZ6XFRidCuas9ttxldhX/0yeWwvn2bAXDKBTn2npczpD0DdEu32U8y+1jJuqbOlUc7I0Z5er344t9GhV"
+	"OdmpkkaqSUJRJCRDbkNjX8VacJd1SqHpnZjZhNvtQa1TbuGeqV85U85hNqL6euoqz63pf1mpANDC6WG0qzhtVfxZ2FvFO2U10B1OgZQDDeGVtYmjvSqt"
+	"huLvOjRGlbmdqirj1RH1/ZeAwhudHjZzM5gLmm88e2Nb7zM2MeQjC05z147nSUEGKsIwqpbVrx77KqzT6gJWVYX7tdWxrd2I5Xd1235fU4NY7vS63doV"
+	"VE9wi/hS2DnFaoBpBQNR2tT0hILMAN0UFbCFuwLoC4p3fIAr6BvL4simk+APhXitZL5xneDL4pCUdSva5pLiEVmSva6LOQBmf+NY9RTdAlDBgQfsiXoK"
+	"bDi/BYsrU/yKu+FZPAuEJ6kh589M9POPpltn1OuW7E7gdXQ9Bc1DLTjwwMTRxK4z9Zw95poF/+OJG6DhPl637KP/Zd6UzH2lcOtnKaqeoovhtn5ukeEt"
+	"XHsK+MCsowce4Kcz64si3HzrvuLB5/DViWbaUD/uYyoYOekUyBrmPaCO1hcNw7s13TpqW6rpVK1nnAOHj+Yn1vnf2SstXeEpmRf/HAFMQDe3NFUV7bUe"
+	"3dLJkoaxNFTD1Gn2eFjqKIbt1dGq7FRDVdBv8wldclAtWjzumLiuHI5pPoYJno8Sy0e2NtVhV7/2K1y1w7jD9/3qDQxvlJhVdWQerVjtjJsUOIDudqqv"
+	"02TnUjfTcZ+nOF2jxd9whDi8RGh1k/1Gq51joGEWHQ7DK0efcvmoUxiaU/ii+sBxtgIzWhwar08+VuV3zG7kfB2U8y14xFRUXQfkIjNY3t1r6rWLLkIq"
+	"F737y/WC4P+fOZo9Tzf8TQsjvNJ5jkqcxwDXYQMbOFcXVFAmDrxIlybUA0lOhMoiQWLRzKcmwV3UEQvcxk34/P7Fu5bwCjIedj7vv5x3Yft0vXRXZzYI"
+	"NPuU6l3fcac84qx93e82rafdToTO43BHbq+t6n/0SA4fF+L3ujreSLe9jyzA9Z2+7r9n4H1vzNinfWjreppbWAf90Jzbag1nlGUKwgOSmS24NJkh7fC/"
+	"d8HrFDzXE8lPUBMGZO/g32WMuXBPsBvT0fWYROzH4HXYdzo+qifQrG+1sdQTj7jqWLQDRMG6pxxI7u62nwSZAD7aTpA0R2n7P6KMkxU="
+)
+TEXTE_DESENATE = {
+	"ar": {
+		"actualizare": "\ufead\ufe8e\ufe9f \ufe80\ufe8e\ufeec\ufee7\ufe87 \ufe9a\ufef3\ufeaa\ufea4\ufe97 \u2026\ufe9e\ufee3\ufe8e\ufee7\ufeae\ufe92\ufedf\ufe8d",
+		"actualizare2": "\ufefb \ufe8a\ufed4\ufec4\ufe97 \ufeaf\ufe8e\ufeec\ufe9f .\ufedd\ufe8e\ufe92\ufed8\ufe98\ufeb3\ufefb\ufe8d \ufeaa\ufed7 \ufed5\ufeae\ufed0\ufe98\ufeb4\ufef3 \ufeae\ufee3\ufef7\ufe8d \ufeca\ufec0\ufe91 \ufed6\ufe8b\ufe8e\ufed7\ufea9 \ufef0\ufee0\ufecb \ufe94\ufeb7\ufefc\ufed3 \u061bUSB \ufe83\ufeaa\ufe92\ufe98\ufeb3 \ufe94\ufeec\ufe9f\ufe8d\ufeee\ufedf\ufe8d \ufe8e\ufef4\ufe8b\ufe8e\ufed8\ufee0\ufe97 \ufeaa\ufee8\ufecb .\ufe80\ufe8e\ufeec\ufe98\ufee7\ufefb\ufe8d",
+	},
+	"zh": {
+		"actualizare": "\ue000\ue001\ue002\ue003\ue004\ue005\ue006\ue007\ue008\ue009\ue00a\ue00b\ue00c\ue00d\ue00e\ue00f\ue010\ue011\ue010\ue011",
+		"actualizare2": "\ue012\ue013\ue014\ue015\ue016\ue017\ue018\ue019\ue01a\ue01b\ue01c\ue01d\ue01e\ue01f\ue020\ue021\ue022\ue023\ue024\ue025\ue026\ue027 USB \ue028\ue029\ue02a\ue02b\ue02c\ue02d\ue02e\ue02f\ue030\ue031\ue032\ue033\ue034\ue035\ue036\ue037\ue038\ue039\ue03a\ue03b\ue03c\ue03d\ue03e\ue03f\ue040\ue041\ue042\ue043\ue044\ue045\ue004\ue005\ue006\ue007\ue046\ue047\ue048\ue049\ue04a\ue04b\ue04c\ue04d\ue04e\ue04f\ue050\ue051\ue052\ue053\ue054\ue055\ue020\ue021",
+	},
+}
+# DESENATE-SFARSIT
 
 
 class Litere(object):
@@ -606,6 +712,10 @@ class Litere(object):
 				i += 1
 		# Apostroful uzbec U+02BB foloseste desenul existent al lui U+2018.
 		self.index[0x02BB] = self.index[0x2018]
+		for c in LITERE_IN_PLUS:
+			self.index[ord(c)] = i
+			i += 1
+		date += zlib.decompress(binascii.a2b_base64("".join(LITERE_IN_PLUS_DATE)))
 		self.date = date
 		self.pe_rand = pe_rand
 		self.pe_litera = pe_litera
@@ -855,7 +965,7 @@ def compune(geom, randuri_ecran, litere, latime_text=None, continut=None):
 	o = geom.octeti
 	fundal = geom.pixel(CULORI["fundal"]).to_bytes(4, "little")[:o]
 	rand_fundal = fundal * geom.xres + b"\0" * (geom.stride - geom.xres * o)
-	img = bytearray(rand_fundal * geom.yres)
+	img = bytearray(rand_fundal) * geom.yres		# not bytearray(... * yres): that holds two of them, 16 MB at 1080
 	continut = continut or Continut(geom)
 	y = continut.sus
 	for text, marire, culoare in randuri_ecran:
@@ -866,6 +976,15 @@ def compune(geom, randuri_ecran, litere, latime_text=None, continut=None):
 		if y + h > continut.jos:
 			break
 		latime = continut.latime if latime_text is None else min(continut.latime, max(0, latime_text))
+		if isinstance(text, tuple):
+			# ("bara", per cent): a thin bar as wide as the text
+			plin = latime * text[1] // 100
+			rand = geom.pixel(culoare).to_bytes(4, "little")[:o] * plin + geom.pixel(CULORI["bara"]).to_bytes(4, "little")[:o] * (latime - plin)
+			for r in range(h // 4, h * 3 // 4):
+				inceput = (y + r) * geom.stride + continut.stanga * o
+				img[inceput:inceput + len(rand)] = rand
+			y += h + 4
+			continue
 		maxim = latime // (litere.lat * marire)
 		text = text[:maxim]
 		# tabelele treptelor 0..3 -> octetul k al pixelului (fundal, doua amestecuri, culoarea)
@@ -932,19 +1051,48 @@ def randuriEcran(date, t, litere, coloane, cu_qr=False):
 	return r
 
 
+def randuriActualizare(date, t, coloane, mare=1, titlu=2):
+	"""PNT2212A: ten minutes without a change on the TV and the plug is pulled out. How many packages of how many, a bar, the time so far
+	and the package of now, drawn again every few seconds: no words, so nothing to translate. `mare` = 2 on a 1080 lines OSD."""
+	coloane //= mare
+
+	def randurile(cheie, maxim):
+		randuri = potrivesteText(t.get(cheie, ""), max(2, maxim // 2 * 2))
+		# Arabic: the words are already drawn from left to right; the first one is on the right
+		return [" ".join(reversed(x.split())).rjust(maxim) for x in randuri] if t.get("limba") == "ar" else randuri
+	r = [(rand, titlu, CULORI["titlu"]) for rand in randurile("actualizare", coloane * mare // titlu)]
+	r.append((None, mare, None))
+	if re.fullmatch(r"[0-9]+/[0-9]+", date.get("progres") or ""):
+		r.append((date["progres"].replace("/", " / "), 2 * mare, CULORI["adresa"]))
+		r.append((("bara", max(0, min(100, int(date.get("procent") or 0)))), mare, CULORI["adresa"]))
+		r.append(("%d:%02d   %s" % (divmod(int(date.get("secunde") or 0), 60) + (textAscii(date.get("pachet") or "", 60),)), mare, CULORI["gri"]))
+		r.append((None, mare, None))
+	for rand in randurile("actualizare2", coloane):
+		r.append((rand, mare, CULORI["text"]))
+	r.append((None, mare, None))
+	if date.get("model"):
+		r.append((textAscii("%s %s" % (date["model"], date.get("imagine") or ""), 160), mare, CULORI["gri"]))
+	return r
+
+
+def actualizareaIncape(date, t, litere, continut, mare):
+	"""the rows with the biggest letters that still leave the last sentence on the screen (some languages need twice the rows)"""
+	for m in range(mare, 0, -1):
+		for titlu in range(2 * m, m - 1, -1):
+			r = randuriActualizare(date, t, continut.latime // litere.lat, m, titlu)
+			pana = max([i for i, x in enumerate(r) if x[2] == CULORI["text"]] or [0]) + 1
+			inalt = sum(litere.inalt * k // 2 if x is None else litere.inalt * k + (4 if isinstance(x, tuple) else 4 * k) for x, k, _c in r[:pana])
+			if inalt <= continut.inaltime:
+				return r
+	return r
+
+
 def randuriPornire(date, t, coloane):
 	"""ecranul fazelor pornire si lent: titlul, pasul, cat dureaza de obicei sau ca dureaza mai mult, apoi modelul"""
 	if date.get("faza") == "actualizare":
 		# MI6 0.7.5: tools/hds-actualizare-intrerupta.py termina o actualizare oprita la jumatate inainte de enigma2 (raportul
 		# 606060: minute intregi pe un stick USB 2.0, iar omul a taiat curentul); titlul si rugamintea, fara pas si fara cod
-		r = [(t.get("actualizare", ""), 2, CULORI["titlu"]), (None, 1, None)]
-		for rand in potrivesteText(t.get("actualizare2", ""), coloane):
-			r.append((rand, 1, CULORI["text"]))
-		r.append((None, 1, None))
-		model = date.get("model") or ""
-		if model:
-			r.append((textAscii("%s %s" % (model, date.get("imagine") or ""), 160), 1, CULORI["gri"]))
-		return r
+		return randuriActualizare(date, t, coloane)
 	r = [(t.get("porneste", ""), 2, CULORI["titlu"]), (None, 1, None)]
 	if date.get("faza") == "lent":
 		for rand in potrivesteText(t.get("lent", ""), coloane):
@@ -1005,13 +1153,17 @@ def primulEcranDeschis(cale=None, radacina="/proc"):
 		return False
 
 
-def deseneaza(cale_fb, date, t, t_en, geometrie_ceruta, qr=None, cale_setari=CALE_SETARI):
-	litere = Litere()
+def deseneaza(cale_fb, date, t, t_en, geometrie_ceruta, qr=None, cale_setari=CALE_SETARI, litere=None, tinut=None):
+	"""tinut: a framebuffer kept open by the caller, or None. The kernel driver may clear or switch off the layer when the last one closes it."""
+	litere = litere or Litere()
+	if date.get("faza") == "actualizare":
+		t = dict((k, t.get(k, "")) for k in ("actualizare", "actualizare2", "limba"))
+		t.update(TEXTE_DESENATE.get(t["limba"], {}))
 	text_tot = "".join(v for v in t.values() if isinstance(v, str))
 	if any(not litere.are(c) for c in text_tot if c >= " "):
 		t = t_en
 	faza = date.get("faza") or "cod"
-	fd = os.open(cale_fb, os.O_RDWR)
+	fd = os.open(cale_fb, os.O_RDWR) if tinut is None else tinut
 	try:
 		geom = citesteGeometrie(fd, cale_fb, geometrie_ceruta)
 		if (geom.bpp not in (16, 32) or geom.xres <= 0 or geom.yres <= 0 or
@@ -1029,7 +1181,9 @@ def deseneaza(cale_fb, date, t, t_en, geometrie_ceruta, qr=None, cale_setari=CAL
 		coloane = latime_text // litere.lat
 		if coloane < 1:
 			return geom, 0
-		if faza in FAZE_FARA_COD:
+		if faza == "actualizare":
+			randuri = actualizareaIncape(date, t, litere, continut, 2 if geom.yres >= 1000 else 1)
+		elif faza in FAZE_FARA_COD:
 			randuri = randuriPornire(date, t, coloane)
 		else:
 			randuri = randuriEcran(date, t, litere, coloane, cu_qr)
@@ -1050,6 +1204,17 @@ def deseneaza(cale_fb, date, t, t_en, geometrie_ceruta, qr=None, cale_setari=CAL
 			# enigma2 si-a deschis primul ecran (orice faza, si E305/lent cu enigma2 viu): ecranul e al lui
 			return geom, 0
 		scris = 0
+		if tinut is not None:
+			# as the start progress bar does, which is seen on the same receivers; write() below when the driver has no mmap
+			try:
+				import mmap
+				inceput, pas = geom.yoff * geom.stride + geom.xoff * geom.octeti, geom.xres * geom.octeti
+				with mmap.mmap(fd, (geom.yoff + geom.yres) * geom.stride) as mm:
+					for y in range(geom.yres):
+						mm[inceput + y * geom.stride:inceput + y * geom.stride + pas] = img[y * geom.stride:y * geom.stride + pas]
+				return geom, geom.yres * pas
+			except (ImportError, IOError, OSError, ValueError, IndexError):
+				pass
 		# Numai pixelii ferestrei vazute: paddingul si celelalte pagini raman intacte,
 		# inclusiv cand xoffset muta primul pixel in mijlocul unui rand virtual.
 		compact = geom.xoff == 0 and geom.stride == geom.xres * geom.octeti
@@ -1064,7 +1229,38 @@ def deseneaza(cale_fb, date, t, t_en, geometrie_ceruta, qr=None, cale_setari=CAL
 				rand = rand[n:]
 		return geom, scris
 	finally:
-		os.close(fd)
+		if tinut is None:
+			os.close(fd)
+
+
+class Actualizarea(object):
+	"""The screen of an update, drawn again and again from inside tools/hds-actualizare-intrerupta.py (no process for each drawing)."""
+
+	def __init__(self, cale_fb, dosar_python, cale_setari=CALE_SETARI, geometrie=None):
+		texte_diag = texteDiagnostic(dosar_python)
+		limba = alegeLimba({}, texte_diag, cale_setari)
+		self.t, self.t_en = dict(texte(limba, texte_diag), limba=limba), texte("en", texte_diag)
+		self.fb, self.setari, self.litere = cale_fb, cale_setari, Litere()
+		self.rezerva = geometrie or Geometrie(1280, 720, 32)
+		self.fd = None		# kept open from the first drawing until this program ends, right before enigma2 (.132, 23.12.2026)
+
+	def arata(self, **date):
+		"""-> bytes written; 0 when the interface runs, so the screen is its own"""
+		if self.fd is None:
+			self.fd = os.open(self.fb, os.O_RDWR)
+		geom, scris = deseneaza(self.fb, dict((k, str(v)) for k, v in date.items()), self.t, self.t_en, self.rezerva, None, self.setari, self.litere,
+			self.fd)
+		self.stare = "%s, %d octeti, din nou cititi: %s" % (geom.text(), scris, self._seVede(geom) if scris else "-")
+		return scris
+
+	def _seVede(self, geom):
+		"""the middle of the title read back through the same open framebuffer: for the log of a receiver nobody looks at"""
+		try:
+			os.lseek(self.fd, (geom.yoff + geom.yres // 12) * geom.stride, 0)
+			d = os.read(self.fd, geom.stride)
+			return "la fel ca desenul" if len(set(d[i:i + geom.octeti] for i in range(0, len(d), geom.octeti))) > 1 else "o singura culoare"
+		except (IOError, OSError) as e:
+			return str(e)
 
 
 # ---------------------------------------------------------------- pornirea
@@ -1093,7 +1289,7 @@ def main(argv):
 		return 1
 	texte_diag = texteDiagnostic(a["--python"])
 	limba = alegeLimba(date, texte_diag, a["--setari"])
-	t = texte(limba, texte_diag)
+	t = dict(texte(limba, texte_diag), limba=limba)
 	t_en = texte("en", texte_diag) if limba != "en" else t
 	jurnal = jurnalCaderi(a["--jurnal"]) if a["--jurnal"] else []
 	if faza not in FAZE_FARA_COD:

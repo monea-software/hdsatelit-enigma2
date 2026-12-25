@@ -204,6 +204,7 @@ def instaleaza(arg, A=None):
 		rez = stare(A)
 		rez.update({"result": False, "message": _t("Lipsește numărul actualizării văzute în pagină.")})
 		return rez
+	A.HdsPredare.de_pe_web(A.actualizari)
 	pornit = A.actualizari.instaleaza(int(n))
 	rez = stare(A)
 	rez.update({"result": bool(pornit), "message": "" if pornit else A.actualizari.mesaj})
@@ -296,6 +297,7 @@ def rapid(sesiune, A=None):
 	receiver (Components/HdsActualizari.actualizeazaRapid); the page only tracks steps. When a search or installation is
 	already in progress (or an installed update is awaiting restart), the response states this and starts nothing."""
 	A = _a(A)
+	A.HdsPredare.de_pe_web(A.actualizari)
 	pornit = A.actualizari.actualizeazaRapid(reporneste_rapid(sesiune))
 	rez = stare(A)
 	rez["result"] = bool(pornit) or rez["rezultat"].get("stare") in (A.FARA_SURSA, A.FARA_CHEIE)
@@ -673,12 +675,14 @@ function pasRapid(R, d, acum){
     R.receptor = !!(d.rezultat && d.rezultat.repornire_receptor);
     R.nota = R.receptor && d.rezultat.nota_dolby;
   }
+  // HdsPredare: the update is installed after this restart, before the interface; the page waits for it
+  if(d && d.predata){ R.predata = true; R.nota = d.mesaj; }
   var astept = R.nota || (R.receptor ? T.asteptReceptor : T.astept);
   var nerepornita = R.nota || (R.receptor ? T.repornesteReceptorNota : T.nerepornita);
   if(!d){
     if(R.pas === 3){
       R.cazut = R.cazut || acum;
-      if(acum - R.cazut > 240000){ return {pas: 3, rau: true, text: T.nuRevine, peste: 0}; }
+      if(acum - R.cazut > (R.predata ? 1800000 : 240000)){ return {pas: 3, rau: true, text: T.nuRevine, peste: 0}; }
       return {pas: 3, text: astept, peste: 3000};
     }
     R.tacere = R.tacere || acum;

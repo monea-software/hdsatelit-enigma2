@@ -584,6 +584,9 @@ class HdsActualizari(Screen):
 		# HDSatelit: a prompt with answers doesn't grow over the text box in the skin, and the installation
 		# message and prompt didn't fit (last row cut): on success two short rows; on error first the entire
 		# error (window without answers grows with text), then the prompt
+		if getattr(self.a, "_predata", False):		# put off with EXIT: installed after the restart (Components/HdsPredare.py)
+			self._intreaba(self.a.mesaj + "\n")
+			return
 		if self.a.mesaj and (self.a.rezultat or {}).get("stare") != "instalata":
 			self.session.openWithCallback(lambda *a: self._intreaba(""), MessageBox, self.a.mesaj, MessageBox.TYPE_ERROR)
 			return

@@ -191,9 +191,6 @@ NUME_SETARI = ("settings", "settings-fara-token")
 MAX_OCTETI_NUME = 250
 _TIPAR_NUME_BUCHET = re.compile('^userbouquet\\.[^\\x00-\\x1f\\x7f-\\x9f/\\\\":%\\u2028\\u2029\\ud800-\\udfff]+'
 	'\\.(tv|radio)\\Z')
-# AS1561, ACD2212A (24.12.2026): the lists made by IPTV players and by other images keep their channels in subbouquet.* files, to which a
-# userbouquet.* only points: left behind, every group of the imported list was empty (972 of 972)
-TIPAR_SUBBUCHET = re.compile(_TIPAR_NUME_BUCHET.pattern.replace("^user", "^sub"))
 
 
 def _blocuri():
@@ -1974,9 +1971,9 @@ def _scoate_din_arhiva(tarfile, cale, dosar_arhiva, lucru, max_membri, max_octet
 							g.write(f.read(m.size))
 					continue
 				dosar_iptv = posixpath.join(dosar_arhiva, DOSAR_IPTV) if dosar_arhiva else DOSAR_IPTV
-				if ((dosar == dosar_arhiva and TIPAR_SUBBUCHET.match(nume))
+				if ((dosar == dosar_arhiva and TIPAR_GRUPA_IPTV.match(nume))
 						or (dosar == dosar_iptv and TIPAR_FISIER_IPTV.match(nume))):
-					# HD Satelit copy IPTV (importa_iptv) and sub-lists of any list: with their own cap, without stopping the preparation
+					# HD Satelit copy IPTV (importa_iptv): with its own cap, without stopping the preparation
 					if m.size > MAX_FISIER_IPTV or iptv_total + m.size > MAX_TOTAL_IPTV:
 						continue
 					f = t.extractfile(m)
@@ -2177,7 +2174,7 @@ def _fisiere_de_copiat(dosar_etc):
 	# origin of positions (Components/HdsIstoricSemnal.py) works with the list: import return restores it
 	nume = [n for n in FISIERE_CANALE + FISIERE_TEMPORIZATOARE + (NUME_ORIGINE,)]
 	try:
-		nume += sorted(n for n in os.listdir(dosar_etc) if TIPAR_BUCHET.match(n) or (TIPAR_SUBBUCHET.match(n) and not TIPAR_GRUPA_IPTV.match(n)))
+		nume += sorted(n for n in os.listdir(dosar_etc) if TIPAR_BUCHET.match(n))
 	except OSError:
 		pass
 	rez = []
@@ -2708,28 +2705,6 @@ def _buchet_din_rand(rand):
 	return m.group(1) if m else None
 
 
-def _aduce_subbuchete(dosar, dest, aduse, mesaje):
-	"""The sub-lists (subbouquet.*) the imported bouquets point to, and theirs in turn; adds them to `aduse`, returns how many. The groups of the
-	image's own IPTV application come through importa_iptv, together with their accounts."""
-	n = 0
-	coada = sorted(aduse)
-	while coada:
-		try:
-			with open(os.path.join(dest, coada.pop()), "r", encoding="utf-8", errors="surrogateescape") as f:
-				copii = [_buchet_din_rand(rand) for rand in f if rand.startswith("#SERVICE")]
-		except (OSError, IOError):
-			continue
-		for copil in copii:
-			if not copil or copil in aduse or not TIPAR_SUBBUCHET.match(copil) or TIPAR_GRUPA_IPTV.match(copil):
-				continue
-			cale = os.path.join(dosar, copil)
-			if os.path.isfile(cale) and not os.path.islink(cale) and _copiaza(cale, os.path.join(dest, copil), mesaje):
-				aduse.add(copil)
-				coada.append(copil)
-				n += 1
-	return n
-
-
 def locuri_extensii(dest=CALE_ETC):
 	"""Root bouquets of extension locations (Components/HdsLocuriLista.py, e.g., Online Radio:
 	userbouquet.radioonline.radio): written and linked by the extension from its state, not from the channel list."""
@@ -3158,7 +3133,6 @@ def _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa=
 					imported_tv.add(nume)
 				if nume.startswith("userbouquet.novaler4k_"):
 					buchete_novaler.add(nume)
-		copiate += _aduce_subbuchete(dosar, dest, aduse, mesaje)
 		if imported_tv and not din_copia_receptorului:
 			# Restore missing regional IDs before the normal TV/web bouquet reload.
 			try:

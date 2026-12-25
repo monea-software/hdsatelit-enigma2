@@ -144,7 +144,8 @@ hds_lib_python_Components_install_PYTHON = \
 	lib/python/Components/HdsPython2Compat.py lib/python/Components/HdsPluginuriExterne.py \
 	lib/python/Components/HdsSurseExtensii.py \
 	lib/python/Components/HdsSursaPachet.py lib/python/Components/HdsRecuperare.py lib/python/Components/HdsRecuperareDisc.py \
-	lib/python/Components/HdsPersonalizari.py \
+	lib/python/Components/HdsPersonalizari.py lib/python/Components/HdsPredare.py lib/python/Components/HdsPredareTexte.py \
+	lib/python/Components/HdsListaAlaturata.py \
 	lib/python/Components/HdsActualizari.py lib/python/Components/HdsImagineOnline.py \
 	lib/python/Components/HdsPycRamase.py lib/python/Components/HdsPachetePornire.py \
 	lib/python/Components/HdsAjutor.py lib/python/Components/HdsAspectLista.py \

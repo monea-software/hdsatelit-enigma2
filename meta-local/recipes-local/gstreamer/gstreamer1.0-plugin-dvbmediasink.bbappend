@@ -216,21 +216,3 @@ do_configure:append:meson64() {
 	! grep -q '^#define HAVE_VB6 1' "$h" || bbfatal "dvbmediasink pe ${MACHINE}: VP6 nu se da decodorului Dream"
 	grep -q '^#ifndef DREAMNEXTGEN' ${S}/hds-avcc.h || bbfatal "dvbmediasink pe ${MACHINE}: hds-avcc.h nu e cel din files/meson64"
 }
-
-# Pe SM1, gtx-player-video primeste cadre prin VIDEO_SET_FRAME. O scriere
-# PES pe video0 intoarce EINVAL. Activam interfata de cadre a sursei de mai
-# sus fara a schimba --with-machine. BSP-ul alege deja dreamaudio0.
-SRCREV:pn-gstreamer1.0-plugin-dvbmediasink:gtmedia-combo = "ff41cc6d77b69fb833f409f7eb0d4ebdab8e4e7f"
-FILESOVERRIDES:append:gtmedia-combo = ":meson64"
-CPPFLAGS:append:gtmedia-combo = " -DDREAMBOX=1 -DDREAMNEXTGEN=1"
-DVBMEDIASINK_CONFIG:remove:gtmedia-combo = "--with-vb6"
-HDS_DVBMS_VB6:gtmedia-combo = "0"
-PR:append:gtmedia-combo = ".sm1frame1"
-
-do_configure:append:gtmedia-combo() {
-	h=${B}/config.h
-	[ -f "$h" ] || h=${S}/config.h
-	grep -q '^#define AUDIO_DEVICE "/dev/dvb/adapter0/dreamaudio0"' "$h" || bbfatal "dvbmediasink: lipseste dreamaudio0 pe ${MACHINE}"
-	! grep -q '^#define HAVE_VB6 1' "$h" || bbfatal "dvbmediasink: VP6 la placa pe ${MACHINE}"
-	grep -q '^#ifndef DREAMNEXTGEN' ${S}/hds-avcc.h || bbfatal "dvbmediasink: lipsesc peticele pentru cadre pe ${MACHINE}"
-}
