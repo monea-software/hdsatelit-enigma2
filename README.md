@@ -185,9 +185,9 @@ contact@hdsatelit.com
 | `et1x000` | `et1x000` | `v0.8.1-strat-21c4f8bb8394` | `f378e3981e2e` | `21c4f8bb8394` |
 | `gb7252` | `gb7252` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `gb72604` | `gb72604` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `gbmv200` | `gbmv200` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
+| `gbmv200` | `gbmv200` | `v0.8.2-gbtrio4k-r2` | `9f291fee2986` | `ad9d9f4d4980` |
 | `gbquad4kpro` | `gbquad4kpro` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `gbtrio4k` | `gbtrio4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
+| `gbtrio4k` | `gbtrio4k` | `v0.8.2-gbtrio4k-r2` | `9f291fee2986` | `ad9d9f4d4980` |
 | `gbx34k` | `gbx34k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `gi11000` | `gi11000` | `v0.8.1-strat-21c4f8bb8394` | `f378e3981e2e` | `21c4f8bb8394` |
 | `gis8120` | `gis8120` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -257,7 +257,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `7f3589add2f1825c2aa4b1044fefc60c3480b2fd` |
-| `meta-local` | `8744b3485cbe51b54a411e93e70cce0529d3099b` |
+| `meta-local` | `f50431115ba6112c77ba7d2078b34fe93bf866f1` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
