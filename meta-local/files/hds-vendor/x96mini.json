@@ -1,0 +1,85 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "x96mini",
+ "generated_by": "pregateste-vendor-surse.py + fa-catalog-vendor.py Model; referinta din surse, radacina imaginii nu e citita; fara imagine construita",
+ "bootstrap": {
+  "rootfs_read": false,
+  "manifest_read": false,
+  "pkgdata_read": false,
+  "coverage_required": "fa-catalog-vendor.py --acoperire pe prima constructie reala"
+ },
+ "layers": {
+  "meta-oe-alliance": "c7c98f4a2",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [],
+ "sources": [
+  {
+   "package": "firmware-dvb-fe-ds3xxx",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/fw-ds3xxx.tar.gz",
+   "sha256": "fb43e95c485dcad113aba9699bff3a7b16e38919324ab079569023a6a7ecd9f4",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-dvb-fe-ds3xxx.bb"
+  },
+  {
+   "package": "ssv6051-firmware",
+   "kind": "git",
+   "name": "github.com.eloirotava.6051.git@d6718be301635f9aade72000f978f81aa53acb3a",
+   "sha256": "a000bca217175e417df5d4e539b06130c56a9546105b5c9740d8239206f52544",
+   "recipe": "meta-local-hds-x96mini/recipes-local/hdsatelit-x96mini/ssv6051-firmware_1.0.bb",
+   "srcrev": "SRCREV fixat in reteta"
+  }
+ ],
+ "packages": {
+  "firmware-dvb-fe-ds3xxx": {
+   "source_sha256": "fb43e95c485dcad113aba9699bff3a7b16e38919324ab079569023a6a7ecd9f4",
+   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/fw-ds3xxx.tar.gz",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-dvb-fe-ds3xxx.bb",
+   "version": "1.0-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-dvb-fe-ds3xxx.bb",
+     "sha256": "69d3b91bc3e1445cd43aac02bd0666b178015f8e3b13ea8c122f3d5e457d448b"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "ssv6051-firmware": {
+   "source_sha256": "a000bca217175e417df5d4e539b06130c56a9546105b5c9740d8239206f52544",
+   "source": "github.com.eloirotava.6051.git@d6718be301635f9aade72000f978f81aa53acb3a",
+   "recipe": "meta-local-hds-x96mini/recipes-local/hdsatelit-x96mini/ssv6051-firmware_1.0.bb",
+   "version": "1.0-r0",
+   "version_inputs": [
+    {
+     "path": "meta-local-hds-x96mini/recipes-local/hdsatelit-x96mini/ssv6051-firmware_1.0.bb",
+     "sha256": "03ce716f934c9145be8624840ecc2d5ab1dbadae639f409f7f08ddb597378d35"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  }
+ },
+ "files": [
+  {
+   "path": "/lib/firmware/dvb-fe-ds300x.fw",
+   "package": "firmware-dvb-fe-ds3xxx",
+   "source": "fw-ds3xxx.tar.gz:dvb-fe-ds300x.fw",
+   "algorithm": "sha256",
+   "hash": "d227d28465fe4014a7cb1d1cf5caa9590010bb6f600586624c56c030adff70c7"
+  },
+  {
+   "path": "/lib/firmware/dvb-fe-ds3103.fw",
+   "package": "firmware-dvb-fe-ds3xxx",
+   "source": "fw-ds3xxx.tar.gz:dvb-fe-ds3103.fw",
+   "algorithm": "sha256",
+   "hash": "4336f79c0c706162f5e5bb65351ca4f24d1de10b9d908c427edfe339d843f7ac"
+  },
+  {
+   "path": "/lib/firmware/ssv6051-sw.bin",
+   "package": "ssv6051-firmware",
+   "source": "github.com.eloirotava.6051.git@d6718be301635f9aade72000f978f81aa53acb3a:ssv6051-sw.bin",
+   "algorithm": "sha256",
+   "hash": "1885f3ea51a62b0773893f0eb86cab406bfec112976e230b9052449f457cb982"
+  }
+ ]
+}

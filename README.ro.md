@@ -50,12 +50,14 @@ De aici încolo, pagina e despre codul sursă: ce e în acest depozit și cum se
 | `meta-local/` | stratul OpenEmbedded HD Satelit: distribuția `hdsatelit`, imaginea `hdsatelit-image` și celelalte rețete |
 | `skin/usr/` | skinul HDSatelit (rețeta `hdsatelit-skin`) |
 | `pc/` | numai la etichetele programelor pentru calculator: cum se construiesc și componentele lor de la alții |
+| `android-mirror/` | HD Satelit Mirror, aplicația pentru Android TV și Google TV: sursa ei și cum se compilează ([README](android-mirror/README.md)) |
 
-Sunt fișierele din care s-a construit versiunea 0.8.2. Arborele git al dosarului `enigma2/` este
-`2b9f4acf3c07730a9370ccbd13172d5d51f627e2`, același cu cel construit (`git rev-parse HEAD:enigma2`).
-Fiecare construcție publicată are eticheta ei. Tabelul [Published models and variants](README.md#published-models-and-variants),
-de la sfârșitul paginii în engleză, spune ce etichetă are fiecare model: ca să construiești unul, pornești de la
-eticheta lui și de la README-ul de acolo.
+Ramura `main` are codul cel mai nou publicat al imaginii și, în `meta-local/`, straturile de construire ale tuturor modelelor
+publicate la un loc, fiecare fișier la versiunea lui cea mai nouă. Arborele git al dosarului `enigma2/` este
+`58433ba6223e5cef4372627a13cf66ad905916ed`, același cu cel construit (`git rev-parse HEAD:enigma2`). Fiecare construcție publicată are eticheta ei,
+cu exact fișierele din care a ieșit. Tabelul [Published models and variants](README.md#published-models-and-variants),
+de la sfârșitul paginii în engleză, spune ce etichetă are fiecare model: ca să construiești un model exact cum a
+fost publicat, pornești de la eticheta lui și de la README-ul de acolo.
 
 ## Construirea
 
@@ -151,7 +153,7 @@ Componentele HD Satelit `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsat
 23.10.2026). În rețetele versiunii 0.8.2 scrie încă `LICENSE = "CLOSED"`; se corectează în versiunea următoare.
 Tot așa, nota din [enigma2/README.md](enigma2/README.md) după care skinul HDSatelit e „declarat deocamdată închis” nu
 mai e valabilă: skinul, din `skin/` și din `enigma2/HDSatelit/`, e sub GPLv2.
-Fișierele închise aduse de `hk1rboxr1-ddr` sunt ale fabricanților cipurilor. Nu sunt sub GPLv2: se
+Fișierele închise aduse de `ssv6051-firmware` și `hk1rboxr1-ddr` sunt ale fabricanților cipurilor. Nu sunt sub GPLv2: se
 folosesc așa cum sunt, fără cod sursă.
 
 „Enigma” și „Dreambox” sunt mărci ale Dream Property GmbH. HD Satelit e un proiect independent, fără legătură cu

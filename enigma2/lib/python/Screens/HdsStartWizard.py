@@ -629,6 +629,146 @@ WIZARD_TRANSLATIONS = {
         "page2_help_title": "Wat der no komt",
         "page2_help_desc": "De keazen ynstellings binne bewarre op de untfanger.\n\nGRIEN of OK iepenet it haadmenu. De earste yngongen:\n„Kanaalsykjen” (toets 1), om satellyt-, kabel- of ierdske kanalen te sykjen;\n„Skûtel rjochtsje en ynstelle” (toets 2).\n\nDe assistint begjint net wer; taal en resolúsje wurde feroare fanút it menu.",
     },
+    "ar_AE": {
+        "title": "مساعد إعداد HD Satelit",
+        "step_counter": "الصفحة {0} من {1}",
+        "btn_back": "رجوع",
+        "btn_next": "متابعة",
+        "btn_finish": "القائمة الرئيسية",
+        "box_info": "جهاز الاستقبال: {0}\nمجموعة الشرائح: {1}\nالنظام: HD Satelit\n{2}\nالتنسيق: HD Satelit، البرمجة: Monea Software.",
+        "page1_title": "الإعداد: اللغة والدقة",
+        "page1_desc": "مرحبًا بك في نظام HD Satelit الجديد.\nأعلى / أسفل لاختيار السطر، يسار / يمين أو OK لتغيير القيمة.\nثم اضغط الزر الأخضر للمتابعة.",
+        "entry_lang": "اللغة",
+        "entry_video": "دقة فيديو HDMI",
+        "page1_help_title": "اللغة والدقة",
+        "page1_help_desc": "تمت ترجمة القوائم والمساعد بالكامل إلى جميع اللغات الموجودة في القائمة.\n\nتعرض القائمة فقط الدقات التي يقبلها تلفزيونك. الموصى به: 1080p 50 Hz (Full HD) أو 2160p 50 Hz (4K UHD)؛ القنوات في أوروبا تستخدم 50 Hz.\n\nلا تبقى الدقة الجديدة إلا بعد التأكيد؛ ومن دون رد، تعود الدقة السابقة بعد 20 ثانية.",
+        "page1_feature_title": "بعد الإعداد",
+        "page1_feature_desc": "تعرض الصفحة التالية الوظائف الرئيسية لجهاز الاستقبال.\n\nبعد ذلك يُغلق المساعد وتُفتح القائمة الرئيسية لجهاز الاستقبال. أول ما تجده في القائمة هو «البحث عن القنوات» (الزر 1) للعثور على القنوات، و«توجيه الهوائي وإعداده» (الزر 2).\n\nيمكنك تغيير اللغة والدقة وباقي الإعدادات في أي وقت من القائمة.",
+        "page2_title": "وظائف جهاز الاستقبال HD Satelit",
+        "page2_desc": "الوظائف الرئيسية حسب المجموعة: تنقّل باستخدام CH+ / CH- أو أعلى / أسفل.\nالأخضر أو OK: يُغلق المساعد وتُفتح القائمة الرئيسية.\nEXIT: رجوع إلى اللغة والدقة.",
+        "page2_help_title": "الخطوة التالية",
+        "page2_help_desc": "تم حفظ الإعدادات المختارة على جهاز الاستقبال.\n\nالأخضر أو OK يفتح القائمة الرئيسية. أول العناصر:\n«البحث عن القنوات» (الزر 1)، للقنوات الفضائية أو الكابلية أو الأرضية؛\n«توجيه الهوائي وإعداده» (الزر 2).\n\nلن يبدأ المساعد مرة أخرى؛ يمكن تغيير اللغة والدقة من القائمة.",
+    },
+    "bg_BG": {
+        "title": "Съветник за настройка HD Satelit",
+        "step_counter": "Страница {0} от {1}",
+        "btn_back": "Назад",
+        "btn_next": "Продължи",
+        "btn_finish": "Главно меню",
+        "box_info": "Приемник: {0}\nЧипсет: {1}\nСистема: HD Satelit\n{2}\nКоординация: HD Satelit, програмиране: Monea Software.",
+        "page1_title": "Настройка: език и резолюция",
+        "page1_desc": "Добре дошли в новата система HD Satelit.\nНАГОРЕ / НАДОЛУ избира реда, НАЛЯВО / НАДЯСНО или OK променя стойността.\nСлед това натиснете ЗЕЛЕНИЯ бутон, за да продължите.",
+        "entry_lang": "Език",
+        "entry_video": "Видео резолюция HDMI",
+        "page1_help_title": "Език и резолюция",
+        "page1_help_desc": "Менютата и съветникът са напълно преведени на всички езици от списъка.\n\nСписъкът показва само резолюциите, които телевизорът ви приема. Препоръчително: 1080p 50 Hz (Full HD) или 2160p 50 Hz (4K UHD); каналите в Европа са на 50 Hz.\n\nНовата резолюция остава само след потвърждение; без отговор предишната се връща след 20 секунди.",
+        "page1_feature_title": "СЛЕД НАСТРОЙКАТА",
+        "page1_feature_desc": "Следващата страница показва основните функции на приемника.\n\nСлед това съветникът се затваря и се отваря главното меню на приемника. Първи в менюто са „Търсене на канали“ (бутон 1), за да намерите каналите, и „Насочване и настройка на антената“ (бутон 2).\n\nЕзикът, резолюцията и другите настройки могат да се променят по всяко време от менюто.",
+        "page2_title": "Функции на приемника HD Satelit",
+        "page2_desc": "Основните функции по групи: превъртане с CH+ / CH- или НАГОРЕ / НАДОЛУ.\nЗЕЛЕН или OK: съветникът се затваря и се отваря главното меню.\nEXIT: назад към езика и резолюцията.",
+        "page2_help_title": "Какво следва",
+        "page2_help_desc": "Избраните настройки са запазени на приемника.\n\nЗЕЛЕН или OK отваря главното меню. Първи в менюто са:\n„Търсене на канали“ (бутон 1), за сателитни, кабелни или ефирни канали;\n„Насочване и настройка на антената“ (бутон 2).\n\nСъветникът не се стартира отново; езикът и резолюцията се променят от менюто.",
+    },
+    "ka_GE": {
+        "title": "HD Satelit-ის დაყენების ასისტენტი",
+        "step_counter": "გვერდი {0} ({1}-დან)",
+        "btn_back": "უკან",
+        "btn_next": "გაგრძელება",
+        "btn_finish": "მთავარი მენიუ",
+        "box_info": "მიმღები: {0}\nჩიპსეტი: {1}\nსისტემა: HD Satelit\n{2}\nკოორდინაცია: HD Satelit, პროგრამირება: Monea Software.",
+        "page1_title": "დაყენება: ენა და გარჩევადობა",
+        "page1_desc": "კეთილი იყოს თქვენი მობრძანება HD Satelit-ის ახალ სისტემაში.\nზემოთ / ქვემოთ ირჩევს სტრიქონს, მარცხნივ / მარჯვნივ ან OK ცვლის მნიშვნელობას.\nშემდეგ, გასაგრძელებლად, დააჭირეთ მწვანე ღილაკს.",
+        "entry_lang": "ენა",
+        "entry_video": "HDMI ვიდეოს გარჩევადობა",
+        "page1_help_title": "ენა და გარჩევადობა",
+        "page1_help_desc": "მენიუ და ასისტენტი სრულად არის თარგმნილი სიის ყველა ენაზე.\n\nსიაში ნაჩვენებია მხოლოდ ის გარჩევადობები, რომლებსაც თქვენი ტელევიზორი უჭერს მხარს. რეკომენდებული: 1080p 50 Hz (Full HD) ან 2160p 50 Hz (4K UHD); ევროპული არხები იყენებენ 50 Hz-ს.\n\nახალი გარჩევადობა რჩება მხოლოდ დადასტურების შემდეგ; პასუხის გარეშე, 20 წამის შემდეგ წინა ბრუნდება.",
+        "page1_feature_title": "დაყენების შემდეგ",
+        "page1_feature_desc": "მომდევნო გვერდზე ნაჩვენებია მიმღების ძირითადი ფუნქციები.\n\nამის შემდეგ ასისტენტი დაიხურება და გაიხსნება მიმღების მთავარი მენიუ. მენიუში პირველია „სკანირება“ (ღილაკი 1), არხების მოსაძებნად, და „ანტენის ორიენტაცია და დაყენება“ (ღილაკი 2).\n\nენის, გარჩევადობისა და სხვა პარამეტრების შეცვლა მენიუდან ნებისმიერ დროს შეგიძლიათ.",
+        "page2_title": "HD Satelit მიმღების ფუნქციები",
+        "page2_desc": "ძირითადი ფუნქციები ჯგუფების მიხედვით: გადაფურცლეთ CH+ / CH- ან ზემოთ / ქვემოთ ღილაკებით.\nმწვანე ან OK: ასისტენტი დაიხურება და გაიხსნება მთავარი მენიუ.\nEXIT: დაბრუნება ენასა და გარჩევადობაზე.",
+        "page2_help_title": "რა იქნება შემდეგ",
+        "page2_help_desc": "არჩეული პარამეტრები შენახულია მიმღებში.\n\nმწვანე ან OK ხსნის მთავარ მენიუს. პირველი პუნქტები:\n„სკანირება“ (ღილაკი 1), სატელიტური, საკაბელო ან მიწისზედა არხებისთვის;\n„ანტენის ორიენტაცია და დაყენება“ (ღილაკი 2).\n\nასისტენტი ხელახლა აღარ გაეშვება; ენა და გარჩევადობა მენიუდან იცვლება.",
+    },
+    "sq_AL": {
+        "title": "Asistenti i konfigurimit HD Satelit",
+        "step_counter": "Faqja {0} nga {1}",
+        "btn_back": "Mbrapa",
+        "btn_next": "Vazhdo",
+        "btn_finish": "Menyja kryesore",
+        "box_info": "Marrësi: {0}\nChipset: {1}\nSistemi: HD Satelit\n{2}\nKoordinuar nga HD Satelit, programuar nga Monea Software.",
+        "page1_title": "Konfigurimi: gjuha dhe rezolucioni",
+        "page1_desc": "Mirë se erdhe në sistemin e ri HD Satelit.\nLART / POSHTË zgjedh rreshtin, MAJTAS / DJATHTAS ose OK ndryshon vlerën.\nPastaj shtyp butonin E GJELBËR për të vazhduar.",
+        "entry_lang": "Gjuha",
+        "entry_video": "Rezolucioni i videos HDMI",
+        "page1_help_title": "Gjuha dhe rezolucioni",
+        "page1_help_desc": "Menytë dhe asistenti janë përkthyer plotësisht në të gjitha gjuhët e listës.\n\nLista tregon vetëm rezolucionet që pranon televizori yt. Rekomandohet: 1080p 50 Hz (Full HD) ose 2160p 50 Hz (4K UHD); kanalet në Evropë kanë 50 Hz.\n\nNjë rezolucion i ri mbetet vetëm pas konfirmimit; pa përgjigje, i mëparshmi kthehet pas 20 sekondash.",
+        "page1_feature_title": "PAS KONFIGURIMIT",
+        "page1_feature_desc": "Faqja tjetër tregon funksionet kryesore të marrësit.\n\nPastaj asistenti mbyllet dhe hapet menyja kryesore e marrësit. Të parat në meny janë „Kërkimi i kanaleve” (butoni 1), për të gjetur kanalet, dhe „Drejtimi dhe konfigurimi i antenës” (butoni 2).\n\nGjuha, rezolucioni dhe cilësimet e tjera mund të ndryshohen në çdo kohë nga menyja.",
+        "page2_title": "Funksionet e marrësit HD Satelit",
+        "page2_desc": "Funksionet kryesore, sipas grupeve: lëviz me CH+ / CH- ose LART / POSHTË.\nE GJELBËR ose OK: asistenti mbyllet dhe hapet menyja kryesore.\nEXIT: mbrapa te gjuha dhe rezolucioni.",
+        "page2_help_title": "Çfarë vjen më pas",
+        "page2_help_desc": "Cilësimet e zgjedhura janë ruajtur në marrës.\n\nE GJELBËR ose OK hap menynë kryesore. Të parat në meny janë:\n„Kërkimi i kanaleve” (butoni 1), për kanale satelitore, kabllore ose tokësore;\n„Drejtimi dhe konfigurimi i antenës” (butoni 2).\n\nAsistenti nuk niset më; gjuha dhe rezolucioni ndryshohen nga menyja.",
+    },
+    "uk_UA": {
+        "title": "Майстер налаштування HD Satelit",
+        "step_counter": "Сторінка {0} з {1}",
+        "btn_back": "Назад",
+        "btn_next": "Продовжити",
+        "btn_finish": "Головне меню",
+        "box_info": "Ресивер: {0}\nЧипсет: {1}\nСистема: HD Satelit\n{2}\nКоординація: HD Satelit, програмування: Monea Software.",
+        "page1_title": "Налаштування: мова та роздільність",
+        "page1_desc": "Ласкаво просимо до нової системи HD Satelit.\nУГОРУ / УНИЗ вибирає рядок, ЛІВОРУЧ / ПРАВОРУЧ або OK змінює значення.\nПотім натисни ЗЕЛЕНУ кнопку, щоб продовжити.",
+        "entry_lang": "Мова",
+        "entry_video": "Роздільність відео HDMI",
+        "page1_help_title": "Мова та роздільність",
+        "page1_help_desc": "Меню та майстер повністю перекладено всіма мовами зі списку.\n\nУ списку лише ті роздільності, які приймає твій телевізор. Рекомендовано: 1080p 50 Гц (Full HD) або 2160p 50 Гц (4K UHD); канали в Європі мають 50 Гц.\n\nНова роздільність залишається лише після підтвердження; без відповіді через 20 секунд повертається попередня.",
+        "page1_feature_title": "ПІСЛЯ НАЛАШТУВАННЯ",
+        "page1_feature_desc": "На наступній сторінці показано основні функції ресивера.\n\nПотім майстер закриється й відкриється головне меню ресивера. Перші пункти меню: «Пошук каналів» (кнопка 1), щоб знайти канали, і «Наведення та налаштування антени» (кнопка 2).\n\nМову, роздільність та інші параметри можна будь-коли змінити в меню.",
+        "page2_title": "Функції ресивера HD Satelit",
+        "page2_desc": "Основні функції за групами: гортай кнопками CH+ / CH- або УГОРУ / УНИЗ.\nЗЕЛЕНА або OK: майстер закриється й відкриється головне меню.\nEXIT: назад до мови та роздільності.",
+        "page2_help_title": "Що далі",
+        "page2_help_desc": "Вибрані параметри збережено на ресивері.\n\nЗЕЛЕНА або OK відкриває головне меню. Перші пункти:\n«Пошук каналів» (кнопка 1), щоб знайти супутникові, кабельні або ефірні канали;\n«Наведення та налаштування антени» (кнопка 2).\n\nМайстер більше не запускається; мову та роздільність можна змінити в меню.",
+    },
+    "uz_UZ": {
+        "title": "HD Satelit sozlash ustasi",
+        "step_counter": "{0}-sahifa, jami {1}",
+        "btn_back": "Orqaga",
+        "btn_next": "Davom etish",
+        "btn_finish": "Bosh menyu",
+        "box_info": "Resiver: {0}\nChipset: {1}\nTizim: HD Satelit\n{2}\nMuvofiqlashtirish: HD Satelit, dasturlash: Monea Software.",
+        "page1_title": "Sozlash: til va ruxsat",
+        "page1_desc": "Yangi HD Satelit tizimiga xush kelibsiz.\nTEPAGA / PASTGA qatorni tanlaydi, CHAPGA / O‘NGGA yoki OK qiymatni o‘zgartiradi.\nKeyin davom etish uchun YASHIL tugmani bosing.",
+        "entry_lang": "Til",
+        "entry_video": "HDMI video ruxsati",
+        "page1_help_title": "Til va ruxsat",
+        "page1_help_desc": "Menyular va sozlash ustasi ro‘yxatdagi barcha tillarga to‘liq tarjima qilingan.\n\nRo‘yxatda faqat televizoringiz qabul qiladigan ruxsatlar ko‘rsatiladi. Tavsiya etiladi: 1080p 50 Hz (Full HD) yoki 2160p 50 Hz (4K UHD); Yevropa kanallari 50 Hz chastotadan foydalanadi.\n\nYangi ruxsat faqat tasdiqlangandan keyin saqlanib qoladi; javob berilmasa, 20 soniyadan keyin avvalgisi qaytadi.",
+        "page1_feature_title": "SOZLASHDAN KEYIN",
+        "page1_feature_desc": "Keyingi sahifada resiverning asosiy imkoniyatlari ko‘rsatiladi.\n\nShundan so‘ng sozlash ustasi yopiladi va resiverning bosh menyusi ochiladi. Menyuning birinchi bandlari: «Kanallarni qidirish» (1 tugmasi), kanallarni topish uchun, va «Antennani yo‘naltirish va sozlash» (2 tugmasi).\n\nTil, ruxsat va boshqa sozlamalarni istalgan vaqtda menyudan o‘zgartirish mumkin.",
+        "page2_title": "HD Satelit resiveri imkoniyatlari",
+        "page2_desc": "Asosiy imkoniyatlar guruhlar bo‘yicha: CH+ / CH- yoki TEPAGA / PASTGA bilan varaqlang.\nYASHIL yoki OK: sozlash ustasi yopiladi va bosh menyu ochiladi.\nEXIT: til va ruxsatga qaytish.",
+        "page2_help_title": "Keyin nima bo‘ladi",
+        "page2_help_desc": "Tanlangan sozlamalar resiverda saqlandi.\n\nYASHIL yoki OK bosh menyuni ochadi. Birinchi bandlar:\n«Kanallarni qidirish» (1 tugmasi): sun’iy yo‘ldosh, kabel yoki efir kanallari uchun;\n«Antennani yo‘naltirish va sozlash» (2 tugmasi).\n\nSozlash ustasi qayta ishga tushmaydi; til va ruxsat menyudan o‘zgartiriladi.",
+    },
+    "zh_CN": {
+        "title": "HD Satelit 设置向导",
+        "step_counter": "第 {0} 页，共 {1} 页",
+        "btn_back": "返回",
+        "btn_next": "继续",
+        "btn_finish": "主菜单",
+        "box_info": "接收机：{0}\n芯片组：{1}\n系统：HD Satelit\n{2}\n由 HD Satelit 协调，Monea Software 编程。",
+        "page1_title": "设置：语言和分辨率",
+        "page1_desc": "欢迎使用全新的 HD Satelit 系统。\n上 / 下选择行，左 / 右或确定键更改数值。\n然后按绿色键继续。",
+        "entry_lang": "语言",
+        "entry_video": "HDMI 视频分辨率",
+        "page1_help_title": "语言和分辨率",
+        "page1_help_desc": "菜单和向导已全部译成列表中的语言。\n\n列表仅显示您的电视支持的分辨率。\n推荐：1080p 50 Hz（Full HD）\n或 2160p 50 Hz（4K UHD）；\n欧洲的频道使用 50 Hz。\n\n新分辨率仅在确认后才会保留；\n若无回应，20 秒后恢复原分辨率。",
+        "page1_feature_title": "设置完成后",
+        "page1_feature_desc": "下一页显示接收机的主要功能。\n\n随后向导关闭，并打开接收机的主菜单。菜单中的前两项是“搜台”（按 1 键），用于搜索频道，以及“天线对准与设置”（按 2 键）。\n\n语言、分辨率和其他设置可随时在菜单中更改。",
+        "page2_title": "HD Satelit 接收机功能",
+        "page2_desc": "按组列出主要功能：用 CH+ / CH- 或上 / 下键滚动。\n绿色键或确定键：向导关闭，主菜单打开。\n退出键：返回语言和分辨率。",
+        "page2_help_title": "接下来",
+        "page2_help_desc": "所选设置已保存到接收机。\n\n按绿色键或确定键打开主菜单。前两项是：\n“搜台”（按 1 键），用于搜索卫星、有线或地面频道；\n“天线对准与设置”（按 2 键）。\n\n向导不会再次启动；语言和分辨率可在菜单中更改。",
+    },
 }
 
 
@@ -667,6 +807,48 @@ def deschideMeniulPrincipal():
         print("[HdsStartWizard] meniul principal nu a putut fi pus in coada:", e)
         return False
 
+
+
+RAND_NOU_RTL = "\u200f\x8a\u200f"
+
+
+def randuriIntregi(eticheta, text):
+    """`text` broken into rows that fit in the label, for Arabic. The drawing (lib/gdi/font.cpp, renderString) turns the whole text from
+    right to left at once: after the first \\n FriBidi goes back to left to right, and Latin words (resolutions, the receiver's name)
+    broken over two rows change places, so the rows came out mixed. Whole rows, ended by the other row sign of the drawing (U+008A,
+    not a paragraph end) between two right-to-left marks, are drawn in their order."""
+    from Components import HdsMarireText as M
+    latime = eticheta.size().width()
+
+    def incape(rand):
+        eticheta.setText(rand)
+        return M.latimeRand(eticheta) <= latime
+    randuri = []
+    for paragraf in text.split("\n"):
+        if not paragraf or incape(paragraf):
+            randuri.append(paragraf)
+            continue
+        rand = ""
+        for cuvant in paragraf.split(" "):
+            nou = rand + " " + cuvant if rand else cuvant
+            if rand and not incape(nou):
+                randuri.append(rand)
+                nou = cuvant
+            rand = nou
+        randuri.append(rand)
+    eticheta.setNoWrap(0)
+    return RAND_NOU_RTL.join(randuri)
+
+
+def areFontulLimbii(lang):
+    """Chinese and Georgian letters come in the language package (po/<code>/HdsLimba.ttf, Components/HdsLimbaFont.py). With small
+    memory it is downloaded only after GREEN: until the font is on the receiver, the texts are in English, which can be read."""
+    try:
+        from Components import HdsLimbaFont
+        return HdsLimbaFont.cale(lang) is not None
+    except Exception as e:
+        print("[HdsStartWizard] fontul limbii: %r" % (e,))
+        return False
 
 
 def listaFunctii():
@@ -755,7 +937,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
 
         <widget name="FeatureTitle" position="96,488" size="1100,36" font="Bold;26" foregroundColor="#60a5fa" backgroundColor="#101522" transparent="1" valign="center" zPosition="2" />
         <eLabel position="96,528" size="1100,1" backgroundColor="#1e293b" zPosition="2" />
-        <widget name="FeatureText" position="96,538" size="1100,395" font="Regular;22" foregroundColor="#f1f5f9" backgroundColor="#101522" transparent="1" zPosition="2" />
+        <widget name="FeatureText" position="96,538" size="1100,396" font="Regular;22" foregroundColor="#f1f5f9" backgroundColor="#101522" transparent="1" zPosition="2" />
 
         <!-- Panou informativ de asistenta (dreapta) -->
         <eLabel position="1250,140" size="1,810" backgroundColor="#1e2430" zPosition="1" />
@@ -907,6 +1089,8 @@ class HdsStartWizard(Screen, ConfigListScreen):
         if key in TEXTE_PORNIRE_SIMPLA:
             return _(TEXTE_PORNIRE_SIMPLA[key])
         lang = getattr(self, "selected_lang", "ro_RO")
+        if lang in ("ka_GE", "zh_CN") and not areFontulLimbii(lang):
+            lang = "en_EN"
         texts = WIZARD_TRANSLATIONS.get(lang, WIZARD_TRANSLATIONS.get("en_EN", WIZARD_TRANSLATIONS["ro_RO"]))
         txt = texts.get(key, WIZARD_TRANSLATIONS["ro_RO"].get(key, key))
         if args:
@@ -984,6 +1168,8 @@ class HdsStartWizard(Screen, ConfigListScreen):
             "lt_LT": "Lietuvių (Lietuva)",
             "sl_SI": "Slovenščina (Slovenija)",
         }
+        if current_lang != "zh_CN" or not areFontulLimbii("zh_CN"):
+            native_map["zh_CN"] = "Chinese"  # its font is in use only while the menu is in Chinese; otherwise "Chinese ()"
 
         lang_choices = []
         try:
@@ -1145,7 +1331,8 @@ class HdsStartWizard(Screen, ConfigListScreen):
         self.currentStep = step
         self.updateBottomButtons()
         pagina = "page%d_" % step
-        self["StepCounter"].setText(_("Prezentare opțională") if step == self.STEP_PREZENTARE else "")
+        # not in Arabic: the title is drawn from the right, over it
+        self["StepCounter"].setText(_("Prezentare opțională") if step == self.STEP_PREZENTARE and self.selected_lang != "ar_AE" else "")
         self["StepTitle"].setText(self.tr(pagina + "title"))
         self["StepDesc"].setText(self.tr(pagina + "desc"))
         self["HelpTitle"].setText(self.tr(pagina + "help_title"))
@@ -1189,49 +1376,77 @@ class HdsStartWizard(Screen, ConfigListScreen):
         self["config"].l.setList(self.list)
         if hasattr(self["config"].l, "setSeperation"):
             self["config"].l.setSeperation(400)
+        self.potrivesteTextulMarit()
         if self["config"].instance is not None:
-            if step == self.STEP_CONFIG and len(self.list) > 2:
-                # Existing themes have room for two rows of 60 px. The third remains visible in the same box.
-                self["config"].l.setItemHeight(min(45, self["config"].instance.size().height() // len(self.list)))
-                if len(self.list) > 3:
-                    from enigma import gFont
-                    marime = max(14, min(30, self["config"].instance.size().height() // len(self.list) - 9))
-                    self["config"].instance.setFont(gFont('Regular', marime))
-                    self["config"].instance.setSecondFont(gFont('Regular', marime))
             self["config"].instance.setSelectionEnable(1 if step == self.STEP_CONFIG else 0)
             self["config"].instance.moveSelectionTo(0)
-        self.potrivesteTextulMarit()
 
     def potrivesteTextulMarit(self):
-        """With enlarged text (Text size over 100 %, Components/HdsMarireText): step description grows as
-        needed (third row was cut off at 110 %), and list and bottom border move down (border shrinks, its text
-        scrolls); on the right, help grows as needed and receiver box moves down, but at least three rows
-        remain; when help still doesn't fit, its font decreases (not below size at 100 %), and what no longer
-        fits in the receiver box is cut after the last word, with "...". At 100 % nothing changes."""
+        """The rows keep the font of the theme and 45 px (at 1080p), as many as they are. Three fit above the bottom border; a receiver
+        with a satellite tuner has five on 1 page, so the list grows and the border moves down and shrinks (its text scrolls). The
+        step description grows the same way when its text needs it (three rows in Georgian, and in others from 110 %).
+        On the right, with enlarged text (Text size over 100 %, Components/HdsMarireText) or a help one row too long (Greek): help
+        grows as needed and receiver box moves down, but at least three rows remain; when help still doesn't fit, its font decreases
+        (not below size at 100 %), and what no longer fits in the receiver box is cut after the last word, with "..."."""
         try:
             from Components import HdsMarireText as M
-            if not M.marit() or self.instance is None:
+            if self.instance is None:
                 return
             if getattr(self, "_asezare", None) is None:
                 self._asezare = M.Asezare(self)
             a = self._asezare
             a.refa()
+            if self.selected_lang == "ar_AE":
+                for nume in ("StepDesc", "HelpDesc", "BoxInfo"):
+                    e = self[nume].instance
+                    M.puneMarime(e, a.marimeSkin(e))
+                    self[nume].setText(randuriIntregi(e, self[nume].getText()))
+                sl = self["FeatureText"]
+                sl.setText(randuriIntregi(sl.long_text, sl.message))
+            contor = self["StepCounter"].instance
+            sk = a.dinSkin(contor)
+            nevoie = M.latimeRand(contor) + 4 if self["StepCounter"].getText() else 0
+            if sk and nevoie > sk[2]:
+                # "Optional tour" longer than its box (Bulgarian, Georgian): the box grows to the left, up to the title before it
+                stanga = max([0] + [e[1] + min(e[3], M.latimeText(e[0])) + 24 for e in a.elemente if e[0] is not contor and
+                    e[1] < sk[0] and e[2] < sk[1] + sk[3] and e[2] + e[4] > sk[1] and hasattr(e[0], "calculateSize")])
+                stanga = min(sk[0], max(stanga, sk[0] + sk[2] - nevoie))
+                a.pune(contor, stanga, sk[1], sk[0] + sk[2] - stanga, sk[3])
             desc = self["StepDesc"].instance
             jos = a.cuprinde(self["FeatureText"].instance) or a.dinSkin(self["FeatureText"].instance)
             sk = a.dinSkin(desc)
+            lista = self["config"].instance
+            skL = a.dinSkin(lista)
+            coborat = 0
             if jos and sk:
-                a.creste(desc, M.inaltimeText(desc), jos[1] + jos[3], maxim=jos[3] // 3)
+                nevoie = M.inaltimeText(desc)
+                # at 100 % only for a whole row that does not fit: a pixel of the broad measure moves nothing
+                if M.marit() or nevoie > sk[3] + M.marimeFont(desc) // 2:
+                    coborat = a.creste(desc, nevoie, jos[1] + jos[3], maxim=jos[3] // 3)
+            if jos and skL:
+                # The place of the list, down to the border, holds three rows (45 px at 1080p, 30 at 720p). What the rows need beyond it
+                # moves the border; 8 px stay free above it, so that with five rows 11 rows of its text remain (all of it in most languages).
+                loc = jos[1] - skL[1]
+                rand = M.inaltimeCod((loc - loc // 12) // 3)
+                loc -= loc // 18
+                nevoie = rand * len(self.list)
+                lipsa = max(0, min(nevoie - loc, jos[3] * 2 // 3 - coborat))
+                a.creste(lista, skL[3] + lipsa, jos[1] + jos[3], mutat=coborat)
+                a.pune(lista, skL[0], skL[1] + coborat, skL[2], max(skL[3], min(nevoie, loc + lipsa)))
+                self["config"].l.setItemHeight(rand)
             ajutor, info = self["HelpDesc"].instance, self["BoxInfo"].instance
             skA, skI, panou = a.dinSkin(ajutor), a.dinSkin(info), a.cuprinde(info)
+            if skA and not M.marit() and M.inaltimeText(ajutor) <= skA[3] + M.marimeFont(ajutor) // 2:
+                return
             if skA and skI:
                 if panou is None or panou[3] > 2 * skI[3]:
                     panou = skI     # without own panel (the one found is the window background)
                 margine = panou[1] + panou[3]
                 rest = (skI[1] - panou[1]) + (margine - skI[1] - skI[3]) + (panou[1] - skA[1] - skA[3])
-                textInfo = self.textBoxInfo()
-                self["BoxInfo"].setText(textInfo)
+                textInfo = self["BoxInfo"].getText()
                 minimInfo = min(M.inaltimeText(info), M.marimeFont(info) * 3 * 14 // 10 + 4)
                 loc = margine - skA[1] - rest - minimInfo
+                M.puneMarime(ajutor, a.marimeSkin(ajutor))      # the other page may have left it smaller
                 d = a.creste(ajutor, min(M.inaltimeText(ajutor), loc), margine)
                 # when it still doesn't fit (125-130 %), help font decreases, but not below size at 100 %
                 M.potrivesteFont(ajutor, skA[3] + d, a.marimeSkin(ajutor))
@@ -1239,7 +1454,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
                 self["HelpDesc"].setText(M.scurtatPeInaltime(ajutor, textAjutor, skA[3] + d))
                 self["BoxInfo"].setText(M.scurtatPeInaltime(info, textInfo, skI[3] - d))
         except Exception as e:
-            print("[HdsStartWizard] textul marit: %s" % e)
+            print("[HdsStartWizard] asezarea paginii: %s" % e)
 
     def setGlow(self, dpad=False, ok=False, colors=False):
         try:
