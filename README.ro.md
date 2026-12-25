@@ -50,12 +50,14 @@ De aici încolo, pagina e despre codul sursă: ce e în acest depozit și cum se
 | `meta-local/` | stratul OpenEmbedded HD Satelit: distribuția `hdsatelit`, imaginea `hdsatelit-image` și celelalte rețete |
 | `skin/usr/` | skinul HDSatelit (rețeta `hdsatelit-skin`) |
 | `pc/` | numai la etichetele programelor pentru calculator: cum se construiesc și componentele lor de la alții |
+| `android-mirror/` | HD Satelit Mirror, aplicația pentru Android TV și Google TV: sursa ei și cum se compilează ([README](android-mirror/README.md)) |
 
-Sunt fișierele din care s-a construit versiunea 0.8.2. Arborele git al dosarului `enigma2/` este
-`d84f6c9d4459dab1bea82966d6e92b4f5a648972`, același cu cel construit (`git rev-parse HEAD:enigma2`).
-Fiecare construcție publicată are eticheta ei. Tabelul [Published models and variants](README.md#published-models-and-variants),
-de la sfârșitul paginii în engleză, spune ce etichetă are fiecare model: ca să construiești unul, pornești de la
-eticheta lui și de la README-ul de acolo.
+Ramura `main` are codul cel mai nou publicat al imaginii și, în `meta-local/`, straturile de construire ale tuturor modelelor
+publicate la un loc, fiecare fișier la versiunea lui cea mai nouă. Arborele git al dosarului `enigma2/` este
+`4aec0724e60836ff5e2821628a8f7e9b88898106`, același cu cel construit (`git rev-parse HEAD:enigma2`). Fiecare construcție publicată are eticheta ei,
+cu exact fișierele din care a ieșit. Tabelul [Published models and variants](README.md#published-models-and-variants),
+de la sfârșitul paginii în engleză, spune ce etichetă are fiecare model: ca să construiești un model exact cum a
+fost publicat, pornești de la eticheta lui și de la README-ul de acolo.
 
 ## Construirea
 

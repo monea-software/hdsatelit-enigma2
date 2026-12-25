@@ -61,8 +61,8 @@ RDEPENDS:${PN}:append:sf8008m = " ${HDS_DF_WIFI_NOI} ax88179-178a kernel-module-
 # Octagon SX88V2 / SX988 (V19; nucleu 4.4.176, MT7601U si R8723AU =m in defconfig): ca pe SF8008
 RDEPENDS:${PN}:append:sx88v2 = " ${HDS_DF_WIFI_NOI} ax88179-178a kernel-module-r8723au"
 RDEPENDS:${PN}:append:sx988 = " ${HDS_DF_WIFI_NOI} ax88179-178a kernel-module-r8723au"
-# Qviart OG 2S 4K (OGS1712A; kernel 4.4.176, MT7601U and R8723AU =m in defconfig): as on the SX88V2
-RDEPENDS:${PN}:append:og2s4k = " ${HDS_DF_WIFI_NOI} ax88179-178a kernel-module-r8723au"
+# Uclan Ustym 4K S2 OTT X (MDD1912B; linux-uclan 4.4.176, MT7601U and R8723AU =m in defconfig ustym4ks2ottx): as on sx88v2
+RDEPENDS:${PN}:append:ustym4ks2ottx = " ${HDS_DF_WIFI_NOI} ax88179-178a kernel-module-r8723au"
 RDEPENDS:${PN}:append:ustym4kpro = " ${HDS_DF_WIFI_NOI} ax88179-178a kernel-module-r8723au"
 RDEPENDS:${PN}:append:gbtrio4k = " ${HDS_DF_WIFI_NOI} ax88179-178a kernel-module-r8723au"
 # GigaBlue UHD TRIO 4K PRO (gbtrio4kpro, aceeasi masina gbmv200, GBT0112A): aceleasi liste ca Trio, deci acelasi pachet
@@ -291,9 +291,6 @@ RDEPENDS:${PN}:append:gbue4k = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} mt760
 RDEPENDS:${PN}:append:gbx34k = " ${HDS_DF_SERIAL}"
 RDEPENDS:${PN}:append:gbquad4k = " ${HDS_DF_SERIAL}"
 RDEPENDS:${PN}:append:gbue4k = " ${HDS_DF_SERIAL}"
-# MOD2212A (23.12.2026): the USB tuners of the Pro; their modules are =m in the defconfig of these two as well (same patches)
-RDEPENDS:${PN}:append:gbquad4k = " ${HDS_DF_XBOX_TDAM} ${HDS_DF_ATSC_955Q}"
-RDEPENDS:${PN}:append:gbue4k = " ${HDS_DF_XBOX_TDAM} ${HDS_DF_ATSC_955Q}"
 # Solo 3.9.6: module confirmate =m in defconfig, fara drivere pentru 4.x.
 RDEPENDS:${PN}:append:vusolo = " kernel-module-rt2800usb linux-firmware-ralink kernel-module-rtl8187 ${HDS_DF_SERIAL}"
 
@@ -320,5 +317,10 @@ RDEPENDS:${PN}:append:vuduo4klite = " ${HDS_DF_TBS5580}"
 RDEPENDS:${PN}:append:vusolo4k = " ${HDS_DF_TBS5580}"
 RDEPENDS:${PN}:append:vuultimo4k = " ${HDS_DF_TBS5580}"
 RDEPENDS:${PN}:append:vuuno4k = " ${HDS_DF_TBS5580}"
+# SIM2512A (25.12.2026): on dm900 and dm920 the closed driver has its own module named si2183, so there the one of TBS is si2183_tbs
+# (../tbs-usb-drivers/*.bbappend). Never add a machine here whose driver has a si2183.ko (dm820, dm7080, dreamone, dreamtwo, the Edision ones) without the same
+# change there: with two modules of one name the whole image 0.8.2 of 24.12 did not start. The gate for it: oe-build/poarta_module.py.
 RDEPENDS:${PN}:append:dm900 = " ${HDS_DF_TBS5580}"
 RDEPENDS:${PN}:append:dm920 = " ${HDS_DF_TBS5580}"
+PR:append:dm900 = ".hdstbs1"
+PR:append:dm920 = ".hdstbs1"
