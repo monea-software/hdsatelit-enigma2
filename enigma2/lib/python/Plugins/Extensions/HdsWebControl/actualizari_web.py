@@ -63,6 +63,8 @@ def stare(A=None):
 	rez["text_imagine_noua"] = ""
 	if r.get("stare") == A.IMAGINE_NOUA:
 		rez["text_imagine_noua"] = rez["text_stare"] if r.get("punte") else _t(A.TEXT_IMAGINE_NOUA)
+		if r.get("lista_rupta"):         # COR2412A
+			rez["text_imagine_noua"] += " " + _t(A.TEXT_SETARI_PASTRATE)
 	# 0.7.5 (JAK): previous update stuck halfway finishes via this installation, as on the TV
 	rez["text_reinstalare"] = _t(getattr(A, "TEXT_REINSTALARE", "")) if r.get("reinstalare") and \
 		r.get("stare") == A.DISPONIBILA else ""
@@ -75,9 +77,16 @@ def stare(A=None):
 	# directly saw "3 packages, %s"; the page used to replace %s, now there is nothing to replace)
 	n = len(r.get("pachete") or [])
 	rez["text_pachete"] = _pachete(n, _marime(r.get("marime"))) if n else ""
+	aceeasi = (r.get("server") or {}).get("aceeasi_versiune")
+	intrebare = "%s? %s." % (_t("Actualizează acum"), rez["text_pachete"]) if aceeasi else \
+		_t("Instalezi versiunea %s (%s)?") % ((r.get("server") or {}).get("versiune", ""), rez["text_pachete"])
 	if r.get("nota_dolby") and r.get("poate_instala"):
-		rez["intrebare_dolby"] = _t("Instalezi versiunea %s (%s)?") % (
-			(r.get("server") or {}).get("versiune", ""), rez["text_pachete"]) + " " + r["nota_dolby"]
+		rez["intrebare_dolby"] = intrebare + " " + r["nota_dolby"]
+	elif aceeasi and r.get("poate_instala"):
+		# as on the TV: without the number of the version that is already here
+		rez["intrebare_aceeasi"] = intrebare + " " + (_t("La sfârșit receptorul trebuie repornit, ca să încarce driverul nou al plăcii.")
+			if r.get("repornire_receptor") else _t("La sfârșit receptorul trebuie repornit.") if getattr(A, "_dream_oaspete", lambda: False)() else
+			_t("La sfârșit interfața trebuie repornită."))
 	if rez.get("repornire_receptor") and hasattr(A, "text_driver_nou"):
 		rez["text_repornire_receptor"] = A.text_driver_nou(A.actualizari.radacina)
 	# restart prompt (TryQuitMainloop) is on the TV: the page states it when a quick restart is not performed
@@ -204,7 +213,6 @@ def instaleaza(arg, A=None):
 		rez = stare(A)
 		rez.update({"result": False, "message": _t("Lipsește numărul actualizării văzute în pagină.")})
 		return rez
-	A.HdsPredare.de_pe_web(A.actualizari)
 	pornit = A.actualizari.instaleaza(int(n))
 	rez = stare(A)
 	rez.update({"result": bool(pornit), "message": "" if pornit else A.actualizari.mesaj})
@@ -297,7 +305,6 @@ def rapid(sesiune, A=None):
 	receiver (Components/HdsActualizari.actualizeazaRapid); the page only tracks steps. When a search or installation is
 	already in progress (or an installed update is awaiting restart), the response states this and starts nothing."""
 	A = _a(A)
-	A.HdsPredare.de_pe_web(A.actualizari)
 	pornit = A.actualizari.actualizeazaRapid(reporneste_rapid(sesiune))
 	rez = stare(A)
 	rez["result"] = bool(pornit) or rez["rezultat"].get("stare") in (A.FARA_SURSA, A.FARA_CHEIE)
@@ -675,14 +682,12 @@ function pasRapid(R, d, acum){
     R.receptor = !!(d.rezultat && d.rezultat.repornire_receptor);
     R.nota = R.receptor && d.rezultat.nota_dolby;
   }
-  // HdsPredare: the update is installed after this restart, before the interface; the page waits for it
-  if(d && d.predata){ R.predata = true; R.nota = d.mesaj; }
   var astept = R.nota || (R.receptor ? T.asteptReceptor : T.astept);
   var nerepornita = R.nota || (R.receptor ? T.repornesteReceptorNota : T.nerepornita);
   if(!d){
     if(R.pas === 3){
       R.cazut = R.cazut || acum;
-      if(acum - R.cazut > (R.predata ? 1800000 : 240000)){ return {pas: 3, rau: true, text: T.nuRevine, peste: 0}; }
+      if(acum - R.cazut > 240000){ return {pas: 3, rau: true, text: T.nuRevine, peste: 0}; }
       return {pas: 3, text: astept, peste: 3000};
     }
     R.tacere = R.tacere || acum;
@@ -732,7 +737,7 @@ function arataRapid(r){
   var l = $("pasi"); l.textContent = "";
   if(r.pas){
     var pasi = RAPID.repara ? [T.pasVerific, T.pasPun, T.pasRepornesc] :
-      [T.pasCaut, RAPID.tinta ? T.pasInstalez.replace("%s", RAPID.tinta) : T.pasInstalezFara, T.pasRepornesc];
+      [T.pasCaut, RAPID.tinta && RAPID.tinta !== RAPID.inainte ? T.pasInstalez.replace("%s", RAPID.tinta) : T.pasInstalezFara, T.pasRepornesc];
     if(RAPID.receptor){ pasi[2] = T.repornesteReceptor; }
     pasi.forEach(function(t, i){
       var n = i + 1;
@@ -773,7 +778,7 @@ function arata(d){
   var p = x.pachete || [];
   if(p.length && (x.stare === "disponibila" || x.stare === "imagine-noua")){
     rand(r, T.deInstalat, (d.text_pachete || T.pachete.replace("%d", p.length)).replace("%s", marime(x.marime)));
-    p.forEach(function(q){ rand(r, q.titlu, T.deLaLa.replace("%s", q.de_la_scurt).replace("%s", q.la_scurt), "pachet"); });
+    p.forEach(function(q){ rand(r, q.titlu, q.de_la_scurt === q.la_scurt ? q.la_scurt : T.deLaLa.replace("%s", q.de_la_scurt).replace("%s", q.la_scurt), "pachet"); });
   }
   rand(r, T.zilnic, d.zilnic ? T.pornita : T.oprita);
   if(d.repornire_singura === true || d.repornire_singura === false){ rand(r, T.repornireSingura, d.repornire_singura ? T.da : T.nu); }
@@ -861,7 +866,7 @@ $("rapid").addEventListener("click", function(){
   var nu = !!(ULTIMA && ULTIMA.repornire_singura === false);
   var plan = ULTIMA && ULTIMA.rezultat;
   if(plan && plan.repornire_receptor){
-    if(!confirm(ULTIMA.intrebare_dolby || T.intrebareReceptor.replace("%s", (plan.server || {}).versiune || ""))){ return; }
+    if(!confirm(ULTIMA.intrebare_dolby || ULTIMA.intrebare_aceeasi || T.intrebareReceptor.replace("%s", (plan.server || {}).versiune || ""))){ return; }
   } else if(nu ? !confirm(T.rapidIntrebareNu) : !confirm(T.rapidIntrebare)){ return; }
   var inainte = (ULTIMA && ULTIMA.imagine_text) || "";
   cerere("/api/updates-quick", "POST", new URLSearchParams()).then(function(d){
@@ -884,7 +889,7 @@ $("repara").addEventListener("click", function(){
 $("instaleaza").addEventListener("click", function(){
   var s = (ULTIMA && ULTIMA.rezultat && ULTIMA.rezultat.server) || {};
   var cuReceptor = !!(ULTIMA && ULTIMA.rezultat && ULTIMA.rezultat.repornire_receptor);
-  if(!confirm((ULTIMA && ULTIMA.intrebare_dolby) || (cuReceptor ? T.intrebareReceptor : T.intrebare).replace("%s", s.versiune || ""))){ return; }
+  if(!confirm((ULTIMA && (ULTIMA.intrebare_dolby || ULTIMA.intrebare_aceeasi)) || (cuReceptor ? T.intrebareReceptor : T.intrebare).replace("%s", s.versiune || ""))){ return; }
   RAPID = null;
   var q = new URLSearchParams(); q.set("actualizare", String(s.actualizare));
   trimite("/api/updates-install", q);

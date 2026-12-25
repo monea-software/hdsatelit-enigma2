@@ -149,7 +149,13 @@ def install():
 		path = os.path.join(folder, PACKAGE + ".ipk")
 		with open(path, "wb") as file:
 			package(file, entries)
-		result = subprocess.run(["opkg", "install", path])
+		try:
+			sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))      # Tools, for HdsPachete
+			from HdsPachete import cu_lista
+		except Exception:            # the package goes in as until now, opkg writes its list in place
+			def cu_lista(comanda, ruleaza):
+				return ruleaza(comanda)
+		result = cu_lista(["opkg", "install", path], subprocess.run)         # COR2412A
 		if result.returncode:
 			return result.returncode
 		status = subprocess.run(["opkg", "status", PACKAGE], stdout=subprocess.PIPE, text=True)

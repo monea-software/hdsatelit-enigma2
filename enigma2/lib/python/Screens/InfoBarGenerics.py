@@ -1404,7 +1404,8 @@ class InfoBarChannelSelection:
 		radacina = lista.lastroot
 		loc = radacina.value
 		drum = list(sl.servicePath)
-		generatie = getattr(hds_stare_numerotare_la_zi, 'versiune', 0)
+		stare['generatie'] = getattr(hds_stare_numerotare_la_zi, 'versiune', 0)
+		stare['reluari'] = 0
 		def inchide():
 			stare['oprit'] = True
 			if stare['lucrare'] is not None:
@@ -1422,7 +1423,14 @@ class InfoBarChannelSelection:
 				return
 			if sl.servicePath != drum:
 				return
-			if getattr(hds_stare_numerotare_la_zi, 'versiune', 0) != generatie:
+			acum = getattr(hds_stare_numerotare_la_zi, 'versiune', 0)
+			if acum != stare['generatie']:
+				# AS1674: the bouquets were loaded again meanwhile, as usual one second after the start: the path is looked for again, not left on the old bouquet
+				if stare['reluari'] < 10:
+					stare['reluari'] += 1
+					stare['generatie'] = acum
+					self.onClose.append(inchide)
+					cauta()
 				return
 			# First use (including CH+/-) and cancel restore both values.
 			serviciu = getattr(lista, 'lastservice', None)
@@ -1451,12 +1459,14 @@ class InfoBarChannelSelection:
 				sl.history[-1] = nou
 				if hasattr(sl, "hdsSalveazaIstoric"):
 					sl.hdsSalveazaIstoric()
-		try:
-			stare['lucrare'] = cere_cale_din_buchete(ref.toString(), radio, gata)
-		except Exception as e:
-			if inchide in self.onClose:
-				self.onClose.remove(inchide)
-			print('[InfoBar] buchetul canalului de pornire: %s' % type(e).__name__)
+		def cauta():
+			try:
+				stare['lucrare'] = cere_cale_din_buchete(ref.toString(), radio, gata)
+			except Exception as e:
+				if inchide in self.onClose:
+					self.onClose.remove(inchide)
+				print('[InfoBar] buchetul canalului de pornire: %s' % type(e).__name__)
+		cauta()
 
 	def _hdsIncercarePornire(self, index):
 		lant = self._hdsLantPornire

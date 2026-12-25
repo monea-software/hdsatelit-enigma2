@@ -24,6 +24,8 @@ class HdsIptvIncarcare(Screen):
 		self.skin = ('<screen position="%d,%d" size="%d,%d" backgroundColor="#30141a30" '
 			'flags="wfNoBorder" zPosition="8">%s</screen>') % (w-w//20-d, h-h//16-d, d, d, "".join(widgets))
 		Screen.__init__(self, session)
+		# A name of its own: a theme that still has the old box with text (HdsIptvIncarcare) would show it empty instead of the dots.
+		self.skinName = "HdsIptvIncarcarePuncte"
 		self.puncte = [Label("•") for i in range(8)]
 		for i, punct in enumerate(self.puncte):
 			self["p%d" % i] = punct
