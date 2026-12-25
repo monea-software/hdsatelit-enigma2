@@ -202,11 +202,11 @@ contact@hdsatelit.com
 | `hd51` | `hd51` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `hds-ceas-pornire` | `hds-ceas-pornire` | `v0.8.2-strat-504e12a1bfa3` | `c6c7ac3d74ab` | `504e12a1bfa3` |
 | `multibox` | `multibox` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
-| `multiboxpro` | `multiboxpro` | `v0.8.2-multiboxpro` | `b99e8ff27831` | `1dc7efe29df5` |
+| `multiboxpro` | `multiboxpro` | `v0.8.2-novaler4kpro-r2` | `1ddd1a3f7375` | `1dc7efe29df5` |
 | `multiboxse` | `multiboxse` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
 | `mutant51` | `mutant51` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `novaler4k` | `novaler4k` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
-| `novaler4kpro` | `novaler4kpro` | `v0.8.2-multiboxpro` | `b99e8ff27831` | `1dc7efe29df5` |
+| `novaler4kpro` | `novaler4kpro` | `v0.8.2-novaler4kpro-r2` | `1ddd1a3f7375` | `1dc7efe29df5` |
 | `novaler4kse` | `novaler4kse` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
 | `protek4kx2` | `protek4kx2` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `pulse4k` | `pulse4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -257,7 +257,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `71e1d2c52127404832306c662a5e68a248010ce0` |
-| `meta-local` | `4524792470ddbcc7834e7f4140662178ebd2669a` |
+| `meta-local` | `89d5a69ea6d42ee9f2306c102e5a225e107fa146` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
