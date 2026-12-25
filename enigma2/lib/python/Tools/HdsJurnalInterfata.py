@@ -38,6 +38,7 @@ process memory, so an interface that crashes or is killed loses nothing: enigma2
 power cut loses at most the last COADA_VARSTA_S of rows without errors. The complete log = the flash file, then the tail.
 """
 
+import _thread
 import atexit
 import errno
 import os
@@ -45,6 +46,7 @@ import re
 import stat
 import threading
 import time
+from collections import deque
 from functools import lru_cache
 
 
@@ -155,8 +157,63 @@ TEXT_STRAIN = "[HdsJurnalInterfata] %s nu era un fisier obisnuit (%s): mutat in 
 TEXT_FIR_REPORNIT = "[HdsJurnalInterfata] firul jurnalului era oprit (%s): pornit din nou pe aceeasi teava"
 
 
+_raspunsuri = deque()                  # answered questions whose row is not made yet
+_raspunsuriInLucru = threading.Event()
+
+
 def logDialog(dialog, action, question, answer):
-	"""Log only displayed labels, never the objects passed to the callback."""
+	"""Log only displayed labels, never the objects passed to the callback.
+	TAS2412A: this runs at OK and EXIT of every question and options list. Hiding the passwords of a text with a "/" reads the bouquets of the
+	man (HdsAsistentaControl._listaSurse; all of them the first time and after a change: 150 internet groups, 3 s on a PC with a cold
+	disk), or waits for the journal thread that reads them now with the lock taken: such a row is made on a thread. What was answered is
+	often the last proof before a crash of what the answer started, so every other row is written now, and that one leaves now its time
+	and the fact."""
+	try:
+		from Components import HdsDateFundal
+		pornita = HdsDateFundal.interfataPornita
+	except (ImportError, AttributeError):
+		pornita = False
+	if not pornita or not _raspunsuriInLucru.is_set() and not _raspunsuri and _raspunsIeftin(question) and _raspunsIeftin(answer):
+		return _scrieRaspuns(dialog, action, question, answer)
+	print("[%s] %s intrebare: raspuns dat, textul urmeaza" % (dialog, action))
+	_raspunsuri.append((dialog, action, question, answer))
+	if not _raspunsuriInLucru.is_set():
+		_raspunsuriInLucru.set()
+		try:
+			_thread.start_new_thread(_scrieRaspunsurile, ())
+		except (RuntimeError, MemoryError):
+			_raspunsuriInLucru.clear()     # the row waits for the next one
+
+
+def _raspunsIeftin(text):
+	"""The filter of the passwords reads no file and takes no lock for this one: no "/", and not long (a long one checks the bouquets too)."""
+	return not isinstance(text, (str, bytes)) or len(text) < 4096 and ("/" if isinstance(text, str) else b"/") not in text
+
+
+def _scrieRaspunsurile():
+	while True:
+		try:
+			raspuns = _raspunsuri.popleft()
+		except IndexError:
+			_raspunsuriInLucru.clear()
+			if not _raspunsuri:
+				return
+			_raspunsuriInLucru.set()     # one more came between the look and the end
+			continue
+		try:
+			_scrieRaspuns(*raspuns)
+		except Exception as e:
+			print("[HdsJurnalInterfata] raspunsul la o intrebare: %s" % type(e).__name__)
+
+
+def _asteaptaRaspunsurile(secunde):
+	"""At exit: the answer that asked for it ("Restart the interface?" Yes) is still in the journal."""
+	pana = time.monotonic() + secunde
+	while _raspunsuriInLucru.is_set() and time.monotonic() < pana:
+		time.sleep(0.01)
+
+
+def _scrieRaspuns(dialog, action, question, answer):
 	from Components.HdsAsistentaControl import mascheazaParole
 
 	def label(value, limit):
@@ -858,6 +915,7 @@ class _Captura:
 	def opreste(self):
 		if self.stop.is_set():
 			return
+		_asteaptaRaspunsurile(0.5)
 		for tinta, vechi in zip((1, 2), self.salvate):
 			try:
 				os.dup2(vechi, tinta)

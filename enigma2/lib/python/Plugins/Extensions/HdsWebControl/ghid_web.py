@@ -505,8 +505,9 @@ def _cache_epg(C):
 	return eEPGCache.getInstance()
 
 
-def grila(argumente_, C=None, S=None, epg=None, acum=None, E=None, GL=None):
-	"""GET /api/guide-grid -> (cod, corp)."""
+def grila(argumente_, C=None, S=None, epg=None, acum=None, E=None, GL=None, nav=None):
+	"""GET /api/guide-grid -> (cod, corp). WEB2312A: `nav`, as the route gives it to each reading; without it every request ended in an
+	error and the page /graphical-guide stayed empty."""
 	C = _c(C)
 	E = _epg(E)
 	S = _sursa(S)
@@ -537,7 +538,7 @@ def grila(argumente_, C=None, S=None, epg=None, acum=None, E=None, GL=None):
 	marcaje = GL.marcajeTemporizatoare(timers)
 	from Components.HdsGhidStil import dinTema, oraSeara
 	stil = dinTema()
-	refCurenta = _ref_acum(None)[0]
+	refCurenta = _ref_acum(nav)[0]
 	canale = []
 	in_lucru = 0
 	for n, (cheie, ref, nume) in enumerate(felie):

@@ -33,7 +33,8 @@
 #   /api/extensions-stop same; stops opkg only after one minute without response POST
 #   /api/extensions-download-list opkg update POST
 #   /api/extensions-search-files?network=0|1 searches for .ipk files on stick, disk, memory (or on
-#   network) POST /api/extensions-upload?name=<name>.ipk file from browser in /tmp, at most 16 MiB,
+#   network); pas=mai goes on with a search that did not get to the end
+#   POST /api/extensions-upload?name=<name>.ipk file from browser in /tmp, at most 16 MiB,
 #   raw bytes POST /api/extensions-open?plugin=<n>&name=<name> installed extension opens on
 #   TV (like OK) POST /api/extensions-order?step=up|down|start|hide&id=<Extensions/Folder> moves or hides
 #   a plugin in Installed POST /api/extensions-order?step=show shows hidden plugins again (like MENU on
@@ -249,7 +250,11 @@ def _actualizeazaFisiere(M):
 	semn = M.L.semnLocuriFisiere()
 	local = cautari["local"]
 	if semn != _SEMN_FISIERE[0] and (local is None or local.gata):
-		M.P.cautare_ipk()
+		if getattr(local, "mai", False):
+			# like on TV: a list that is not complete keeps what it has
+			M.P.mai_cauta_ipk(M.P.TIMP_CAUTARE_IPK)
+		else:
+			M.P.cautare_ipk()
 		_SEMN_FISIERE[0] = semn
 		cautari = _cautariFisiere(M)
 	return cautari
@@ -269,6 +274,8 @@ def _stareCautari(M, cautari):
 		"lent": lent(loc) or lent(ret),
 		"gasite": len(gata_loc.fisiere) if gata_loc is not None else None,
 		"taiate": bool(gata_loc is not None and gata_loc.taiat),
+		# the search did not get to the end: the button that goes on (the row on TV) and why
+		"mai": {"titlu": P.text_mai_cauta(), "nota": gata_loc.text_oprita()} if getattr(gata_loc, "mai", False) else None,
 		"retea_gasite": len(gata_ret.fisiere) if gata_ret is not None else None,
 		"locuri_retea": list(gata_loc.locuri_retea) if gata_loc is not None else [],
 	}
@@ -577,7 +584,8 @@ def stare(arg, M, catalog, date=None):
 		"gol": (L.textGolDisponibile(catalog) if fila == "disponibile" else "") or _textGol(fila, cauta, conf.surse, cf, L),
 		"lista": lista,
 		"surse": len(conf.surse),
-		"mod_sigur": date["mod_sigur"] if fila == "instalate" else "",
+		# COR2412A: and what a power cut stopped (the same line of the page)
+		"mod_sigur": " ".join(x for x in (date["mod_sigur"], P.text_intrerupta(catalog)) if x) if fila == "instalate" else "",
 		"opkg": date["opkg"],
 		"repornire_ceruta": date["restart"] or bool(lucrare and (lucrare["rezultat"] or {}).get("repornire")),
 		"avertismente": date["avertismente"],
@@ -672,6 +680,8 @@ def _textGol(fila, cauta, surse, cf, L):
 		if cf["in_curs"] or cf["niciuna"]:
 			return _t("Se caută fișiere .ipk pe stick, pe disc și în /tmp.") + (" " + _t("Un stick sau un disc răspunde greu.")
 				if cf["lent"] else "")
+		if cf.get("mai"):
+			return cf["mai"]["nota"]
 		return _t(L.TEXT_FARA_FISIERE)
 	if not surse:
 		return _t("No extension source is configured. Add one from Extension sources.")
@@ -1144,6 +1154,9 @@ def cautaFisiere(arg, request, M):
 		return {"result": True, "message": _t("Se caută și în rețea. Lista se poate folosi între timp.")}
 	if cautari["local"] is not None and not cautari["local"].gata:
 		return _refuz(_t("Căutarea fișierelor rulează încă."))
+	if arg.get("pas") == "mai":
+		P.mai_cauta_ipk()
+		return {"result": True, "message": _t("Se caută fișiere .ipk pe stick, pe disc și în /tmp.")}
 	P.cautare_ipk()
 	if _FISIERE["retea"] is not None and (cautari["retea"] is None or cautari["retea"].gata) and \
 			_FISIERE["local"] is not None and _FISIERE["local"].locuri_retea:
@@ -1556,6 +1569,7 @@ __STIL_PAGINI__
     <p class="nota" id="fisiereText"></p>
     <div class="butoane">
       <button type="button" id="cautaFisiere">Caută din nou</button>
+      <button type="button" id="cautaMai" class="principal ascuns"></button>
       <button type="button" id="cautaRetea" class="ascuns">Caută și în rețea</button>
     </div>
     <p class="nota" id="locuriRetea"></p>
@@ -1719,12 +1733,14 @@ function arataFisiere(d){
   if(d.fila !== "fisiere"){ return; }
   var t = [];
   if(cf.in_curs){ t.push("Se caută fișiere .ipk pe stick, pe disc și în /tmp."); }
-  else if(cf.gasite !== null){ t.push("Fișiere .ipk de pe stick, de pe disc și din /tmp" + (cf.retea_gasite !== null ? " și din rețea" : "") + (cf.taiate ? ", cele mai noi " + cf.gasite : "") + "."); }
+  else if(cf.gasite !== null){ t.push("Fișiere .ipk de pe stick, de pe disc și din /tmp" + (cf.retea_gasite !== null ? " și din rețea" : "") + (cf.taiate && !cf.mai ? ", cele mai noi " + cf.gasite : "") + "."); if(cf.mai){ t.push(cf.mai.nota); } }
   if(cf.retea_in_curs){ t.push("Se caută în rețea; lista se poate folosi între timp."); }
   else if(cf.retea_gasite !== null){ t.push(cf.retea_gasite ? cf.retea_gasite + " găsite în rețea." : "Niciun fișier .ipk în rețea."); }
   if(cf.lent){ t.push("Un loc răspunde greu."); }
   $("fisiereText").textContent = t.join(" ");
-  $("cautaFisiere").disabled = cf.in_curs;
+  $("cautaFisiere").disabled = $("cautaMai").disabled = cf.in_curs;
+  $("cautaMai").classList.toggle("ascuns", !cf.mai);
+  $("cautaMai").textContent = cf.mai ? cf.mai.titlu : "";
   $("cautaRetea").classList.toggle("ascuns", !cf.locuri_retea.length);
   $("cautaRetea").disabled = cf.retea_in_curs;
   $("cautaRetea").textContent = cf.retea_gasite !== null ? "Caută din nou în rețea" : "Caută și în rețea";
@@ -1916,6 +1932,7 @@ $("imagine").addEventListener("click", function(){ if(IMAGINE){ location.href = 
 $("opreste").addEventListener("click", function(){ cuConfirmare("/api/extensions-stop", new URLSearchParams(), dupa); });
 $("sursaOpreste").addEventListener("click", function(){ trimite("/api/extensions-source-stop", new URLSearchParams()); });
 $("cautaFisiere").addEventListener("click", function(){ trimite("/api/extensions-search-files", new URLSearchParams()); });
+$("cautaMai").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("pas", "mai"); trimite("/api/extensions-search-files", q); });
 $("cautaRetea").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("retea", "1"); trimite("/api/extensions-search-files", q); });
 $("ipkFisier").addEventListener("change", function(){
   var camp = this, f = camp.files && camp.files[0];
