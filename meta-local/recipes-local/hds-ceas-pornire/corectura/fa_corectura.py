@@ -7,7 +7,10 @@ It is the next revision of hds-ceas-pornire (2.7 KB, all models, asks for the im
 alone to who has 0.8.2. In WSL, with the build's own Python (the compiled files are the ones of the small models: hds-nand-mica.py of the layer):
 
   bash fa_corectura.sh <the package before any correction, .ipk> <old commit> <new commit> <name, like 0.8.2-2> <revision, like r0.cor2> <output folder> \
-       [<other commits a receiver may have, by commas> <stari.json of PUB2112A/cor2/stari_fisiere.py>]
+       [<other commits a receiver may have, by commas> <stari.json of PUB2112A/cor2/stari_fisiere.py> [<path on the receiver>=<file> ...]]
+
+<path>=<file>: one more state that a script may be replaced from, put there by another package of ours (the bridge of H8.2H Plus puts its own hds-actualizare-intrerupta.py at
+every update that does not fit in the memory; correction 2 did not know it and refused, 25.12.2026).
 
 The states a file may be replaced from are the ones of the old commit and of the other commits (images made again, the correction before). stari.json has the same files read from the
 roots of the images we gave: every one of them must be a known state, otherwise nothing is made. The correction may bring new files, files that are not Python and enigma2.sh (as the
@@ -166,7 +169,7 @@ def confrunta(tabel, cale):
         sys.exit('OPRIT: corectura ar refuza receptoarele acestea')
 
 
-def main(ipk, imagine, vechi, nou, nume, revizie, nand, iesire, altele='', stari=''):
+def main(ipk, imagine, vechi, nou, nume, revizie, nand, iesire, altele='', stari='', *in_plus):
     vechi, nou = [git(imagine, 'rev-parse', x + '^{commit}').decode().strip() for x in (vechi, nou)]
     altele = [git(imagine, 'rev-parse', x + '^{commit}').decode().strip() for x in altele.split(',') if x]
     cai = {}
@@ -213,6 +216,14 @@ def main(ipk, imagine, vechi, nou, nume, revizie, nand, iesire, altele='', stari
                     x['variante'].append({'sursa': c + '.' + v, 'nou': {'suma': suma(b), 'mod': mod}, 'vechi': [{'suma': suma(inlocuieste(o, s))} for o in V[f]]})
                     randuri.append((c + '.' + v, b, mod))
         fisiere.append(x)
+    for r in in_plus:
+        c, p = r.split('=', 1)
+        x = [x for x in fisiere if x['cale'] == c and x.get('nou') and 'pyc' not in x['nou'] and not x.get('variante')]
+        with open(p, 'rb') as f:
+            s = {'suma': suma(f.read())}
+        if len(x) != 1 or s in x[0]['vechi'] or s['suma'] == x[0]['nou']['suma']:
+            sys.exit('OPRIT: starea in plus %s nu e a unui script din corectura, sau e deja stiuta' % c)
+        x[0]['vechi'].append(s)
     tabel = {'format': 2, 'nume': nume, 'baza': nume.split('-')[0], 'imagine_veche': vechi, 'imagini_vechi': altele, 'imagine': nou, 'fisiere': fisiere}
     if stari:
         confrunta(tabel, stari)

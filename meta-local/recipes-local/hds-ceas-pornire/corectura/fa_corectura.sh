@@ -8,5 +8,5 @@ PY=$(primul "$B"/*/tmp/work/*/*/*/recipe-sysroot-native/usr/bin/python3-native/p
 SR=${PY%/usr/bin/python3-native/python3}; T=$(mktemp -d /var/tmp/hds-corectura.XXXX); trap 'rm -rf "$T"' EXIT
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'
 cp "$A/../../../files/hds-nand-mica.py" "$T/"
-[ $# = 6 ] || [ $# = 8 ] || { sed -n '5,12p' "$A/fa_corectura.py"; exit 2; }
-PYTHONNODEBUGRANGES=1 PYTHONDONTWRITEBYTECODE=1 "$LD" --library-path "$(dirname "$LD"):$SR/usr/lib:$SR/lib" "$PY" "$A/fa_corectura.py" "$1" "$I" "$2" "$3" "$4" "$5" "$T/hds-nand-mica.py" "$6" "${7:-}" "${8:-}"
+[ $# = 6 ] || [ $# -ge 8 ] || { sed -n '5,12p' "$A/fa_corectura.py"; exit 2; }
+PYTHONNODEBUGRANGES=1 PYTHONDONTWRITEBYTECODE=1 "$LD" --library-path "$(dirname "$LD"):$SR/usr/lib:$SR/lib" "$PY" "$A/fa_corectura.py" "$1" "$I" "$2" "$3" "$4" "$5" "$T/hds-nand-mica.py" "$6" "${7:-}" "${8:-}" "${@:9}"

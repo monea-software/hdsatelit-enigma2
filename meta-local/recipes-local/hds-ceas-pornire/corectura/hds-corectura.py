@@ -124,7 +124,7 @@ def scrie(continut, tinta, mod):
 
 
 def aplica(radacina='/', dosar=DOSAR):
-    """True when everything is in place now, None when a file is not one the correction knows (it will not be, until it changes), False when it may go next time"""
+    """True when everything is in place now, None when a file is not one the correction knows, False when it could not be put"""
     d = os.path.join(radacina, dosar.lstrip('/'))
     with open(os.path.join(d, 'tabel.json'), encoding='utf-8') as f:
         tabel = json.load(f)
@@ -273,9 +273,9 @@ def main(argv, radacina='/'):
     except Exception as e:        # a correction never stops an update or a start
         jurnal('nimic schimbat (%s: %s)' % (type(e).__name__, e))
         semn, rez = '', False
-    # put, or refused because a file is somebody else's: not asked again until enigma2-hdsatelit is installed again. Anything else (no room, files cut by a
-    # power cut) is tried at the next starts too
-    if rez or rez is None and semn:
+    # put: not asked again until enigma2-hdsatelit is installed again. Anything else (a file that is somebody else's, no room, files cut by a power cut) is tried at the
+    # next starts too, PORNIRI times: a file changed only for the time of an update (the bridge of H8.2H Plus, .132, 25.12.2026) must not leave the receiver without repairs
+    if rez:
         tine_minte(radacina, semn)
     elif '--pornire' in argv:
         numar = os.path.join(d, 'porniri')

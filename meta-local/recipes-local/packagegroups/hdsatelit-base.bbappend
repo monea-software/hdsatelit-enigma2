@@ -51,12 +51,10 @@ RDEPENDS:${PN}:append:sf8008m = " ${HDS_WIFI_OCTAGON} firmware-rtk8822cbtusb"
 # MACHINE_EXTRA_RRECOMMENDS): il cerem aici, altfel Wi-Fi-ul intern nu porneste.
 RDEPENDS:${PN}:append:sx88v2 = " ${HDS_WIFI_OCTAGON} firmware-uwe5621"
 RDEPENDS:${PN}:append:sx988 = " ${HDS_WIFI_OCTAGON}"
-# Uclan Ustym 4K S2 OTT X (ustym4ks2ottx, MDD1912B 19.12.2026; linux-uclan 4.4.176, CONFIG_TUN=m: kernel-module-tun of
-# hdsatelit-base.bb stays): USB Wi-Fi as on the Octagon family. uclan-hisi.inc only RECOMMENDS firmware-uwe5621 for this
-# machine; neither ustym4ks2ottx-hiko-20230804 nor the defconfig has a UWE5621 driver (checked 19.12.2026), but the package is
-# in HDS_VENDOR_PACHETE_INCHISE[ustym4ks2ottx] and in the vendor catalog, so it is asked for here (as on sx88v2), so that the
-# vendor gate never depends on a recommendation being followed.
-RDEPENDS:${PN}:append:ustym4ks2ottx = " ${HDS_WIFI_OCTAGON} firmware-uwe5621"
+# Qviart OG 2S 4K (OGS1712A, 17.12.2026; kernel linux-qviart 4.4.176, defconfig = sx88v2: CONFIG_TUN=m, so kernel-module-tun
+# of hdsatelit-base.bb stays). USB Wi-Fi as on the Octagon family; the board package has no internal Wi-Fi driver (no
+# uwe5621 modules in og2s4k-hiko-20230804), so no firmware-uwe5621 is asked for here.
+RDEPENDS:${PN}:append:og2s4k = " ${HDS_WIFI_OCTAGON}"
 #
 # Uclan Ustym 4K PRO (ustym4kpro, geamanul lui SF8008): nucleul linux-uclan are CONFIG_TUN=m (defconfig ustym4kpro), deci
 # kernel-module-tun din hdsatelit-base.bb ramane (ca pe V20). Wi-Fi USB ca pe SF8008 MINI: imaginile facute pentru
@@ -147,10 +145,6 @@ RDEPENDS:${PN}:append:gbx34k = " kernel-module-nandsim"
 # CONFIG_MTD_NAND_NANDSIM=m, iar masinile au trasatura omb (OpenMultiboot), ca Vu+ 4K
 RDEPENDS:${PN}:append:dm900 = " kernel-module-nandsim"
 RDEPENDS:${PN}:append:dm920 = " kernel-module-nandsim"
-# SIM2512A (25.12.2026): the driver of the USB tuner TBS 5580, in the image through hdsatelit-drivere-feed, comes this way also to the receivers that are updated
-# from the menu (hdsatelit-base is in the feed, that metapackage is not). A recommendation: a feed without it does not stop the update.
-RRECOMMENDS:${PN}:append:dm900 = " tbs-usb-bridge-5580"
-RRECOMMENDS:${PN}:append:dm920 = " tbs-usb-bridge-5580"
 # Vu+ Duo 4K Lite (VU1): vuplus-ddbootup (meta-vuplusde, numai Recommends acolo) scrie la pornire boxtype, vumodel si
 # model (driverul nu le da) si porneste afisajul (lcd/mode 1, /dev/dbox/lcd0); garda de model si afisajul color au nevoie de el
 RDEPENDS:${PN}:append:vuduo4klite = " vuplus-ddbootup"
@@ -200,7 +194,8 @@ RDEPENDS:${PN}:append:sf8008 = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:append:sf8008m = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:append:ustym4kpro = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:append:gbtrio4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
-RDEPENDS:${PN}:append:gbtrio4kpro = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
+# Qviart OG 2S 4K (OGS1712A): every module of both lists is =m in the og2s4k defconfig (checked one by one)
+RDEPENDS:${PN}:append:og2s4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 # Amiko Viper 4K (V10): nucleul face si mt7601u (CONFIG_MT7601U=m), ca familia Octagon
 RDEPENDS:${PN}:append:viper4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
 # Viper 4K V20, V30, Protek 4K X2 (u57) si V40 (u571): asix, cdc-ether, cdc-ncm si dm9601 sunt in nucleu, iar rndis-host,
@@ -415,6 +410,9 @@ HDS_WIFI_VANDUTE = "rtl8821au rtl88x2bu rtl88xxau usb-modeswitch usb-modeswitch-
 RDEPENDS:${PN}:append:sf8008 = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:sf8008m = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:ustym4kpro = " ${HDS_WIFI_VANDUTE}"
+# Qviart OG 2S 4K (OGS1712A): the public image of the machine (OE-Alliance 6.0, 16.12.2026) has rtl8821au and rtl88xxau
+# built for 4.4.176; the root ext4 is 1 GiB (IMAGE_ROOTFS_SIZE rule for 624288)
+RDEPENDS:${PN}:append:og2s4k = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:gbtrio4k = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:gbtrio4kpro = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:viper4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
