@@ -45,26 +45,6 @@
    "package": "maxytec-recovery-multiboxpro",
    "reason": "Pachet numai de deploy, fara fisiere in rootfs: do_deploy din reteta OE-Alliance. Inventarul gol se verifica din nou prin --acoperire dupa prima constructie.",
    "files": []
-  },
-  {
-   "package": "firmware-dvb-fe-si2168",
-   "reason": "firmware public Silicon Labs Si2168/Si2141/Si2158 (pachetul OE-Alliance firmware-dvb-fe-si2168, nemodificat), adus de hdsatelit-drivere-feed pentru stickurile USB DVB-T2/C (TBS 5580 si altele); exclus din catalog la lansarea 0.8.1 (FIN1412A, Novaler pe 4.4.35, ca TBS 5580 in b8429037b6), fixarea sumelor in catalog in 0.8.2 (TODO)",
-   "files": [
-    "/lib/firmware/dvb-demod-si2168-02.fw",
-    "/lib/firmware/dvb-demod-si2168-a20-01.fw",
-    "/lib/firmware/dvb-demod-si2168-a30-01.fw",
-    "/lib/firmware/dvb-demod-si2168-b40-01.fw",
-    "/lib/firmware/dvb-demod-si2168-d60-01.fw",
-    "/lib/firmware/dvb-tuner-si2141-a10-01.fw",
-    "/lib/firmware/dvb-tuner-si2158-a20-01.fw"
-   ]
-  },
-  {
-   "package": "firmware-dvb-fe-tda10071",
-   "reason": "firmware public NXP TDA10071 (pachetul OE-Alliance firmware-dvb-fe-tda10071, nemodificat), adus de hdsatelit-drivere-feed pentru stickurile USB DVB-S2; exclus din catalog la lansarea 0.8.1 (FIN1412A, Novaler pe 4.4.35, ca TBS 5580 in b8429037b6), fixarea sumelor in catalog in 0.8.2 (TODO)",
-   "files": [
-    "/lib/firmware/dvb-fe-tda10071.fw"
-   ]
   }
  ],
  "sources": [

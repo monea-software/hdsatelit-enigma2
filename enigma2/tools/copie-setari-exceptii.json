@@ -77,7 +77,6 @@
   "/etc/hdsatelit-model": "al imaginii (modelul si baza imaginii, din constructie); numai citit",
   "/etc/opkg/hdsatelit-feed.conf": "sursa publica a actualizarilor, din pachetul hdsatelit-feed al imaginii; de la 0.7.9 (UNF9) baza din adrese o rescrie trecerea pe feedul unic (HdsActualizari.rescrie_baza_feedului), a imaginii, nu a omului",
   "/etc/opkg/hdsatelit-proba-feed.conf": "canalul de proba al actualizarilor, pus de trusa (scripturi/pune-feed-proba.sh) numai pe receptoarele HD Satelit; nu se muta pe alt receptor printr-o copie",
-  "/etc/opkg/hdsatelit-testeri-feed.conf": "feedul separat al testerilor din versiunile vechi; nu mai exista (24.12.2026), imaginea il sterge la pornire (HdsActualizari.fara_feedul_testerilor)",
   "/etc/hds-instalare.id": "numarul aleator al instalarii pentru numaratoarea anonima (0.7.9, UNF9; HdsActualizari.numar_instalare): anume in afara copiei, altfel doua receptoare ar avea acelasi numar",
   "/home/root/.netrc": "parola canalului de proba al actualizarilor, pusa de trusa: copia nu ia parole (ca /etc/shadow)",
   "/etc/hdsatelit-vpn": "numele si parola contului VPN, cheile WireGuard si fisierele serverelor: anume in afara copiei (datele de acces nu pleaca din receptor); dupa un flash se importa din nou",

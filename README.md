@@ -51,13 +51,11 @@ From here on, the page is about the source code: what is in this repository and 
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
-| `android-mirror/` | HD Satelit Mirror, the app for Android TV and Google TV: its source and how to build it ([README](android-mirror/README.md)) |
 
-The branch `main` has the newest published code of the image and, in `meta-local/`, the build layers of all the published
-models together, each file at its newest version. The git tree of the `enigma2/` folder is `4aec0724e60836ff5e2821628a8f7e9b88898106`,
-the same as the one that was built (`git rev-parse HEAD:enigma2`). Every published build has its own tag, with exactly
-the files it was made from. The table [Published models and variants](#published-models-and-variants),
-at the end of this page, says which tag belongs to which model: to build a model exactly as it was published, start from its tag and from the README there.
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `71e1d2c52127404832306c662a5e68a248010ce0`,
+the same as the one that was built (`git rev-parse HEAD:enigma2`).
+Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
+at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
 
 ## Building
 
@@ -114,7 +112,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-25 19:43:33 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2026-12-25 16:04:15 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`
@@ -154,7 +152,7 @@ The HD Satelit components `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hds
 (decision of 23.10.2026). The recipes of version 0.8.2 still say `LICENSE = "CLOSED"`; this is corrected in the
 next version. Likewise, the note in [enigma2/README.md](enigma2/README.md) that the HDSatelit skin is "declared closed
 for now" no longer applies: the skin, in `skin/` and in `enigma2/HDSatelit/`, is under the GPLv2.
-The closed files brought in by `ssv6051-firmware` and `hk1rboxr1-ddr` belong to the chip manufacturers. They are not under the
+The closed files brought in by `hk1rboxr1-ddr` belong to the chip manufacturers. They are not under the
 GPLv2: they are used as they are, without source code.
 
 "Enigma" and "Dreambox" are trademarks of Dream Property GmbH. HD Satelit is an independent project, not affiliated
@@ -203,13 +201,13 @@ contact@hdsatelit.com
 | `h9se` | `h9se` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `hd51` | `hd51` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
 | `hds-ceas-pornire` | `hds-ceas-pornire` | `v0.8.2-strat-504e12a1bfa3` | `c6c7ac3d74ab` | `504e12a1bfa3` |
-| `multibox` | `multibox` | `v0.8.2-multiboxse` | `b99e8ff27831` | `c50f6f02cd85` |
+| `multibox` | `multibox` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
 | `multiboxpro` | `multiboxpro` | `v0.8.2-multiboxpro` | `b99e8ff27831` | `1dc7efe29df5` |
-| `multiboxse` | `multiboxse` | `v0.8.2-multiboxse` | `b99e8ff27831` | `c50f6f02cd85` |
+| `multiboxse` | `multiboxse` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
 | `mutant51` | `mutant51` | `v0.8.1-strat-7d9b7017bb21` | `f378e3981e2e` | `7d9b7017bb21` |
-| `novaler4k` | `novaler4k` | `v0.8.2-multiboxse` | `b99e8ff27831` | `c50f6f02cd85` |
+| `novaler4k` | `novaler4k` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
 | `novaler4kpro` | `novaler4kpro` | `v0.8.2-multiboxpro` | `b99e8ff27831` | `1dc7efe29df5` |
-| `novaler4kse` | `novaler4kse` | `v0.8.2-multiboxse` | `b99e8ff27831` | `c50f6f02cd85` |
+| `novaler4kse` | `novaler4kse` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
 | `protek4kx2` | `protek4kx2` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `pulse4k` | `pulse4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `pulse4kmini` | `pulse4kmini` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -258,8 +256,8 @@ contact@hdsatelit.com
 
 | Directory | Git tree |
 |---|---|
-| `enigma2` | `4aec0724e60836ff5e2821628a8f7e9b88898106` |
-| `meta-local` | `b6f28f5c23db62b5a9d12bf43cf72935604d79ce` |
+| `enigma2` | `71e1d2c52127404832306c662a5e68a248010ce0` |
+| `meta-local` | `4524792470ddbcc7834e7f4140662178ebd2669a` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

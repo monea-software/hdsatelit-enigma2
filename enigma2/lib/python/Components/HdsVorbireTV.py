@@ -391,10 +391,10 @@ def sursaDvb(pid, adapter, demux, ts):
 
 
 def tvStins():
-	"""the TV is off, seen through the HDMI driver, and /ecran open nowhere (Components/HdsStandbyTv); False when it cannot be known"""
+	"""the TV is off, seen through the HDMI driver (Components/HdsStandbyTv); False when it cannot be known"""
 	try:
 		from Components import HdsStandbyTv
-		return bool(HdsStandbyTv.nimeniNuSeUita())
+		return bool(HdsStandbyTv.tvStins())
 	except Exception:
 		return False
 

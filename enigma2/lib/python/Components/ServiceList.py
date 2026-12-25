@@ -70,15 +70,6 @@ def refs_inregistrate(nav=None):
 	return tuple(sorted(rez))
 
 
-
-def __getattr__(nume):
-	"""getTextBoundarySize: ThamerNavyBlue takes it from this module, where other images import it; without it the information bar was not made."""
-	if nume == "getTextBoundarySize":
-		from Tools.TextBoundary import getTextBoundarySize
-		return getTextBoundarySize
-	raise AttributeError("module %r has no attribute %r" % (__name__, nume))
-
-
 class ServiceList(HTMLComponent, GUIComponent):
 	MODE_NORMAL = 0
 	MODE_FAVOURITES = 1
