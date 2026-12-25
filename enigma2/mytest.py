@@ -2044,11 +2044,6 @@ def _hdsIncheieSesiunea(session):
 		HdsPaznic.incepePasiiIesirii()
 	except Exception as e:
 		print("[mytest] semnul iesirii:", e)
-	# CONT2: the voices stop first, so aplay closes the sound output by itself until the interface is gone
-	import sys
-	sunetVoce = sys.modules.get("Components.HdsSunetVoce")
-	if sunetVoce is not None:
-		sunetVoce.laIesire()
 	# Finish profile IO and its main-thread callbacks before final settings saves.
 	# This does not restart the reactor or dispatch unrelated events at shutdown.
 	from Components import HdsTasteRapide

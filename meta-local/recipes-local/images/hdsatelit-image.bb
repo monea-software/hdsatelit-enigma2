@@ -288,8 +288,10 @@ HDS_VENDOR_PACHETE_INCHISE[dm900] = "dreambox-dvb-modules-dm900 dreambox-dvb-mod
 HDS_VENDOR_PACHETE_INCHISE[dm920] = "dreambox-dvb-modules-dm920 dreambox-dvb-modules-dm920-lcd dreambox-dvb-modules-dm920-stb-core firmware-mn8847x flash-scripts libvc5dream libvc5driver tpmd"
 # Dreambox Two si One (DMT0312A/DRB0412A, catalog MOD0512A 05.12.2026): referinta din surse (pregateste-vendor-dreambox.py,
 # sursele aduse de bitbake -c fetch in coada CNS0412A), --acoperire la prima constructie
-HDS_VENDOR_PACHETE_INCHISE[dreamtwo] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core flash-scripts meson-mali tpmd"
-HDS_VENDOR_PACHETE_INCHISE[dreamone] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core flash-scripts meson-mali tpmd"
+# DTU1812A (18.12.2026): Dreambox One/Two join HDS_XBOX_MASINI, so hdsatelit-tunere-usb brings the closed firmware-mn8847x
+# into the image; its catalog entry is the one of dm900 (allarch, same recipe and package).
+HDS_VENDOR_PACHETE_INCHISE[dreamtwo] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core firmware-mn8847x flash-scripts meson-mali tpmd"
+HDS_VENDOR_PACHETE_INCHISE[dreamone] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core firmware-mn8847x flash-scripts meson-mali tpmd"
 # Dreambox DM520 (DMB0312A/DRB0412A 04.12.2026): referinta din surse (pregateste-vendor-dreambox.py), --acoperire la prima constructie
 HDS_VENDOR_PACHETE_INCHISE[dm520] = "dreambox-dvb-modules-dm520 dreambox-dvb-modules-dm520-stb-core dreambox-secondstage-dm520 firmware-rtl8192cu flash-scripts libvc5dream tpmd"
 HDS_VENDOR_PACHETE_INCHISE[gbquad4kpro] = "firmware-aic8800d80 firmware-mn8847x gb-v3ddriver-gb7252pro gigablue-platform-util-gb7252pro"
@@ -1643,6 +1645,14 @@ IMAGE_PREPROCESS_COMMAND:append = " hds_data_fisiere_imagine "
 HDS_PYC_IMAGINE_TOOL := "${THISDIR}/files/hds-pyc-imagine.py"
 do_image[file-checksums] += "${HDS_PYC_IMAGINE_TOOL}:True"
 do_image[depends] += "python3-native:do_populate_sysroot"
+# RBX2212A (22.12.2026): mkfs.ext4 (SD card images, recovery disk.img) brings every file newer than SOURCE_DATE_EPOCH (2011-04-05) down to it,
+# after the .pyc headers got the 2018-03-09 of the sources: at the first start from ext4 all the 1510 enigma2 modules were compiled again.
+# The sources take SOURCE_DATE_EPOCH before the headers are made, so the date is the same in ext4, UBIFS and rootfs.tar.bz2. Not through
+# REPRODUCIBLE_TIMESTAMP_ROOTFS: that one also gives /etc/timestamp (the clock at the first start) and the Installed-Time of opkg.
+hds_data_surse_python() {
+	find ${IMAGE_ROOTFS}${libdir}/enigma2/python ${IMAGE_ROOTFS}${libdir}/python3* -name '*.py' -type f -print0 | xargs -0 -r touch -d @${SOURCE_DATE_EPOCH}
+}
+IMAGE_PREPROCESS_COMMAND:append = " hds_data_surse_python "
 IMAGE_PREPROCESS_COMMAND:append = " hds_pyc_imagine "
 python hds_pyc_imagine () {
     import subprocess
@@ -1660,6 +1670,27 @@ python hds_pyc_imagine () {
     bb.note(iesire.stdout)
     if iesire.returncode:
         bb.fatal('hds-pyc-imagine: raman surse Python care s-ar compila pe receptor:\n%s' % iesire.stdout[-2000:])
+}
+
+# MOD2212A (22.12.2026): the same check on the FINISHED archives. --verifica above sees the root folder, before the partitions are made; mke2fs then wrote
+# SOURCE_DATE_EPOCH on every file of the ext4 (card images of the TV boxes, disk.img of the recovery archives) and all the modules were compiled at the first
+# start from them. files/hds-pyc-ext4.py takes the Python folders out of each ext4 with their dates; archives with tar, UBI or JFFS2 are passed over.
+HDS_PYC_EXT4_TOOL := "${THISDIR}/files/hds-pyc-ext4.py"
+do_image_complete[file-checksums] += "${HDS_PYC_EXT4_TOOL}:True ${HDS_PYC_IMAGINE_TOOL}:True"
+do_image_complete[depends] += "python3-native:do_populate_sysroot e2fsprogs-native:do_populate_sysroot"
+do_image_complete[postfuncs] += "hds_pyc_finit"
+python hds_pyc_finit () {
+    import glob, subprocess
+    nume = d.getVar('IMAGE_NAME')
+    fisiere = sorted(glob.glob(d.getVar('DEPLOY_DIR_IMAGE') + '/' + nume + '*.zip')) + sorted(
+        f for t in ('zip', 'wic', 'ext4') for f in glob.glob(d.getVar('IMGDEPLOYDIR') + '/' + nume + '*.' + t))
+    if not fisiere:
+        return
+    iesire = subprocess.run([d.getVar('STAGING_BINDIR_NATIVE') + '/python3-native/python3', '-W', 'ignore', d.getVar('HDS_PYC_EXT4_TOOL')] + fisiere,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, env=dict(os.environ, T=d.getVar('T')))
+    bb.note(iesire.stdout)
+    if iesire.returncode:
+        bb.fatal('hds-pyc-ext4: Python modules that the receiver would compile at its first start:\n%s' % iesire.stdout[-2000:])
 }
 
 # Runs at the end of IMAGE_CMD of the machine's image type, after the machine code has closed the zip and removed
