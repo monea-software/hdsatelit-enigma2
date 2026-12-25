@@ -16,7 +16,6 @@ Probe XBD2 8/8; C++ ARM BUN frontend.cpp si hdsvtuner.cpp (sintaxa).
 14/15, eticheta istorica de provenienta lipseste si pe HEAD.
 Fara bitbake, receptoare ori confirmare de receptie DVB-T2 reala.
 
-Co-Authored-By: ChatGPT (codex)
 ---
  lib/dvb/frontend.cpp  | 21 +++++++++++++++++++--
  lib/dvb/frontend.h    |  1 +

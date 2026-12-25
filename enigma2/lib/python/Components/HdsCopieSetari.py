@@ -4266,28 +4266,85 @@ def _fisier_iptv(rel):
 		rel.lower().endswith((".m3u", ".m3u8")))
 
 
+# ACD2212A (24.12.2026; Eduard saw a list with 53 empty countries out of 71): without the user's Yes only IPTV accounts and lists stay in the
+# copy: the image's own IPTV application and the bouquets written by IPTV players. Radio, the streams the user put in his bouquets, Legal Online
+# TV and DVB-I always come back. The rule before took every row with a direct address out of every bouquet and left the titles.
+BUCHETE_PLAYERE = ("hdsiptv", "bouquetmakerxtream_", "jedimakerxtream_", "jmx_", "suls_iptv_", "e2m3u2bouquet", "xstreamity", "m3uiptv", "vavoo_")
+BUCHET_LEGAL = "userbouquet.legal_online_tv.tv"
+# an address with an account in it: http://host/live/user/password/12.ts, http://host/user/password/12, ...?username=..&password=.., a portal's MAC.
+# A camera or a server in the house (rtsp, private addresses) is the user's own, also with a password.
+_ADRESA_CONT = re.compile(rb"https?://(?!(?:[^/@]*@)?(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|localhost\b))[^/]+/(?:(?:live|movie|series|timeshift)/[^/]+/[^/]+/|[^/:?]+/[^/:?]+/\d+(?:\.ts)?(?::|$)|[^:]*[?&](?:username|user|login|mac|play_token)=)")
+
+
+def _servicii_buchet(date):
+	"""The channels of a bouquet, lower case, addresses readable; without titles and links to other bouquets."""
+	for line in date.splitlines():
+		if re.match(rb"#SERVICE:?\s+(?!1:(?:64|320|832|7):)\S", line):
+			yield line[8:].lstrip(b" :").lower().replace(b"%3a", b":").replace(b"%2f", b"/")
+
+
+def _buchet_de_player(rel, date):
+	"""A whole bouquet written by an IPTV player: by its name, or only internet channels and more than half with an account in the address."""
+	nume = rel.partition(".")[2].lower()
+	if not rel.startswith(("userbouquet.", "subbouquet.")) or rel == BUCHET_LEGAL or nume.startswith(("favourites.", "lastscanned.")):
+		return False
+	if nume.startswith(BUCHETE_PLAYERE):
+		return True
+	n = cont = 0
+	for ref in _servicii_buchet(date or b""):
+		if b"://" not in ref:
+			return False
+		n += 1
+		cont += _ADRESA_CONT.search(ref) is not None
+	return n > 2 and cont * 2 > n
+
+
 def _fara_iptv(rel, date, eliminate=()):
-	"""Keep DVB services and markers, including those in mixed bouquets."""
-	if _fisier_iptv(rel) or rel in eliminate:
+	"""Everything except IPTV accounts and lists, or None for a file which is one. A title left without any channel goes with its channels; in the
+	list of Legal Online TV a title without channels is always a leftover (copies made after the rule of 16.12 already have them)."""
+	if _fisier_iptv(rel) or rel in eliminate or (rel.endswith((".tv", ".radio")) and _buchet_de_player(rel, date)):
 		return None
 	if not rel.endswith((".tv", ".radio")) or not date:
 		return date
-	out = bytearray()
+	out = []
+	titlu = None		# [position in out, a channel stayed, a channel left] of the title in force
 	skip = False
+
+	def incheie():
+		if titlu and not titlu[1] and (titlu[2] or rel == BUCHET_LEGAL):
+			del out[titlu[0]:]
 	for line in date.splitlines(True):
 		if line.startswith(b"#SERVICE"):
 			ref = line[8:].lstrip(b" :").lower()
-			skip = (b'userbouquet.hdsiptv.' in ref or b'subbouquet.hdsiptv_' in ref or
-				re.search(rb":(?:https?|rtmps?|rtsp|udp|rtp|srt)(?:%3a|:)(?:/|%2f){2}", ref) is not None)
-			if not skip and eliminate and b'from bouquet "' in ref:
-				target = line.split(b'"', 2)[1].decode("utf-8", "surrogateescape")
-				skip = target in eliminate
+			if ref.startswith(b"1:64:"):
+				incheie()
+				# the last row of the list without Streamlink is a note, not a country
+				titlu, skip = [len(out), rel == BUCHET_LEGAL and ref.startswith(b"1:64:ffff:"), False], False
+			else:
+				skip = b"bouquet.hdsiptv" in ref or b"://127.0.0.1:8897/tv/" in ref.replace(b"%3a", b":")
+				if not skip and eliminate and b'from bouquet "' in ref:
+					target = line.split(b'"', 2)[1].decode("utf-8", "surrogateescape")
+					skip = target in eliminate
+				if titlu:
+					titlu[2 if skip else 1] = True
 			if skip:
 				continue
 		elif skip and line.startswith(b"#DESCRIPTION"):
 			continue
-		out.extend(line)
-	return bytes(out)
+		out.append(line)
+	incheie()
+	return b"".join(out)
+
+
+def _canale_ramase(intreg, date):
+	"""True when channels stay in the copy (for the message); a title without channels that goes is nothing lost."""
+	return date is None or sum(1 for _r in _servicii_buchet(intreg)) != sum(1 for _r in _servicii_buchet(date))
+
+
+def _setare_iptv(valoare, eliminate):
+	"""The last channel or bouquet watched (config.tv, config.radio) belongs to what stays in the copy."""
+	v = valoare.lower().replace("%3a", ":").replace("%2f", "/")
+	return "hdsiptv" in v or "://127.0.0.1:8897/tv/" in v or any(n.lower() in v for n in eliminate) or _ADRESA_CONT.search(v.encode("utf-8", "surrogateescape")) is not None
 
 
 def _citeste_cerere(cale):
@@ -4415,7 +4472,7 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None, cu_iptv
 		if rel in ("bouquets.tv", "bouquets.radio"):
 			return
 		rest = _fara_iptv(rel, date)
-		if rest != date and rest is not None and not re.search(rb"^#SERVICE\s+\d+:(?!64:|832:)", rest, re.M):
+		if rest is None or (rest != date and not re.search(rb"^#SERVICE\s+\d+:(?!64:|832:)", rest, re.M)):
 			eliminate.add(rel)
 	if cu_iptv:
 		eroare = _parcurge(arh_setari, _permis_setari)
@@ -4532,7 +4589,7 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None, cu_iptv
 					except (ValueError, KeyError, TypeError, AttributeError):
 						iptv["surse"] = 1
 				intreg, date = date, _fara_iptv(rel_filtru, date, eliminate)
-				if date != intreg and rel_filtru.startswith("userbouquet.") and not _fisier_iptv(rel_filtru):
+				if rel_filtru.startswith("userbouquet.") and not _fisier_iptv(rel_filtru) and date != intreg and _canale_ramase(intreg, date):
 					iptv["buchete"].add(rel_filtru)
 				if date is None:
 					return
@@ -4592,8 +4649,7 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None, cu_iptv
 			if not cu_iptv:
 				settings_copie = "".join("%s=%s\n" % (k, v) for k, v in _perechi(settings_copie)
 					if not k.startswith(("config.plugins.hdsiptv.", "config.plugins.hds_iptv."))
-					and not (k.startswith(("config.tv.", "config.radio.")) and
-						("hdsiptv" in v or re.search(r"(?:https?|rtsp)(?:%3a|:)//", v, re.I))))
+					and not (k.startswith(("config.tv.", "config.radio.")) and _setare_iptv(v, eliminate)))
 			if portabil:
 				settings_copie = setari_portabile(settings_copie)
 			acum_text = _text_settings_de_pe_disc(rad)
@@ -4969,10 +5025,9 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None, cu_iptv
 		nota = Nota.N_("Listele și conturile IPTV din copie nu s-au pus la loc. Le pui din %s > %s > %s > %s: alegi copia, apeși "
 			"„Pune la loc” și răspunzi Da la întrebarea despre IPTV.", Nota.N_("Menu"), Nota.N_("Settings"),
 			Nota.N_("Software & Firmware"), Nota.N_("Copia setărilor"))
-		if motiv != "cerere":
-			# From the menu the user has just answered No to this very question. Second place: the window shows only the first
-			# three, and the reinstallation queue stays above.
-			note.insert(min(1, len(note)), nota)
+		# Always, also after a No from the menu (the coordinator, 24.12.2026: nothing is left out in silence). Second place: the window shows
+		# only the first three, and the reinstallation queue stays above.
+		note.insert(min(1, len(note)), nota)
 	_sincronizeaza()
 	rez["ok"] = bool(pus)
 	rez["incheiata"] = True

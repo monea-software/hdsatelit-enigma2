@@ -15,5 +15,9 @@ KCFLAGS:append:u55 = " -mlong-calls"
 PR:append = ".hdszer1"
 EXTRA_OEMAKE:append = " CONFIG_RTW_DEBUG=n"
 
+# NOK1212A: module recompilate pentru ABI-ul Novaler 4.4.176.
+PR:append:multibox = ".nok44176"
+PR:append:multiboxpro = ".nok44176"
+PR:append:multiboxse = ".nok44176"
 
 require recipes-local/hds-mv200/abi.inc

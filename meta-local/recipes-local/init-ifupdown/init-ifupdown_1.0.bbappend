@@ -14,11 +14,6 @@ SRC_URI:append:sf8008m = " file://hds-networking"
 # identic cu cel SF8008 (md5 016779d9...), deci acelasi hds-networking.
 SRC_URI:append:sx88v2 = " file://hds-networking"
 SRC_URI:append:sx988 = " file://hds-networking"
-# Qviart OG 2S 4K (OGS1712A): OE-Alliance has no init script of its own for og2s4k (the generic one), while its driver has
-# /proc/stb/power/wol (hi-dvb.ko og2s4k-hiko-20230804) like the SF8008; hds-networking gives it the network in the background
-# and the WOL check at shutdown of the SF8008 script.
-SRC_URI:append:og2s4k = " file://hds-networking"
-PR:append:og2s4k = ".hds1"
 PR:append:sf8008 = ".hds1"
 PR:append:sf8008m = ".hds1"
 PR:append:sx88v2 = ".hds1"
@@ -106,8 +101,4 @@ do_install:append() {
 			bbnote "networking: scriptul masinii nu are ifup -a singur la start; ramane cum e"
 		fi
 	fi
-}
-
-do_install:append:og2s4k() {
-	install -m 0755 ${UNPACKDIR}/hds-networking ${D}${sysconfdir}/init.d/networking
 }

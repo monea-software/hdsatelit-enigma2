@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # SPK0512A (05.12.2026), pasul C.2 pentru Galaxy Innovations S 8120 (masina spark): nucleul 2.6.32.81_stm24_0217, modulele
 # lui si firmware-ul coprocesoarelor ST, BINARE, din imaginea de pe receptorul testerului (copia NAND a imaginii lui).
-# De ce binar (a doua parere, R/SPK0512A/R-C1-mai-simplu-openrouter.md): driverele ST (player2, stmfb, multicom) merg numai
+# De ce binar: driverele ST (player2, stmfb, multicom) merg numai
 # pe nucleul STLinux 2.6.32, care se compileaza numai cu gcc 4.9.4; modulele nu depind de biblioteca C, deci userspace-ul
 # musl al nostru vorbeste cu ele prin ioctl, ca la DM800HD (recipes-dm800/linux).
 # Fisierele NU sunt in depozit: stau in dosarul local HDS_SPARK_BIN_DIR (in WSL ~/oe/hds-binare/spark-gis8120, pe E:),
