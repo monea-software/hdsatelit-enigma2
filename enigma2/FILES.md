@@ -20,11 +20,11 @@ source tree is only a copy of the files and cannot regenerate the list, but ever
 | 1. Unchanged from the enigma2 base | 383 |
 | 2. Modified from the enigma2 base | 547 |
 | 3. Added from other sources | 489 |
-| 4. Added by HD Satelit / Monea Software | 2261 |
-| Total files in this tree | 3680 |
+| 4. Added by HD Satelit / Monea Software | 2256 |
+| Total files in this tree | 3675 |
 | Removed from the enigma2 base | 242 |
 
-Group 3 holds 24 files with "origin not recorded"; group 4 holds 1447 source files with our copyright line and 814 pictures,
+Group 3 holds 24 files with "origin not recorded"; group 4 holds 1443 source files with our copyright line and 813 pictures,
 fonts, data, build and documentation files.
 
 ## How the added files are sorted
@@ -290,9 +290,9 @@ fonts, data, build and documentation files.
 - `copie-setari-exceptii.json`: origin not recorded.
 - `verifica-recuperare-h8.py`: origin not recorded; license named in the header: GPL-2.0-only.
 
-## 4. Added by HD Satelit / Monea Software (2261)
+## 4. Added by HD Satelit / Monea Software (2256)
 
-### Source files with our copyright line (1447)
+### Source files with our copyright line (1443)
 
 - **`./`** (1): `boxbranding.py`
 - **`HDSatelit/`** (3): `bootlogo_osd.py`, `hds_bootlogo.py`, `skin.xml`
@@ -327,7 +327,7 @@ fonts, data, build and documentation files.
 - **`lib/python/Plugins/Extensions/HdsImportSetari/`** (3): `Makefile.am`, `__init__.py`, `plugin.py`
 - **`lib/python/Plugins/Extensions/HdsLcdTv/`** (4): `Makefile.am`, `__init__.py`, `lcdtv.py`, `plugin.py`
 - **`lib/python/Plugins/Extensions/HdsNavigator/`** (13): `Makefile.am`, `__init__.py`, `campuri.py`, `ecrane.py`, `hds-hbbtv.js`, `intrare_cam.py`, `lansator.py`, `memorie.py`, `pagina_pastrata.py`, `plugin.py`, `qr.py`, `setari.py`, `youtube-tv.js`
-- **`lib/python/Plugins/Extensions/HdsWebControl/`** (173): `Makefile.am`, `__init__.py`, `accel_web.py`, `acces_conditionat_web.py`, `acces_extern.py`, `acces_ssh_web.py`, `acces_web.py`, `actualizare_web.py`, `actualizari_web.py`, `afisaj_panou_web.py`, `afisaj_tableta_web.py`, `afisaj_web.py`, `ajutor_web.py`, `alimentare_web.py`, `antena_web.py`, `aparate_web.py`, `aplicatii_tv_web.py`, `aplicatii_web.py`, `asistenta_web.py`, `asociere.py`, `aspect_web.py`, `betatester_web.py`, `bluetooth_web.py`, `cadru_web.py`, `calibration_web.py`, `calitate_imagine_web.py`, `canal_info_web.py`, `canale_web.py`, `captura_sigura.py`, `cauta_setari_web.py`, `cautare_web.py`, `ceas_web.py`, `ci_web.py`, `cititor_web.py`, `completari_web.py`, `copie_imagine_web.py`, `copie_setari_web.py`, `cron_web.py`, `culegere_canale_web.py`, `culori_web.py`, `dab_usb_web.py`, `dabt2_web.py`, `descarcare_subtitrari_web.py`, `despre_film_web.py`, `disc_web.py`, `diseqc_web.py`, `dublaj_web.py`, `ecran.js`, `ecran_mirror_web.py`, `ecran_negru_web.py`, `ecran_pornire_web.py`, `ecran_web.py`, `editor_canale_web.py`, `egalizator_web.py`, `extensii_web.py`, `filme_seriale_web.py`, `filme_web.py`, `fisiere_core.py`, `fisiere_pagina.py`, `fisiere_web.py`, `flux_transcodare_web.py`, `font_interfata_web.py`, `forum_web.py`, `ftp_web.py`, `functii_imagine_web.py`, `galerie_sigle_web.py`, `ghid_internet_web.py`, `ghid_web.py`, `grila_derulare_web.py`, `hds-player.js`, `hds-sunet.js`, `hds-worker.js`, `https_web.py`, `imagine_online_web.py`, `informatii_tabel_web.py`, `informatii_web.py`, `infrared_web.py`, `internet_web.py`, `intrari_web.py`, `iptv_clasic_web.py`, `jurnal_web.py`, `jurnale_sistem_web.py`, `licente_web.py`, `limba_interfata_web.py`, `limbi_web.py`, `liste_internet_web.py`, `locuri_retea_web.py`, `margini_web.py`, `marime_text_web.py`, `media_web.py`, `meniu_comun_web.py`, `meniu_pagini_web.py`, `meniu_web.py`, `mod_sigur_web.py`, `montare_web.py`, `mouse-ecran.js`, `mouse_web.py`, `mozaic_web.py`, `navigator_web.py`, `noutati_sateliti_web.py`, `oarba_web.py`, `observator_intrare.py`, `ocr_limbi_web.py`, `osd_flux.py`, `osd_strat.py`, `parental_web.py`, `partea_doua_web.py`, `pasi_decriptare_web.py`, `paza_model_web.py`, `paznic_web.py`, `piconuri_web.py`, `piste.py`, `player.js`, `playlisturi_web.py`, `plugin.py`, `portal_web.py`, `porturi_web.py`, `procesor_web.py`, `quadpip_web.py`, `radio_live_web.py`, `radio_online_web.py`, `radio_web.py`, `receptoare_locale.py`, `recuperare_web.py`, `reglaje_imagine_web.py`, `resetare_web.py`, `retea_privata_web.py`, `retea_web.py`, `retea_wifi_web.py`, `rute_amanate.py`, `rute_vechi.py`, `scanare_import_web.py`, `scanare_liste_web.py`, `scanare_web.py`, `screensaver_web.py`, `servere_media_web.py`, `servicii_native_web.py`, `setari_copie_web.py`, `setari_deschise_web.py`, `setari_web.py`, `sloturi_web.py`, `sport_azi_web.py`, `standby_tv_web.py`, `stare_retea_web.py`, `stocare_web.py`, `subtitrari_film_web.py`, `subtitrari_web.py`, `sunet_web.py`, `tailscale_web.py`, `tasta_tinuta.py`, `telecomenzi_web.py`, `teletext_web.py`, `tema_export.py`, `tema_tv_web.py`, `temporizatoare_web.py`, `terminal_web.py`, `traducere_configurare_web.py`, `traducere_hbbtv_web.py`, `traducere_pagini.py`, `traducere_subtitrari_web.py`, `tv_web.py`, `unelte_retea_web.py`, `ventilator_web.py`, `vezi_live_web.py`, `video_web.py`, `volum_intarziere_web.py`, `vorbire_web.py`, `vpn_furnizori_web.py`, `vpn_nord_web.py`, `vpn_web.py`, `vremea_web.py`, `youtube_web.py`, `zerotier_web.py`
+- **`lib/python/Plugins/Extensions/HdsWebControl/`** (169): `Makefile.am`, `__init__.py`, `accel_web.py`, `acces_conditionat_web.py`, `acces_extern.py`, `acces_ssh_web.py`, `acces_web.py`, `actualizare_web.py`, `actualizari_web.py`, `afisaj_panou_web.py`, `afisaj_tableta_web.py`, `afisaj_web.py`, `ajutor_web.py`, `alimentare_web.py`, `antena_web.py`, `aparate_web.py`, `aplicatii_tv_web.py`, `aplicatii_web.py`, `asistenta_web.py`, `asociere.py`, `aspect_web.py`, `betatester_web.py`, `bluetooth_web.py`, `cadru_web.py`, `calibration_web.py`, `calitate_imagine_web.py`, `canal_info_web.py`, `canale_web.py`, `captura_sigura.py`, `cauta_setari_web.py`, `cautare_web.py`, `ceas_web.py`, `ci_web.py`, `cititor_web.py`, `completari_web.py`, `copie_imagine_web.py`, `copie_setari_web.py`, `cron_web.py`, `culegere_canale_web.py`, `culori_web.py`, `dab_usb_web.py`, `dabt2_web.py`, `descarcare_subtitrari_web.py`, `despre_film_web.py`, `disc_web.py`, `diseqc_web.py`, `dublaj_web.py`, `ecran_negru_web.py`, `ecran_pornire_web.py`, `editor_canale_web.py`, `egalizator_web.py`, `extensii_web.py`, `filme_seriale_web.py`, `filme_web.py`, `fisiere_core.py`, `fisiere_pagina.py`, `fisiere_web.py`, `flux_transcodare_web.py`, `font_interfata_web.py`, `forum_web.py`, `ftp_web.py`, `functii_imagine_web.py`, `galerie_sigle_web.py`, `ghid_internet_web.py`, `ghid_web.py`, `grila_derulare_web.py`, `hds-player.js`, `hds-sunet.js`, `hds-worker.js`, `https_web.py`, `imagine_online_web.py`, `informatii_tabel_web.py`, `informatii_web.py`, `infrared_web.py`, `internet_web.py`, `intrari_web.py`, `iptv_clasic_web.py`, `jurnal_web.py`, `jurnale_sistem_web.py`, `licente_web.py`, `limba_interfata_web.py`, `limbi_web.py`, `liste_internet_web.py`, `locuri_retea_web.py`, `margini_web.py`, `marime_text_web.py`, `media_web.py`, `meniu_comun_web.py`, `meniu_pagini_web.py`, `meniu_web.py`, `mod_sigur_web.py`, `montare_web.py`, `mouse-ecran.js`, `mouse_web.py`, `mozaic_web.py`, `navigator_web.py`, `noutati_sateliti_web.py`, `oarba_web.py`, `observator_intrare.py`, `ocr_limbi_web.py`, `osd_strat.py`, `parental_web.py`, `partea_doua_web.py`, `pasi_decriptare_web.py`, `paza_model_web.py`, `paznic_web.py`, `piconuri_web.py`, `piste.py`, `player.js`, `playlisturi_web.py`, `plugin.py`, `portal_web.py`, `porturi_web.py`, `procesor_web.py`, `quadpip_web.py`, `radio_live_web.py`, `radio_online_web.py`, `radio_web.py`, `receptoare_locale.py`, `recuperare_web.py`, `reglaje_imagine_web.py`, `resetare_web.py`, `retea_privata_web.py`, `retea_web.py`, `retea_wifi_web.py`, `rute_amanate.py`, `rute_vechi.py`, `scanare_import_web.py`, `scanare_liste_web.py`, `scanare_web.py`, `screensaver_web.py`, `servere_media_web.py`, `servicii_native_web.py`, `setari_copie_web.py`, `setari_deschise_web.py`, `setari_web.py`, `sloturi_web.py`, `sport_azi_web.py`, `standby_tv_web.py`, `stare_retea_web.py`, `stocare_web.py`, `subtitrari_film_web.py`, `subtitrari_web.py`, `sunet_web.py`, `tailscale_web.py`, `tasta_tinuta.py`, `telecomenzi_web.py`, `teletext_web.py`, `tema_export.py`, `tema_tv_web.py`, `temporizatoare_web.py`, `terminal_web.py`, `traducere_configurare_web.py`, `traducere_hbbtv_web.py`, `traducere_pagini.py`, `traducere_subtitrari_web.py`, `tv_web.py`, `unelte_retea_web.py`, `ventilator_web.py`, `vezi_live_web.py`, `video_web.py`, `volum_intarziere_web.py`, `vorbire_web.py`, `vpn_furnizori_web.py`, `vpn_nord_web.py`, `vpn_web.py`, `vremea_web.py`, `youtube_web.py`, `zerotier_web.py`
 - **`lib/python/Plugins/Extensions/HdsWebControl/tv-wasm/`** (2): `construieste-decodor-wasm.sh`, `hdsdec.c`
 - **`lib/python/Plugins/Extensions/PicturePlayer/`** (1): `ui.py`
 - **`lib/python/Plugins/Extensions/WebkitHbbTV/`** (2): `__init__.py`, `hbbtv.py`
@@ -343,7 +343,7 @@ fonts, data, build and documentation files.
 - **`tests/`** (3): `hds_dream_data_probe.py`, `test_nof2112a_constructie.py`, `test_tab1412a_tabel_informatii.py`
 - **`tools/`** (19): `file_origins.py`, `hds-actualizare-intrerupta.py`, `hds-blindscan.c`, `hds-cam-tranzitie.c`, `hds-migra-cai-fat.py`, `hds-nume-local`, `hds-nume-local.py`, `hds-pornire-stick.c`, `hds-proba-driver.py`, `hds-proba-zap.py`, `hds-raport.sh.in`, `hds-rezerva-ecran.py`, `hds-rezerva-litere.py`, `hds-rezerva.sh.in`, `hds-rezolvare-ipv4.c`, `hds-wifi-reporneste.py`, `hds_dvb_ioctl.py`, `novalerffm.c`, `verifica-copie-setari.py`
 
-### Pictures, fonts, data, build and documentation files of our folders (814)
+### Pictures, fonts, data, build and documentation files of our folders (813)
 
 - **`./`** (4): `.gitattributes`, `CREDITS`, `FILES.md`, `README.md`
 - **`HDSatelit/`** (6): `hds_rc.png`, `hds_rc_glow_colors.png`, `hds_rc_glow_dpad.png`, `hds_rc_glow_ok.png`, `picon_default.png`, `prev.png`
@@ -384,7 +384,7 @@ fonts, data, build and documentation files.
 - **`lib/python/Hds/DabT2/dab/date/`** (1): `frecvente.json`
 - **`lib/python/Hds/DabT2/t2/date/`** (2): `frecvente.json`, `radio30w.json`
 - **`lib/python/Plugins/`** (1): `README.md`
-- **`lib/python/Plugins/Extensions/HdsWebControl/`** (2): `README.md`, `ecran-texte.jsonl`
+- **`lib/python/Plugins/Extensions/HdsWebControl/`** (1): `README.md`
 - **`lib/python/Plugins/Extensions/HdsWebControl/tv-wasm/`** (1): `decodoare.txt`
 - **`lib/python/Screens/`** (1): `README.md`
 - **`lib/service/`** (1): `README.md`

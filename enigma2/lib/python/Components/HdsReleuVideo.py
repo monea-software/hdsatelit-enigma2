@@ -279,14 +279,12 @@ def _instaleaza(porneste):
 	"""On installation thread: opkg install python3-yt-dlp (with opkg update and a second attempt if the first fails)."""
 	print("[HdsReleuVideo] yt-dlp lipseste: il instalez din feed (%s)" % PACHET_YTDLP)
 	try:
-		from Components.HdsPachete import cu_lista
-
-		def instaleaza():         # COR2412A
-			return cu_lista(["opkg", "install", PACHET_YTDLP], lambda a: porneste(a, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)).returncode == 0
-		ok = instaleaza()
+		r = porneste(["opkg", "install", PACHET_YTDLP], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+		ok = r.returncode == 0
 		if not ok:
 			porneste(["opkg"] + _argumenteUpdate(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-			ok = instaleaza()
+			r = porneste(["opkg", "install", PACHET_YTDLP], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+			ok = r.returncode == 0
 	except Exception as e:
 		print("[HdsReleuVideo] instalarea yt-dlp: %s" % e)
 		ok = False

@@ -2116,9 +2116,9 @@ def applySingleAttribute(guiObject, desktop, attrib, value, scale = ((1,1),(1,1)
 		elif attrib == 'size':
 			guiObject.resize(parseSize(value, scale))
 		elif attrib == 'title':
-			guiObject.setTitle(_(value) if value else "")          # gettext gives the header of the catalogue for an empty text
+			guiObject.setTitle(_(value))
 		elif attrib == 'text':
-			guiObject.setText(_(value) if value else "")
+			guiObject.setText(_(value))
 		elif attrib == 'font':
 			guiObject.setFont(parseFont(value, scale))
 		elif attrib == 'headerFont' and hasattr(guiObject, "setHeaderFont"):
@@ -3522,7 +3522,7 @@ def _citesteTemaInEtape(screen, skin, names, desktop):
 				w.widget = ePixmap
 			elif w_tag in ("eRectangle", "rectangle"):
 				# skin-urile straine: un dreptunghi plin (culoare, degrade, colturi rotunjite); la noi o eticheta fara text
-				w.widget = getattr(modules.get("enigma"), "eRectangle", eLabel)
+				w.widget = eLabel
 			else:
 				raise SkinError("unsupported element <%s>" % w_tag)
 

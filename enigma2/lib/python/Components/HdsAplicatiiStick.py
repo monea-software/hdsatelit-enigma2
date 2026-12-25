@@ -1031,8 +1031,7 @@ def dupaPachete(rad=None, ruleaza=None):
 		if not program:
 			r["nereusite"].append(n)
 			continue
-		from Components.HdsPachete import cu_lista
-		cod = cu_lista([program, "configure", n], lambda a: (ruleaza or _ruleaza)(a, 600), rad or "/")         # COR2412A
+		cod = (ruleaza or _ruleaza)([program, "configure", n], 600)
 		(r["configurate"] if cod == 0 else r["nereusite"]).append(n)
 	r["in_afara"] = fisiereInAfara(rad=rad)
 	return r

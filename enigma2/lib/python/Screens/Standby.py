@@ -29,14 +29,10 @@ def stergeStandbyDinCoada():
 	receiver SF8008, 11.11.2026: an OK after 12 minutes). Returns how many requests it removed."""
 	try:
 		from Tools import Notifications
-		import sys
-		etapa = sys.modules.get("Components.HdsEtapaPornire")
-		vechi = []
-		# also the one the boot stage has not given back yet
-		for coada in (Notifications.notifications, etapa.notificariTinute() if etapa is not None else []):
-			for n in [n for n in coada if n[1] is Standby]:
-				coada.remove(n)
-				vechi.append(n)
+		vechi = [n for n in Notifications.notifications if n[1] is Standby]
+		for n in vechi:
+			if n in Notifications.notifications:
+				Notifications.notifications.remove(n)
 	except Exception as e:
 		print("[Standby] coada notificarilor: %r" % e)
 		return 0

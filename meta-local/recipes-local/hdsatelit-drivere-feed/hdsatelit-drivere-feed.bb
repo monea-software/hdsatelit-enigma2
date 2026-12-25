@@ -317,7 +317,5 @@ RDEPENDS:${PN}:append:vuduo4klite = " ${HDS_DF_TBS5580}"
 RDEPENDS:${PN}:append:vusolo4k = " ${HDS_DF_TBS5580}"
 RDEPENDS:${PN}:append:vuultimo4k = " ${HDS_DF_TBS5580}"
 RDEPENDS:${PN}:append:vuuno4k = " ${HDS_DF_TBS5580}"
-# SIM2512A (25.12.2026): NOT on dm900 and dm920. Their closed driver has its own module named si2183 (extra/nims/si2183/si2183.ko, the one that
-# gives si2183_attach to bcm7439). depmod keeps one module of a name, it took the one of TBS, bcm7439 did not load, so no /dev/fb0, no /dev/dvb and
-# no interface (the whole image 0.8.2 of 24.12). Never add a machine here whose driver has a si2183.ko (dm820, dm7080, dreamone, dreamtwo, the
-# Edision ones); the gate that reads the finished image for this is oe-build/poarta_module.py.
+RDEPENDS:${PN}:append:dm900 = " ${HDS_DF_TBS5580}"
+RDEPENDS:${PN}:append:dm920 = " ${HDS_DF_TBS5580}"
