@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+// Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+// XCONN X-CYBER (Amlogic S905X3, 4 GB): a GT Media GTX Combo board. Written by HD Satelit (AML1312A, 13.12.2026) as a
+// difference over the GTX Combo device tree of the OE-A kernel (oe-alliance-kernels/linux-amlogic). The differences were
+// found with unelte/stb/compara_dts.py between our GT Combo dtb, the GTX Combo dts and the public X-CYBER dts of the
+// X-CYBER image layers (no declared licence; it is the GTX Combo tree with their changes, NOT proven to be factory
+// firmware). The board values here are theirs, rewritten by us as a difference; to be confirmed on the factory firmware.
+// As GTX Combo: CEC, the CPU and VDDCPU tables, the card reader, the LED, openvfd off (from the included dts).
+// Unlike GTX Combo: no tm1637 display, no remote LED, no fan and no record indicator; the SD card and the internal
+// Ethernet (ethmac) on; no antenna supply; 4 GB; the XCONN wake keys.
+#include "sm1_s905x3_gtxcombo.dts"
+
+/ {
+	model = "XCONN X-CYBER";
+	compatible = "xconn,x-cyber", "gtmedia,gtx-combo", "amlogic, g12a";
+	coreelec-dt-id = "sm1_s905x3_xcyber";
+
+	/* 4 GB; heap-ul framebufferului ramane sub 2 GB (adresa lui trece printr-un int pe 32 de biti) */
+	memory@00000000 {
+		linux,usable-memory = <0x0 0x0 0x0 0xf5000000>;
+	};
+
+	reserved-memory {
+		heap-fb {
+			alloc-ranges = <0x0 0x0 0x0 0x80000000>;
+		};
+	};
+
+	dvb-extern {
+		/* tunerul de cablu m88tc6k e numai in dts-ul GT Combo de pe ramura 5.15.196-gtcombo; in nucleul GTX (fdb52ec)
+		 * nu exista, deci aici liniile nu schimba nimic (sunt pentru proba pe sursele gtcombo) */
+		/delete-property/ tuner_num;
+		/delete-property/ fe0_tuner0;
+		/delete-property/ tuner0_name;
+		/delete-property/ tuner0_i2c_adap;
+		/delete-property/ tuner0_i2c_addr;
+		/delete-property/ tuner0_xtal;
+		/delete-property/ tuner0_xtal_cap;
+	};
+
+	/* intrarea paralela a demodulatorului de satelit: ca in firmware-ul X-CYBER (GTX Combo are 0x800) */
+	dvb-demux {
+		ts1_control = <0x0>;
+	};
+
+	/delete-node/ front-panel;
+	/delete-node/ record-indicator;
+	/delete-node/ cooling-fan;
+
+	gpioleds {
+		/delete-node/ remote-led;
+	};
+
+	/* tastele de pornire: cele doua ale telecomenzilor XCONN (NEC 0x449b si 0x03) inaintea celor GT Media */
+	ir_wakeup_key {
+		key_num = <13>;
+		wakeup_key = <0xf40b9b44 0x0 0x74 0xee11fc03 0x0 0x74
+			0xba45bd02 0x0 0x74 0xef10fe01 0x0 0x74 0xef10fb04 0x0 0x74 0xf20dfe01 0x0 0x74
+			0xe51afb04 0x0 0x74 0xde217788 0x0 0x74 0x3ac5bd02 0x1 0x85 0xb8477788 0x0 0x66
+			0x9b647788 0x0 0xbc 0x8f707788 0x0 0x1de 0x9c637788 0x0 0xbb>;
+	};
+};
+
+/* X-CYBER are cititor de card SD si mufa RJ45 pe Ethernetul intern */
+&sd_emmc_b {
+	status = "okay";
+};
+
+&ethmac {
+	status = "okay";
+};
+
+&amhdmitx {
+	vend_data {
+		vendor_name = "XCONN";
+		product_desc = "X-CYBER";
+	};
+};

@@ -541,6 +541,8 @@ def _fondDala(stare, procent, latime, inaltime):
 
 
 class HdsExtensii(Screen, HelpableScreen):
+	# made only from code: a theme of its own (HDS-Laguna, HDS-Onix) has no row for it, and the screen was taken for a broken one at every opening
+	hdsListeOptionale = ("grila",)
 	# reserve for a skin without the HdsExtensii screen (the HDSatelit skin has a complete one)
 	skin = """
 	<screen name="HdsExtensii" position="center,center" size="1200,660" title="Extensii">
@@ -565,6 +567,9 @@ class HdsExtensii(Screen, HelpableScreen):
 
 	# last list download (automatic, blue, or from the web page), for the entire session:
 	# HdsExtensiiLucru.STATE['ultima_descarcare']
+
+	fisiereMai = ''                # why the list of files may be incomplete ('' = everything was read): the row that goes on with the search
+	locuriRamase = ()              # the places not read to the end
 
 	def __init__(self, session, fila='instalate', cautare='', fel=''):
 		Screen.__init__(self, session)
@@ -591,7 +596,9 @@ class HdsExtensii(Screen, HelpableScreen):
 		self.decalajFile = 0
 		self.pozitii = {}              # tab id -> last selected row
 		self._selectieInstalate = None
+		self._instalateGata = None
 		self.randuri = []
+		self._tinute = (None, None, {})
 		self.filaDinaintea = fila if self.cautare else None
 		self.descarca = None           # IpkgComponent of the list download, while running
 		self.liniiDescarcare = []
@@ -918,7 +925,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		else:
 			ic, titlu, _sub, insigna, culori, _mic = self._descriereRand(fel, obj, extra)
 		ix, iy, il, ih = a['icoana']
-		png = icoanaRand(fel, obj, ic, 88, ih)
+		png = self._icoanaRand(fel, obj, ic, 88, ih)
 		if png is not None:
 			pw, ph = _marime_pixmap(png)
 			scara = min(1.0, float(il) / pw, float(ih) / ph) if pw and ph else 0
@@ -1002,6 +1009,9 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._verificaLocuriFisiere()
 		self._descarcaAutomat()
 		self.timerSchimbari.start(PAS_SCHIMBARI, False)
+		text = P.text_intrerupta(catalog, tv=True)      # COR2412A: once, what a power cut stopped
+		if text:
+			self.session.open(MessageBox, text, type=MessageBox.TYPE_INFO)
 
 	def _recitesteCatalog(self, gata=None):
 		"""The same safe inventory even after an action, without disk reads in the callback."""
@@ -1203,8 +1213,10 @@ class HdsExtensii(Screen, HelpableScreen):
 		file = []
 		if self.cautare:
 			file.append(('cautare', '„%s”' % self.cautare, len(self._randuriCautare())))
+		# TAS2412A: the same rows are shown next by _arataFila; made here once, not once for their number and once more for the list
+		self._instalateGata = L.randuriInstalate(self.catalog, self.pluginuri, plugins)
 		numar = len(self.fisiere or ()) + len(self.fisiereRetea or ()) if self.fisiere is not None else None
-		file += L.file(self.catalog, L.nrInstalate(self.catalog, self.pluginuri, plugins), numar)
+		file += L.file(self.catalog, L.nrInstalate(self.catalog, self.pluginuri, plugins, self._instalateGata), numar)
 		# Feed sources opens with the green key and disappears on exit.
 		if self.surseDeschise or idCurent == 'surse':
 			file.append(L.filaSurse(self.catalog))
@@ -1230,11 +1242,16 @@ class HdsExtensii(Screen, HelpableScreen):
 				self._cautaFisiere()
 			# those on the stick and disk, then those on the network, then the row that starts the network search
 			rez = [('fisier', f, None) for f in (self.fisiere or []) + (self.fisiereRetea or [])]
+			if self.fisiereMai:
+				rez.append(('mai', None, None))
 			if self.locuriRetea:
 				rez.append(('retea', None, None))
 			return rez
 		# rows that pass the filter (0.6.7), then, in Available, only those from open folders (0.7.5)
-		randuri = O.aplicaSortareExtensii(L, L.randuri(self.catalog, fila, self.pluginuri, plugins, self.cautare), fila)
+		randuri, self._instalateGata = self._instalateGata if fila == 'instalate' else None, None
+		if randuri is None:
+			randuri = L.randuri(self.catalog, fila, self.pluginuri, plugins, self.cautare)
+		randuri = O.aplicaSortareExtensii(L, randuri, fila)
 		rez = L.cuRandFiltru(self.catalog, randuri,
 			self.filtru, fila)
 		if fila == 'instalate' and not self.cautare and not getattr(L, 'randIpkAscuns', lambda: False)():
@@ -1266,16 +1283,23 @@ class HdsExtensii(Screen, HelpableScreen):
 		if noi:
 			self._verificaCautari()
 
-	def _cautaFisiere(self, retea=False):
+	def _cautaFisiere(self, retea=False, mai=None):
 		"""starts the .ipk file search in a separate thread (or links to the one already running); previously it ran in the
 		interface thread, which stayed frozen while reading the stick, disk, and network folders. The result is taken by
-		_checkSearches. Without network, network locations are skipped; `retea`: only in them, requested by the user."""
+		_checkSearches. Without network, network locations are skipped; `retea`: only in them, requested by the user.
+		`mai`: True goes on with a search that did not get to the end, False starts from the beginning (BLUE); None (a stick, a file in
+		/tmp, after an installation): a list that is not complete keeps what it has."""
 		if retea:
 			if self.cautareRetea is None:
 				self.cautareRetea = P.cautare_ipk(list(self.locuriRetea))
 		elif self.cautareFisiere is None:
 			self.semnLocuriFisiere = L.semnLocuriFisiere()
-			self.cautareFisiere = P.cautare_ipk()
+			if mai:
+				self.cautareFisiere = P.mai_cauta_ipk()
+			elif mai is None and self.fisiereMai:
+				self.cautareFisiere = P.mai_cauta_ipk(P.TIMP_CAUTARE_IPK)
+			else:
+				self.cautareFisiere = P.cautare_ipk()
 		self.anuntatLent = False
 		if not self.timerCautare.isActive():
 			self.timerCautare.start(PAS_CAUTARE, False)
@@ -1284,12 +1308,15 @@ class HdsExtensii(Screen, HelpableScreen):
 	def _verificaCautari(self):
 		"""from the main thread (eTimer), while waiting for a search: takes the result when the thread has finished"""
 		gata = False
+		noi = set()
 		c = self.cautareFisiere
 		if c is not None and c.gata:
 			self.cautareFisiere = None
+			noi = {f.cale for f in c.fisiere} - {f.cale for f in self.fisiere or ()}
 			self.fisiere, self.fisiereTaiate, self.locuriRetea = c.fisiere, c.taiat, c.locuri_retea
-			_jurnal('fisiere .ipk: %d%s in %.0f ms (fir separat); locuri de retea sarite: %s%s' % (len(c.fisiere),
-				' (taiate)' if c.taiat else '', c.durata * 1000, ', '.join(c.locuri_retea) or 'niciunul',
+			self.fisiereMai, self.locuriRamase = c.text_oprita(), c.locuri_ramase
+			_jurnal('fisiere .ipk: %d%s in %.0f ms (fir separat); neterminate: %s; ascunse sarite: %d; locuri de retea sarite: %s%s' % (len(c.fisiere),
+				' (taiate)' if c.taiat else '', c.durata * 1000, ', '.join(c.locuri_ramase) or 'niciunul', c.ascunse, ', '.join(c.locuri_retea) or 'niciunul',
 				'; eroare: %s' % c.eroare if c.eroare else ''))
 			gata = True
 		c = self.cautareRetea
@@ -1310,9 +1337,9 @@ class HdsExtensii(Screen, HelpableScreen):
 			if self.mesajStare == _t(MESAJ_CAUTA_FISIERE) and self.cautareFisiere is None or \
 					self.mesajStare == _t(MESAJ_CAUTA_RETEA) and self.cautareRetea is None:
 				self.mesajStare = ''          # the search it was talking about has finished
-			self._arataFisiereGasite()
+			self._arataFisiereGasite(noi)
 
-	def _arataFisiereGasite(self):
+	def _arataFisiereGasite(self, noi=()):
 		self._semn()
 		fel, obj, _x = self._selectat() if self._idFila() == 'fisiere' else (None, None, None)
 		self._construiesteFile()
@@ -1325,8 +1352,10 @@ class HdsExtensii(Screen, HelpableScreen):
 		if fel == 'retea' and self.fisiereRetea and self.cautareRetea is None:
 			# network search finished with its row selected: the first file found there
 			i = next((k for k, r in enumerate(randuri) if r[0] == 'fisier' and r[1].retea), None)
-		elif fel == 'retea':
-			i = next((k for k, r in enumerate(randuri) if r[0] == 'retea'), None)
+		elif fel == 'mai' and any(r[0] == 'fisier' and r[1].cale in noi for r in randuri):
+			i = next(k for k, r in enumerate(randuri) if r[0] == 'fisier' and r[1].cale in noi)
+		elif fel in ('retea', 'mai'):
+			i = next((k for k, r in enumerate(randuri) if r[0] == fel), None)
 		elif fel == 'fisier':
 			# the same file, after a search again (blue, after an installation)
 			i = next((k for k, r in enumerate(randuri) if r[0] == 'fisier' and r[1].cale == obj.cale), None)
@@ -1348,6 +1377,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		return max(int(m * 4), int(len(text) * m * 0.56) + int(m * 1.6))
 
 	def _deseneazaFile(self):
+		self._instalateGata = None      # only for the list shown together with these tabs
 		self._zoneMouseFile = []
 		c = self.c
 		h = self.inaltimeFile
@@ -1420,6 +1450,22 @@ class HdsExtensii(Screen, HelpableScreen):
 
 	# ------------------------------------------------------------ drawing: list
 
+	def _oDataPeRanduri(self, cheie, f):
+		"""TAS2412A: what is worked out from the whole catalog (hundreds or thousands of packages) is worked out once for the rows shown, not at
+		every step of the cursor and every row drawn. Any change of the catalog, filter, order or tab makes other rows (_arataFila)."""
+		if self._tinute[0] is not self.randuri or self._tinute[1] is not self.catalog:
+			self._tinute = (self.randuri, self.catalog, {})
+		tinute = self._tinute[2]
+		if cheie not in tinute:
+			tinute[cheie] = f()
+		return tinute[cheie]
+
+	def _icoanaRand(self, fel, obj, cheie, marime, latura=None):
+		"""TAS2412A: for an extension without an icon every drawing of its row went through all the plugins twice and tried its picture files again"""
+		if fel in ('plugin', 'indisponibil') or fel == 'pachet' and getattr(obj, 'instalat', False):
+			return self._oDataPeRanduri(('icoana', fel, id(obj), cheie, marime, latura), lambda: icoanaRand(fel, obj, cheie, marime, latura))
+		return icoanaRand(fel, obj, cheie, marime, latura)
+
 	def _descriereRand(self, fel, obj, extra):
 		"""(icon, title, subtitle, badge, (background, text) of the badge, small text on the right); the network row belongs to
 		the search of this screen, the others come from Components/HdsExtensiiLucru.py (the same in the web page)"""
@@ -1428,6 +1474,11 @@ class HdsExtensii(Screen, HelpableScreen):
 		except ImportError:  # PC tests with Components in sys.path.
 			import HdsVarianteExtensii as V
 		c = self.c
+		if fel == 'mai':
+			if self.cautareFisiere is not None:
+				return ('fisier', _t('Se caută fișiere .ipk pe stick, pe disc și în /tmp'), _t('Lista se poate folosi între timp.'), _t('Se caută'),
+					(c['chihlimbar'], c['intunecat']), '')
+			return ('fisier', P.text_mai_cauta(), self.fisiereMai, None, None, '')
 		if fel == 'retea':
 			if self.cautareRetea is not None:
 				sub = _t('Un dosar de rețea răspunde greu.') + ' ' if self.anuntatLent else ''
@@ -1443,7 +1494,11 @@ class HdsExtensii(Screen, HelpableScreen):
 					sub = _t('%d fișiere găsite în rețea') % n
 				return ('fisier', _t('Caută din nou în rețea'), sub, None, None, '')
 			return ('fisier', _t('Caută și în rețea'), _t('Dosarele de rețea nu se caută singure: pot răspunde greu.'), None, None, '')
-		ic, titlu, subtitlu, insigna, culoare, mic = V.descriereRand(L, self.catalog, fel, obj, extra)
+		if fel == 'dosar':
+			d = self._oDataPeRanduri(('rand', obj.cheie, obj.deschis, obj.numar), lambda: V.descriereRand(L, self.catalog, fel, obj, extra))
+		else:
+			d = V.descriereRand(L, self.catalog, fel, obj, extra)
+		ic, titlu, subtitlu, insigna, culoare, mic = d
 		return (ic, titlu, subtitlu, insigna, (c[culoare], c['intunecat']) if culoare else None, mic)
 
 	def _randSectiune(self, titlu, numar):
@@ -1473,7 +1528,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		latT = max(40, W - xT - latDreapta - dreapta - int(12 * f))
 		ic, titlu, subtitlu, insigna, culori, mic = self._descriereRand(fel, obj, extra)
 		e = [None]
-		png = icoanaRand(fel, obj, ic, 88)
+		png = self._icoanaRand(fel, obj, ic, 88)
 		if png is not None:
 			pw, ph = _marime_pixmap(png)
 			scara = min(1.0, float(cutie) / pw, float(H) / ph) if pw and ph else 0
@@ -1567,7 +1622,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		if fid == 'fisiere':
 			if self.cautareFisiere is not None:
 				return _t('Se caută fișiere .ipk pe stick, pe disc și în /tmp.') + ('\n' + _t('Un stick sau un disc răspunde greu.') if self.anuntatLent else '')
-			return _t(L.TEXT_FARA_FISIERE)
+			return self.fisiereMai or _t(L.TEXT_FARA_FISIERE)
 		if not surse:
 			return _t('No extension source is configured. Add one with the green key.')
 		return _t('Nimic aici.')
@@ -1625,15 +1680,23 @@ class HdsExtensii(Screen, HelpableScreen):
 			d.update(icoana='fisier', titlu=titlu, descriere=_t('Dosarele de rețea (un calculator sau un NAS) nu se caută '
 				'singure: unul care nu răspunde ar ține lista pe loc. Cu OK se caută și în ele, iar lista se poate '
 				'folosi între timp.'))
+		elif fel == 'mai':
+			locuri = list(self.locuriRamase[:4])
+			ic, titlu, sub, insigna = self._descriereRand(fel, obj, extra)[:4]
+			d = {'icoana': ic, 'titlu': titlu, 'insigna': insigna or '', 'culoare': 'chihlimbar', 'etichete': [_t('Locul')] + [''] * (len(locuri) - 1),
+				'valori': locuri, 'descriere': sub, 'indiciu': _t('Stânga și Dreapta schimbă fila') if insigna else _t('OK caută')}
 		else:
-			d = V.detalii(L, self.catalog, fel, obj, extra)
+			if fel == 'dosar':
+				d = dict(self._oDataPeRanduri(('detalii', obj.cheie, obj.deschis, obj.numar), lambda: V.detalii(L, self.catalog, fel, obj, extra)))
+			else:
+				d = V.detalii(L, self.catalog, fel, obj, extra)
 			if self._poateAscundeExtensia((fel, obj, extra)) and not self._sortareAratata:
 				d['indiciu'] = ' · '.join(x for x in (d['indiciu'], _t('MENU mută sau ascunde')) if x)
 			if self._idFila() == 'instalate' and self.grilaGata:
 				# DAL0912A: key 0 (list / tiles) and, on tiles, tab keys
 				parti = [d['indiciu']] + ([_t('CH+/CH- schimbă fila'), _t('0 listă')] if self.grilaActiva else [_t('0 dale')])
 				d['indiciu'] = ' · '.join(x for x in parti if x)
-		ptr = icoanaRand(fel, obj, d['icoana'], 160) if d['icoana'] else None
+		ptr = self._icoanaRand(fel, obj, d['icoana'], 160) if d['icoana'] else None
 		try:
 			if ptr is not None:
 				inst = self['dIcoana'].instance
@@ -1772,6 +1835,8 @@ class HdsExtensii(Screen, HelpableScreen):
 	def _taste(self, fel, obj, extra):
 		if fel == 'retea':
 			rosu, verde = '', N_('Caută în rețea') if self.cautareRetea is None else ''
+		elif fel == 'mai':
+			rosu, verde = '', N_('Continuă') if self.cautareFisiere is None else ''
 		else:
 			rosu, verde = L.taste(self.catalog, fel, obj, extra, self.pluginuri)
 		if self._idFila() == 'actualizari' and self.randuri:
@@ -1788,7 +1853,7 @@ class HdsExtensii(Screen, HelpableScreen):
 			rosu = N_('Actualizează')
 		elif not rosu and L.filtruActiv(self.filtru, self._idFila()):
 			rosu = N_('Arată tot')
-		elif not rosu and self._idFila() == 'instalate' and self.catalog.actualizari():
+		elif not rosu and self._idFila() == 'instalate' and self._oDataPeRanduri('actualizari', lambda: bool(self.catalog.actualizari())):
 			rosu = N_('Actualizează tot')
 		self['key_red'].setText(_t(rosu))
 		self['key_green'].setText(_t(verde))
@@ -1824,8 +1889,10 @@ class HdsExtensii(Screen, HelpableScreen):
 				return
 		parti = []
 		culoare = 'eticheta'
-		filtru = L.textStareFiltru(self.catalog, L.randuri(self.catalog, fid, self.pluginuri, plugins, self.cautare), self.filtru,
-			fid) if fid not in ('fisiere', 'surse') else ''
+		filtru = ''
+		if fid not in ('fisiere', 'surse') and L.areFiltru(fid) and L.filtruActiv(self.filtru, fid):
+			filtru = self._oDataPeRanduri(('filtru', fid), lambda: L.textStareFiltru(self.catalog, L.randuri(self.catalog, fid, self.pluginuri, plugins,
+				self.cautare), self.filtru, fid))
 		if filtru:
 			parti.append(filtru)
 			culoare = 'chihlimbar'
@@ -1836,11 +1903,14 @@ class HdsExtensii(Screen, HelpableScreen):
 			elif self.cautareRetea is not None:
 				parti.append(_t('Se caută fișiere .ipk în rețea'))
 				culoare = 'chihlimbar'
+			elif self.fisiereMai:
+				parti.append(self.fisiereMai)
+				culoare = 'chihlimbar'
 			else:
 				parti.append(_t('Fișiere .ipk de pe stick, de pe disc și din /tmp') + (' ' + _t('și din rețea') if self.fisiereRetea is not None else ''))
-			if self.anuntatLent and culoare == 'chihlimbar':
+			if self.anuntatLent and (self.cautareFisiere is not None or self.cautareRetea is not None):
 				parti.append(_t('un loc răspunde greu'))
-			elif self.fisiereTaiate:
+			elif self.fisiereTaiate and not self.fisiereMai:
 				parti.append(_t('cele mai noi %d') % len(self.fisiere or ()))
 		elif fid == 'surse':
 			n = L.numarSurse(self.catalog)
@@ -2184,6 +2254,8 @@ class HdsExtensii(Screen, HelpableScreen):
 			self._planFisier(obj)
 		elif fel == 'retea':
 			self._cautaInRetea()
+		elif fel == 'mai':
+			self._cautaMai()
 		elif fel == 'adauga':
 			self._adaugaSursa()
 		elif fel == 'actualizeaza':
@@ -2460,7 +2532,7 @@ class HdsExtensii(Screen, HelpableScreen):
 			if self.cautareFisiere is not None:
 				self._mesaj(_t(MESAJ_CAUTA_FISIERE), 'chihlimbar')
 				return
-			self._cautaFisiere()
+			self._cautaFisiere(mai=False)
 			if self.fisiereRetea is not None and self.cautareRetea is None and self.locuriRetea:
 				self._cautaFisiere(retea=True)
 			self._arataFila()
@@ -2493,6 +2565,13 @@ class HdsExtensii(Screen, HelpableScreen):
 			self._mesaj(_t(MESAJ_CAUTA_RETEA), 'chihlimbar')
 			return
 		self._cautaFisiere(retea=True)
+		self._arataFila()
+
+	def _cautaMai(self):
+		if self.cautareFisiere is not None:
+			self._mesaj(_t(MESAJ_CAUTA_FISIERE), 'chihlimbar')
+			return
+		self._cautaFisiere(mai=True)
 		self._arataFila()
 
 	# ------------------------------------------------------------ search

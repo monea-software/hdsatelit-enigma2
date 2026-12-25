@@ -26,7 +26,7 @@ class ServiceEvent(Source, object):
 	event = property(getCurrentEvent)
 	info = property(getInfo)
 
-	def newService(self, ref):
+	def newService(self, ref, event=None):          # other images give the event too, and the modules of themes call it so (TLMSpeedHook)
 		if not self.service or not ref or self.service != ref:
 			self.service = ref
 			if not ref:

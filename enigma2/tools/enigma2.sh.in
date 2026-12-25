@@ -1,6 +1,21 @@
 #!/bin/sh
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
 
+# HDS_PAZA_PLACA_V1 (SPX2512A, 25.12.2026): "enigma2.sh --paza" = only the model guard below, for the rcS scripts that start
+# the closed board program (octagon-, uclan-, gigablue-, amiko-, qviart-libreader): 0 = the chip and the box type were read and
+# are those of the image, 1 = another receiver, 2 = not read yet or not known. Those scripts ran before the guard: an image put on a
+# similar board started the program of another board there. They look for the name of this mark first: an older enigma2.sh would take
+# the word for a usual start. Same block, own state file in /dev (at S05 /tmp may not be there and the drivers may still be
+# loading, so the verdict of the start is made again later). Nothing else of this script runs.
+if [ "${1:-}" = --paza ]; then
+	HDS_PAZA_STARE=${HDS_PAZA_STARE_PLACA:-/dev/.hds-paza-placa.stare}
+	rm -f "$HDS_PAZA_STARE"
+	hds_placa=nedovedit
+	eval "$(sed -n '/^# Model guard: /,/^# HDS_PAZA_SFARSIT$/p' "${HDS_PAZA_SURSA:-$0}")"
+	case $hds_placa in da) exit 0 ;; alta) exit 1 ;; esac
+	exit 2
+fi
+
 # HDS_TMP_BEGIN
 hds_reface_tmp() {
 	mkdir -p "$hds_tmp_rad/var/volatile/tmp" || return 1
@@ -285,6 +300,15 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 		[ "${#hds_root}" -le 160 ] || hds_root=''
 		[ "${#hds_kernel}" -le 160 ] || hds_kernel=''
 		[ "${#hds_sub}" -le 160 ] || hds_sub=''
+		# GRD082: MODEL= is written by the loader of the board (its own bootargs partition; a NeoBoot guest sees the one of the host). In the
+		# HiSilicon family of the SF8008 the chip, HW= and the partition table are the same on every board and the box type is the constant of
+		# our driver: this name is the only sign of a sister board. The names that prove another receiver are in the rules (alta_placa=), which
+		# come only with a written image, never with an update; without that key the name is only shown.
+		hds_ml=$(tr ' ' '\n' < "$hds_p/proc/cmdline" 2>/dev/null | sed -n 's/^MODEL=//p' | head -n 1 | tr -cd 'A-Za-z0-9_.-' | cut -c1-32)
+		# gx1133 in the same list: the tuner of the Spider X 4K, which no image of this family has a driver for. It is seen only when the image
+		# is a NeoBoot guest there (kernel and drivers of the host, loaded at S01), and its loader says sf8008m, as a real SF8008 MINI does.
+		hds_gx=''
+		grep -qs GX1133 "$hds_p/proc/bus/nim_sockets" && hds_gx=gx1133
 		hds_cl=""
 		[ -n "$(tr -d ' \t\r\n' < "$hds_p/proc/cmdline" 2>/dev/null | head -c 1)" ] && hds_cl=1
 		# the device tree: a known model name other than the one of the rules is another receiver (E108)
@@ -306,7 +330,7 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 		awk -v cip="$hds_cip" -v bt="$hds_bt" -v parti="$hds_parti" -v hw="$hds_hw" -v et="$hds_et" -v kpo="$hds_kpo" -v rsd="$hds_rsd" \
 			-v nand="$hds_nand" -v cs="$hds_cs" -v vm="$hds_vm" -v mo="$hds_mo" -v brp="$hds_rp" -v bkp="$hds_kp" \
 			-v slotroot="$hds_root" -v slotkernel="$hds_kernel" -v slotsub="$hds_sub" -v cl="$hds_cl" -v dt="$hds_dt" \
-			-v mi="$hds_mi" '
+			-v mi="$hds_mi" -v ml="$hds_ml" -v tgx="$hds_gx" '
 			# modelele cunoscute, in ordine alfabetica (ca HdsPazaModel.MODELE_CUNOSCUTE)
 			BEGIN {
 				# Known startup values, mirrored in HdsPazaModel. Unknown values only warn.
@@ -351,6 +375,13 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 				n = split(modele(dt), X, ",")
 				for (j = 1; j <= n; j++) if (X[j] in acceptate) return 0
 				return n > 0
+			}
+			# GRD082: the name in MODEL= of the loader, or the tuner gx1133, when the rules list it as another receiver (HdsPazaModel.altaPlaca)
+			function altaplaca(   n, j, X) {
+				if (!("alta_placa" in R)) return ""
+				n = split(tolower(R["alta_placa"]), X, /[ \t,]+/)
+				for (j = 1; j <= n; j++) if (X[j] != "" && X[j] != tolower(R["machinebuild"]) && (X[j] == tolower(ml) || X[j] == tgx)) return X[j]
+				return ""
 			}
 			# a list of keys without the keys of the slot that runs (partitii, kernel)
 			function fara(s,   n, j, X, r) {
@@ -545,6 +576,8 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 				# modelul placii (HdsPazaModel.modelDiferit): cu model_id= in reguli, modelul cerut trebuie sa fie printre cele
 				# citite din toate sursele (niciunul citit: model_id gol, E208); fara el hotaraste numai arborele (dtgresit)
 				if (bune && (("model_id" in R) ? !index("," ids ",", "," R["model_id"] ",") : dtgresit())) m = m " model_id"
+				ap = bune ? altaplaca() : ""
+				if (ap != "") { if (index(m " ", " model_id ") == 0) m = m " model_id"; ids = ap }
 				# the internal memory: the same limits as HdsPazaModel.limiteEmmc (EMMC_IMPLICIT for viper4kv20)
 				ek = ("mmcblk0" in S) ? S["mmcblk0"] : ""
 				emi = (R["emmc_min_kib"] ~ /^[0-9]+$/) ? R["emmc_min_kib"] : ""
@@ -603,6 +636,7 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 				print "emmc=" ek
 				# modelul placii: cand s-a citit unul sau cand regulile il cer (gol = necitit, E208)
 				if (ids != "" || "model_id" in R) print "model_id=" ids
+				if (ml != "") print "placa=" ml
 				# only broken rules add a line (the startup code E290); with good rules the file stays as it was
 				if (!bune) print "reguli=stricate"
 			}' "$HDS_PAZA_REGULI" "$hds_pp" > "$HDS_PAZA_STARE.nou" 2>/dev/null
@@ -643,6 +677,24 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 			"$([ "$hds_paza" = afisare ] && echo "starts with the UPD_PATH of the label" || echo "is not started")"
 	fi
 fi
+
+# The closed board program (libreader) is made for one board. "da" = the chip and the box type were read and are listed in the rules,
+# "alta" = another receiver, "nedovedit" = something was not read. The box type is the constant of the driver in the image, so sister
+# boards look the same by it; they are told apart by MODEL= of their own loader (alta_placa= in the rules, above).
+hds_placa=da
+if [ "$hds_paza" != potrivit ]; then
+	hds_placa=alta
+	# an empty rules file, or one cut while it was written (its last row has no end), says nothing about the board
+	if grep -q '^reguli=stricate$' "$HDS_PAZA_STARE" 2>/dev/null || [ -n "$(tail -c 1 "$HDS_PAZA_REGULI" 2>/dev/null)" ]; then
+		hds_placa=nedovedit
+	fi
+elif [ -f "$HDS_PAZA_REGULI" ]; then
+	grep -q '^stare=potrivit$' "$HDS_PAZA_STARE" 2>/dev/null || hds_placa=nedovedit
+	case " $(sed -n 's/^avertismente=//p' "$HDS_PAZA_STARE" 2>/dev/null) " in
+		*" cip "*|*" boxtype "*) hds_placa=nedovedit ;;
+	esac
+fi
+# HDS_PAZA_SFARSIT
 
 # HDS_SWAP_TIMPURIU_BEGIN
 # Small-memory boxes need swap while importing Python, before the GUI can start its worker.
@@ -840,7 +892,8 @@ hds_lr_stare() {
 	printf 'libreader:%s; tin %s:%s; uptime %s s, incarcarea %s' "${hds_st:- niciunul}" "$HDS_LIBREADER_PHI" \
 		"${hds_ti:- nimeni}" "${hds_up:-?}" "${hds_inc:-?}"
 }
-if [ -x "$HDS_LIBREADER" ]; then
+# Never on another receiver (SPX2512A, GRD082): the program is closed and made for one board.
+if [ -x "$HDS_LIBREADER" ] && [ "$hds_placa" != alta ]; then
 	hds_lr=""
 	if [ -e "$HDS_LIBREADER_PHI" ] && ! grep -q '^libreader_' "$HDS_LIBREADER_SEMN" 2>/dev/null; then
 		hds_t=0

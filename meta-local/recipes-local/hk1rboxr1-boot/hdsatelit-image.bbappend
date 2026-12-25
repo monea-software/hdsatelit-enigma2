@@ -13,9 +13,15 @@ do_image_wic[postfuncs] += "${@'hds_hk1rboxr1_zip' if d.getVar('MACHINE') == 'hk
 HDS_VENDOR_PACHETE_INCHISE[hk1rboxr1] = "linux-firmware-bcm4334"
 
 HDS_HK1RBOXR1_README = "HD Satelit image for the HK1 RBOX R1 (Rockchip RK3318), ALPHA.\n\
-hdsatelit-hk1rboxr1.img is the whole disk: write it from sector 0 of the internal eMMC (RKDevTool in MaskROM mode,\n\
-'Download Image' at address 0x00000000) or to a microSD card (balenaEtcher, Rufus, dd). The box starts from the card\n\
-only when the eMMC holds no boot loader. Writing the eMMC replaces Android: keep a full copy of the eMMC first.\n"
+1. Write hdsatelit-hk1rboxr1.img to a microSD card of 4 GB or more with balenaEtcher or Rufus. Everything on the card is erased.\n\
+2. Unplug the box, put the card in, plug the box in. The first start takes a few minutes.\n\
+Android stays untouched in the box: take the card out and it starts Android again.\n"
+
+# RBX2212A: "Please wait: booting..." (banner.sh of initscripts) would be written over the start picture
+hds_hk1rboxr1_fara_banner() {
+	rm -f ${IMAGE_ROOTFS}${sysconfdir}/rcS.d/S*banner.sh
+}
+ROOTFS_POSTPROCESS_COMMAND:append:hk1rboxr1 = " hds_hk1rboxr1_fara_banner"
 
 python hds_hk1rboxr1_zip() {
     import lzma, os, zipfile

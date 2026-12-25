@@ -78,7 +78,7 @@ CHEI_KEXEC = ("ce",)
 #                               what=delete&loc=N deleting location (on a thread)
 #                               what=install&source=feed|zip|address[&path=..][&address=..]&settings=1|0 (on
 #                               a thread) what=prepare&disk=sdX erases stick (page asks the question)
-CHEI_STICK = ("ce", "loc", "sursa", "cale", "adresa", "setari", "disc", "activat", "identitate", "intentia")
+CHEI_STICK = ("ce", "loc", "sursa", "cale", "adresa", "setari", "disc", "activat", "identitate", "intentia", "uuid")
 _citireStick = [False]
 
 
