@@ -18,6 +18,8 @@ SRC_URI:append:spark = " file://0001-sh-atomice-gusa-pe-stlinux-2.6.32.patch"
 # malloc si celelalte lacate musl erau sarite. Dovada PC (qemu-sh4, libc-ul imaginii): R/STADIU-SVF1412A.md.
 SRC_URI:append:spark = " file://0002-sh-a_cas-declara-bitul-t-modificat.patch"
 SRC_URI:append:spark = " file://0002-sh-libgcc-fpscr-visible.patch"
+# ACD2212A (23.12.2026): inet_pton refused every IPv6 address with more than one group; the web page of the access modules answered 403.
+SRC_URI:append:spark = " file://0003-inet_pton-fara-delayed-branch-pe-sh4.patch"
 # Revizie distincta pentru peticul gUSA, inclusiv cand SRCREV ramane acelasi.
 # NEU1212A: .hds3 = .hds1 (bts1212d) + peticul FPSCR al btr1212q + peticul bitului T al svf1412a.
-PR:append:spark = ".hds3"
+PR:append:spark = ".hds4"

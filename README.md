@@ -52,10 +52,11 @@ From here on, the page is about the source code: what is in this repository and 
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `623de93723a0ac5492315622a0a1778b102dabfd`,
-the same as the one that was built (`git rev-parse HEAD:enigma2`).
-Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
-at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
+The branch `main` has the newest published code of the image and, in `meta-local/`, the build layers of all the published
+models together, each file at its newest version. The git tree of the `enigma2/` folder is `623de93723a0ac5492315622a0a1778b102dabfd`,
+the same as the one that was built (`git rev-parse HEAD:enigma2`). Every published build has its own tag, with exactly
+the files it was made from. The table [Published models and variants](#published-models-and-variants),
+at the end of this page, says which tag belongs to which model: to build a model exactly as it was published, start from its tag and from the README there.
 
 ## Building
 
@@ -152,7 +153,7 @@ The HD Satelit components `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hds
 (decision of 23.10.2026). The recipes of version 0.8.2 still say `LICENSE = "CLOSED"`; this is corrected in the
 next version. Likewise, the note in [enigma2/README.md](enigma2/README.md) that the HDSatelit skin is "declared closed
 for now" no longer applies: the skin, in `skin/` and in `enigma2/HDSatelit/`, is under the GPLv2.
-The closed files brought in by `hk1rboxr1-ddr` belong to the chip manufacturers. They are not under the
+The closed files brought in by `ssv6051-firmware` and `hk1rboxr1-ddr` belong to the chip manufacturers. They are not under the
 GPLv2: they are used as they are, without source code.
 
 "Enigma" and "Dreambox" are trademarks of Dream Property GmbH. HD Satelit is an independent project, not affiliated
@@ -257,7 +258,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
-| `meta-local` | `a999c5c8ac9e453ad1bdda7cd780b9c5c7c3ac8d` |
+| `meta-local` | `2119a07f00a8d19acfea68ffc7d8be73c9243f59` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

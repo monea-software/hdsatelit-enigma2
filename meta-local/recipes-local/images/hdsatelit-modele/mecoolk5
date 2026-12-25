@@ -1,0 +1,20 @@
+# Profil SM1 Mecool K5 (MCK1312A, 13.12.2026): cutie TV Android cu tuner incorporat (AVL6862 + R848), porneste NUMAI de pe
+# card SD sau stick USB (masina mecoolk5, override gtcombo, clasa gtcombo-sdimage), ca hk1box. eMMC-ul ramane al Androidului:
+# kernel_part si rootfs_part sunt nume care nu exista pe cutie (hdscard1/hdscard2), deci garda vede mereu „pornit de pe
+# mediu extern” si niciun scriitor de imagine nu gaseste partitia. Device tree-ul nostru are compatibilul mecool,mecoolk5
+# (sm1_s905x3_mecoolk5.dts).
+format=1
+distro=hdsatelit
+model=Mecool K5
+machine=mecoolk5
+machinebuild=mecoolk5
+chip=sm1
+boxtype=mecoolk5
+model_id=mecoolk5
+hw=-
+partitions=-
+kernel_part=hdscard1
+kernel_kib=65536
+rootfs_part=hdscard2
+confirmat=nu
+familie=amlogic-sm1
