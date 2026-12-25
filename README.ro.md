@@ -50,6 +50,7 @@ De aici încolo, pagina e despre codul sursă: ce e în acest depozit și cum se
 | `meta-local/` | stratul OpenEmbedded HD Satelit: distribuția `hdsatelit`, imaginea `hdsatelit-image` și celelalte rețete |
 | `skin/usr/` | skinul HDSatelit (rețeta `hdsatelit-skin`) |
 | `pc/` | numai la etichetele programelor pentru calculator: cum se construiesc și componentele lor de la alții |
+| `android-mirror/` | HD Satelit Mirror, aplicația pentru Android TV și Google TV: sursa ei și cum se compilează ([README](android-mirror/README.md)) |
 
 Ramura `main` are codul cel mai nou publicat al imaginii și, în `meta-local/`, straturile de construire ale tuturor modelelor
 publicate la un loc, fiecare fișier la versiunea lui cea mai nouă. Arborele git al dosarului `enigma2/` este

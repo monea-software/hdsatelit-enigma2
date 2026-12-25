@@ -51,6 +51,7 @@ From here on, the page is about the source code: what is in this repository and 
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
+| `android-mirror/` | HD Satelit Mirror, the app for Android TV and Google TV: its source and how to build it ([README](android-mirror/README.md)) |
 
 The branch `main` has the newest published code of the image and, in `meta-local/`, the build layers of all the published
 models together, each file at its newest version. The git tree of the `enigma2/` folder is `623de93723a0ac5492315622a0a1778b102dabfd`,
