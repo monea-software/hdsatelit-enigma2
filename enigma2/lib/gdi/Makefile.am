@@ -22,7 +22,7 @@ hds_lib_gdi_gdiinclude_HEADERS = \
 	lib/gdi/lcd.h lib/gdi/mpeg2intra.h lib/gdi/picexif.h lib/gdi/picload.h lib/gdi/region.h
 
 if HAVE_LIBSDL
-lib_gdi_libenigma_gdi_a_SOURCES += lib/gdi/sdl.cpp lib/gdi/sdl.h lib/gdi/hdsdrm.cpp lib/gdi/hdsdrm.h
+lib_gdi_libenigma_gdi_a_SOURCES += lib/gdi/sdl.cpp lib/gdi/sdl.h
 else
 lib_gdi_libenigma_gdi_a_SOURCES += lib/gdi/gfbdc.cpp lib/gdi/gfbdc.h
 endif

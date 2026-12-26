@@ -2,13 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """The common web part of /tailscale and /zerotier (ZTT2112A), the pair of Screens/HdsReteaPrivata.py: the same worker as the TV
 screen, the same messages, a button for each colour key."""
-import builtins
 import json
-
-
-def _(text):
-	"""The language of the interface, put in builtins by Components/Language.py. gettext.gettext asks a catalogue that does not exist: nothing was translated."""
-	return getattr(builtins, "_", str)(text)
+from gettext import gettext as _
 
 
 def rute(baza, resource, nume, M, actiuni, continut):

@@ -879,10 +879,6 @@ class Menu(Screen):
 		# and window title (Title source): skins draw it in the top bar, and without it the bar remains empty.
 		self.setTitle(a)
 
-	def hdsJosOcupat(self):
-		"""TST2312A (Components/HdsSagetiButoane.py): while an entry is moved with the arrows, DOWN moves it, it does not go to the buttons"""
-		return getattr(self, "_mutare", None) is not None
-
 	def _pornirePregateste(self):
 		if self._pornireInchisa:
 			return
@@ -1444,11 +1440,7 @@ class Menu(Screen):
 		"""Bottom line, in both modes (HdsMenuDaleJos or HdsMenuListaJos panel from skin): button names are not translated;
 		hints follow the currently chosen shortcuts."""
 		self["dala_t_ok"] = StaticText("OK")
-		try:
-			from Components.HdsControlere import semn_iesire
-			self["dala_t_exit"] = StaticText(semn_iesire())
-		except Exception:
-			self["dala_t_exit"] = StaticText("EXIT")
+		self["dala_t_exit"] = StaticText("EXIT")
 		self["dala_t_cifre"] = StaticText("0-9" if self._cifreExtinse() else "1-9")
 		self["dala_t_text"] = StaticText("")
 		self["dala_ok"] = StaticText(_("Deschide"))
