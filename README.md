@@ -52,7 +52,7 @@ From here on, the page is about the source code: what is in this repository and 
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `623de93723a0ac5492315622a0a1778b102dabfd`,
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `7f3589add2f1825c2aa4b1044fefc60c3480b2fd`,
 the same as the one that was built (`git rev-parse HEAD:enigma2`).
 Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
 at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
@@ -112,7 +112,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-24 23:41:51 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2026-12-24 23:41:49 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`
@@ -170,6 +170,7 @@ contact@hdsatelit.com
 |---|---|---|---|---|
 | `ax51` | `ax51` | `v0.8.2-strat-6282c6fada45` | `90f38edf1eb7` | `6282c6fada45` |
 | `dagsmv200` | `dagsmv200` | `v0.8.1-strat-e5a992c01241` | `f378e3981e2e` | `e5a992c01241` |
+| `dinobot4kmini` | `dinobot4kmini` | `v0.8.2-u53` | `9f291fee2986` | `06197866e049` |
 | `dm500hd` | `dm500hd` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `dm500hd-nand` | `dm500hd-nand` | `v0.8.1-strat-57be9cd1a693` | `f378e3981e2e` | `57be9cd1a693` |
 | `dm520` | `dm520` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
@@ -217,7 +218,7 @@ contact@hdsatelit.com
 | `spark` | `spark` | `v0.8.2-gis8120` | `90f38edf1eb7` | `c785eb1b8e10` |
 | `starnet-twin4000` | `starnet-twin4000` | `v0.8.2-starnet-twin4000-r2` | `c90c7a7051ce` | `6925a2fc1489` |
 | `starnet_twin4000` | `starnet_twin4000` | `v0.8.2-starnet-twin4000-r2` | `c90c7a7051ce` | `6925a2fc1489` |
-| `u53` | `u53` | `v0.8.1-strat-c7a27b94ba42` | `f378e3981e2e` | `c7a27b94ba42` |
+| `u53` | `u53` | `v0.8.2-u53` | `9f291fee2986` | `06197866e049` |
 | `u57` | `u57` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
 | `u571` | `u571` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
 | `ustym4kpro` | `ustym4kpro` | `v0.8.2-strat-51544cb2eb13` | `aab6d9be0841` | `51544cb2eb13` |
@@ -259,8 +260,8 @@ contact@hdsatelit.com
 
 | Directory | Git tree |
 |---|---|
-| `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
-| `meta-local` | `1a84e53e64abaec5af860a5945b863d0d55443c4` |
+| `enigma2` | `7f3589add2f1825c2aa4b1044fefc60c3480b2fd` |
+| `meta-local` | `981c1d91b2867253abff61fbc8e86dde073eb497` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
