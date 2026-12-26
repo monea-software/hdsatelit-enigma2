@@ -883,7 +883,9 @@ def _puneDecor(enigma):
 			setattr(enigma, n, v)
 	# a filled rectangle is a label without text.
 	if not hasattr(enigma, "eRectangle") and hasattr(enigma, "eLabel"):
-		enigma.eRectangle = enigma.eLabel
+		# a class of its own: the applets of Luka-FHD and Aglare-FHD stretch every eRectangle over the message window, and with the same class the 2 px
+		# line, a label, was stretched too, white, over the question and its answers (AS1614)
+		enigma.eRectangle = type("eRectangle", (enigma.eLabel,), {})
 	for clasa, nume in _DECOR.items():
 		c = getattr(enigma, clasa, None)
 		if c is None:

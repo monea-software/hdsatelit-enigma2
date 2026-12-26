@@ -188,8 +188,9 @@ public:
 		GstPad* pad;
 		subtype_t type;
 		std::string language_code; /* iso-639, if available. */
+		int hds_kind; /* 0 = whole subtitle or unknown, 1 = for the deaf (SDH), 2 = forced (only the lines in another language) */
 		subtitleStream()
-			:pad(0)
+			:pad(0), hds_kind(0)
 		{
 		}
 	};

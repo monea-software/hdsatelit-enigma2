@@ -3,11 +3,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """"What's new" screen (MENU > System Information > What's new).
 
-Top, what's new: versions not yet seen by the user (after a new receiver flash, with new settings, the running
-version); when all have been seen, still the running version. Below, "Previous versions", from newest to oldest,
-without the ones above. Entries are colored by type (new, fixed, improved), and the type name is in the interface
-language. Data and calculations are in Components/HdsJurnalVersiuni.py (sections), same source as the web
-interface; the screen does not read the file itself.
+What's new: versions not yet seen by the user (after a new receiver flash, with new settings, the running
+version); when all have been seen, still the running version. Only these are read and drawn. The older ones, from
+newest to oldest, come below them only when asked for, with the green button: a list that kept growing by itself
+could never be walked with DOWN to its end, to the "Close" button (CEN2312A). Entries are colored by type (new,
+fixed, improved), and the type name is in the interface language. Data and calculations are in
+Components/HdsJurnalVersiuni.py (sections), same source as the web interface; the screen does not read the file itself.
 
 The list has a single row height for all rows (eListbox::setItemHeight), so long text cannot get a taller
 row: text is broken here, in Python, by words, according to the measured width of letters in the list
@@ -18,6 +19,11 @@ Left/Right change the page. Continuation rows of the chosen entry also receive t
 eListbox moves the page only by one full page (lib/gui/elistbox.cpp), so pages are fixed. An entry
 that no longer fits on a page starts on the next page (empty rows until the page edge), same for a
 version header together with its first entry: no page starts with half an entry.
+
+After the last entry DOWN goes to the "Close" button, UP comes back; LEFT and RIGHT go from one button to the other
+and OK presses the chosen one. The screen does this itself, with any remote or gamepad, also where the arrows do not
+reach the coloured buttons of the other screens; hdsJosOcupat tells Components/HdsSagetiButoane.py to leave DOWN
+alone here (it starts with the green button). The mouse clicks on the buttons and its wheel stays in the list.
 
 On closing, the running version is remembered, so "what's new" is empty until the next update.
 """
@@ -55,6 +61,11 @@ CULORI = {
 	'pe_cursor': ('white', 0xFFFFFF),
 }
 
+# the buttons, from left to right, and the full background of the chosen one (white text and border), as in HdsSagetiButoane.py
+BUTOANE = ('key_red', 'key_green')
+FUNDAL_ALES = {'key_red': 0xC62828, 'key_green': 0x1E7B34}
+ALB = 0xFFFFFF
+
 # window: the HDSatelit skin does not (yet) have a <screen name="HdsJurnalVersiuni">, so this is the one
 # used. Numbers come from _skinImplicit(), calculated from screen size. "measure" is the hidden label used to
 # measure letter width (no line break, so its size doesn't matter).
@@ -63,6 +74,7 @@ SKIN = """
 		<widget name="lista" position="%d,%d" size="%d,%d" itemHeight="40" scrollbarMode="showOnDemand" transparent="1" zPosition="2" />
 		<widget name="stare" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="#00AEB9CC" valign="center" noWrap="1" transparent="1" zPosition="2" />
 		<widget name="key_red" position="%d,%d" size="%d,%d" font="Regular;%d" backgroundColor="#009F1313" foregroundColor="#00FFFFFF" halign="center" valign="center" zPosition="2" />
+		<widget source="key_green" render="Label" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="#004FD18B" valign="center" noWrap="1" transparent="1" zPosition="2" />
 		<widget name="ajutor" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="#00AEB9CC" valign="center" noWrap="1" transparent="1" zPosition="2" />
 		<widget name="masura" position="0,0" size="1,1" noWrap="1" transparent="1" zPosition="0" />
 	</screen>"""
@@ -121,6 +133,16 @@ def _limba():
 		return str(language.getLanguage() or 'ro')[:2].lower()
 	except Exception:
 		return 'ro'
+
+
+def _tasteIesire():
+	"""The names of the keys that close the screen (EXIT, Back, the button of the gamepad)"""
+	try:
+		from Components.HdsControlere import taste_iesire
+		return taste_iesire()
+	except Exception as e:
+		_jurnal('numele tastelor: %s' % e)
+		return ['EXIT']
 
 
 def _rupe(text, semne, latime_text=None, loc=0):
@@ -246,6 +268,15 @@ def _fontWidths(font):
 
 
 class HdsJurnalVersiuni(Screen, HelpableScreen):
+	_vechi = False                  # the older versions were asked for
+	_spreVechi = False              # the cursor goes to the first of them as soon as it is drawn
+	_citeste = False                # a read is on its way
+	_cat = False                    # how much was read last (complet from J.pregateste)
+	_facute = ()                    # what is already in the list, in the order of self.randuri (_semnRand)
+	_buton = None                   # the chosen button (BUTOANE); None = the arrows belong to the list
+	_indexLista = 0                 # the row of the cursor when a button was chosen
+	_taste = ('EXIT',)
+
 	def __init__(self, session):
 		Screen.__init__(self, session)
 		HelpableScreen.__init__(self)
@@ -267,20 +298,23 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 
 		self['lista'] = MenuList([], content=eListboxPythonMultiContent)
 		self['stare'] = Label('')
-		self['ajutor'] = Label(_('Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide'))
+		self._taste = _tasteIesire()
+		self['ajutor'] = Label(self._textAjutor())
 		self['key_red'] = Label(_('Închide'))
-		# Empty sources also hide the button signs from the theme panel.
+		self['ales'] = Label('')        # the chosen button, drawn over it (_deseneazaAles); no theme has to know about it
+		# Empty sources also hide the button signs from the theme panel. Green gets its text when there are older versions.
 		self['key_green'] = StaticText('')
 		self['key_yellow'] = StaticText('')
 		self['key_blue'] = StaticText('')
 		self['masura'] = Label('')
 
 		self['actiuni'] = HelpableActionMap(self, 'OkCancelActions', {
-			'ok': (self.close, _('Închide')),
+			'ok': (self.keyOk, _('Închide')),
 			'cancel': (self.close, _('Închide')),
 		}, -1)
 		self['culori'] = HelpableActionMap(self, 'ColorActions', {
 			'red': (self.close, _('Închide')),
+			'green': (self.keyVerde, _('Versiunile mai vechi')),
 		}, -1)
 		self['directii'] = HelpableActionMap(self, 'DirectionActions', {
 			'up': (self.keySus, _('Intrarea anterioară')),
@@ -288,7 +322,7 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 			'left': (self.keyStanga, _('Pagina anterioară')),
 			'right': (self.keyDreapta, _('Pagina următoare')),
 			'upRepeated': self.keySus,
-			'downRepeated': self.keyJos,
+			'downRepeated': self.keyJosTinut,
 			'leftRepeated': self.keyStanga,
 			'rightRepeated': self.keyDreapta,
 			# key release: nothing to do, but bound, so log doesn't write "unknown action"
@@ -323,7 +357,8 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 			p, p, L - 2 * p, hLista,
 			p, p + hLista + p, L - 2 * p, hStare, mMic,
 			p, yJos, lButon, hButon, mButon,
-			p + lButon + p, yJos, L - 3 * p - lButon, hButon, mMic,
+			p + lButon + p, yJos, lButon, hButon, mButon,
+			p + 2 * (lButon + p), yJos, L - 4 * p - 2 * lButon, hButon, mMic,
 		)
 
 	# ------------------------------------------------------------ preparation and shutdown
@@ -335,6 +370,7 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		self.fontText, mText = _font('HdsJurnalText', 26)
 		self.c = dict((k, _culoare(k)) for k in CULORI)
 		self['masura'].hide()
+		self['ales'].hide()
 		lista = self['lista']
 		lista.l.setFont(0, self.fontTitlu)
 		lista.l.setFont(1, self.fontVersiune)
@@ -345,6 +381,10 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		# cursor is visible: without it Up/Down would seem like dead keys (page changes only when the
 		# unseen cursor exits it). Titles and continuation rows are not selectable, so they skip automatically.
 		lista.selectionEnabled(True)
+		try:
+			self._aseazaAjutorul()
+		except Exception as e:
+			_jurnal('randul de ajutor: %s' % e)
 		try:
 			self.latime = lista.instance.size().width()
 			self._randuriIntregi(lista)
@@ -372,15 +412,35 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		self['stare'].setText(_('Se citește jurnalul versiunilor…'))
 		self._citestePagina()
 
+	def _aseazaAjutorul(self):
+		"""The row that says which key closes the screen: over the state row, as wide as it, in ordinary text. Placed here for every
+		theme: they keep it small, on the row of the buttons, where the green button now is."""
+		from enigma import ePoint, gRGB
+		lista, stare, ajutor = self['lista'].instance, self['stare'].instance, self['ajutor'].instance
+		font, marime = _font('HdsJurnalAjutor', 28)
+		h = int(marime * 1.5)
+		x, y = stare.position().x(), stare.position().y() - h
+		ajutor.setFont(font)
+		ajutor.setForegroundColor(gRGB(self.c['text']))
+		ajutor.resize(eSize(stare.size().width(), h))
+		ajutor.move(ePoint(x, y))
+		loc = y - lista.position().y()
+		if lista.size().height() > loc:
+			lista.resize(eSize(lista.size().width(), loc))
+
 	def _citestePagina(self, complet=False):
 		if self._citire is not None:
 			self._citire.inchide()
 		self._pauza = False
 		self._continua = False
+		self._citeste = True
+		self._cat = complet
+		if complet is False:
+			self._facute = ()           # from the beginning (the first read, another language)
 		self._inceput = time.monotonic()
 		self.limba = _limba()
 		self._citire = J.pregateste(self._primeste, limba=self.limba,
-			curent=J.build_curent(), complet=complet)
+			curent=J.build_curent(), complet=complet, vazut=J.ultima_vazuta())
 
 	def _randuriIntregi(self, lista):
 		"""List is shortened to an integer number of rows: otherwise eListbox also draws the row that
@@ -449,12 +509,18 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 	def _primeste(self, lista, eroare):
 		if self._inchis:
 			return
+		self._citeste = False
 		if self.limba != _limba():
 			self._citestePagina()
 			return
 		self._citit = time.monotonic()
+		if lista is None and self._aratat:
+			# what is on the screen stays; the older versions can be asked for again
+			_jurnal('citirea versiunilor: %s' % eroare)
+			self._vechi = self._spreVechi = False
+			self._construieste(self._snapshot, decalat=True)
+			return
 		self._snapshot = lista
-		self._continua = getattr(lista, 'partial', False)
 		self._construieste(lista if lista is not None else [], decalat=True)
 
 	def _laInchidere(self):
@@ -503,12 +569,16 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		else:
 			cateNoi = sum(len(v['intrari']) for v in J.versiuni_noi(versiuni, vazut, curent))
 		sus, jos = J.sectiuni(versiuni, vazut, curent)
+		totSus, totJos = J.sectiuni(meta, vazut, curent) if meta is not None else (sus, jos)
+		# the first page stops at 24 entries: then the new versions are read whole; the older ones only if asked for
+		self._continua = getattr(versiuni, 'partial', False) and (self._vechi or (self._cat is False and
+			meta is not None and sum(v['intrari'] for v in totSus) > sum(len(v['intrari']) for v in sus)))
 		r = []
 		if not sus:
 			r.append(('titlu', _('Jurnalul versiunilor nu este disponibil.')))
 			r.append(('text', _('Fișierul cu ce s-a schimbat lipsește din această instalare.')))
 		else:
-			if len(sus) == 1 and not (meta and len(J.sectiuni(meta, vazut, curent)[0]) > 1):
+			if len(totSus) == 1:
 				# the title already says the version: its date stays on the same row, without a "0.1.6" row below
 				r.append(('titlu', _('Ce e nou în versiunea %s') % sus[0]['versiune'], sus[0].get('data') or ''))
 				for x in sus[0]['intrari']:
@@ -521,7 +591,7 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 					for x in v['intrari']:
 						r.append(('intrare', x))
 						yield
-			if jos:
+			if jos and self._vechi:
 				r.append(('gol',))
 				r.append(('titlu', _('Versiunile de dinainte')))
 				for v in jos:
@@ -532,16 +602,36 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		self.randuri = r
 		self._buildAratat = curent
 		stare = self._textStare(ruleaza, curent, cateNoi)
-		yield from self._deseneazaPasi(r, stare, bool(versiuni))
+		yield from self._deseneazaPasi(r, stare, bool(versiuni), bool(totJos) and not self._vechi)
 
-	def _deseneazaPasi(self, randuri, stare, disponibil):
+	def _semnRand(self, r):
+		"""What a row of self.randuri shows, to know it again after another read"""
+		if r[0] == 'intrare':
+			return r[0], r[1]['fel'], J.text(r[1], self.limba)
+		return (r[0], r[1]['build']) if r[0] == 'versiune' else r
+
+	def _stareSiVerde(self, stare, vechi):
+		self['stare'].setText(stare)
+		self['key_green'].setText(_('Versiunile mai vechi') if vechi else '')
+
+	def _deseneazaPasi(self, randuri, stare, disponibil, vechi=False):
 		# Stop at an entry boundary so headings stay attached to their first row.
 		self._latimeIntrare = self._latimeTitlu = None
 		# Measure only complete blocks until the first viewport is filled.
 		page = 0 if getattr(self, '_aratat', False) else getattr(self, 'pePagina', 0)
-		start = 0
-		published = False
-		for i, r in enumerate(randuri):
+		# What is already in the list stays there: the rest is added below it, the cursor does not move.
+		start = len(self._facute)
+		if start > len(randuri) or any(semn != self._semnRand(r) for semn, r in zip(self._facute, randuri)):
+			start = 0
+		published = start > 0
+		if published:
+			self._stareSiVerde(stare, vechi)
+			self._aratat = disponibil
+		else:
+			self._facute = []
+		vechile = next((j for j, r in enumerate(randuri) if r[0] == 'gol'), len(randuri))      # where the older ones begin
+		for i in range(start, len(randuri)):
+			r = randuri[i]
 			if r[0] in ('intrare', 'text'):
 				t = J.text(r[1], self.limba) if r[0] == 'intrare' else r[1]
 				self._latimeIntrare = yield from self._masuraSemnelePasi([t], getattr(self, 'fontText', None))
@@ -551,17 +641,24 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 			batch = 24 if not start and getattr(self, '_aratat', False) else 15
 			if i + 1 < len(randuri) and (r[0] != 'intrare' or (not page and i - start < batch)):
 				continue
+			inainte = len(self._randuri) if start > 0 else 0
 			yield from self._listaDesenataPasi(randuri[start:i + 1], start > 0)
+			self._facute.extend(self._semnRand(x) for x in randuri[start:i + 1])
 			if page and i + 1 < len(randuri) and len(self._randuri) < page:
 				start = i + 1
 				continue
 			page = 0
 			snapshot = getattr(self, '_snapshot', None)
 			if hasattr(snapshot, 'actual') and not snapshot.actual():
+				self._citeste = True
 				self._citire.cere()
 				return
 			lista = self['lista']
 			index = lista.getSelectionIndex() if getattr(self, '_ceasDesen', None) and self._aratat else 0
+			if self._spreVechi and i > vechile:
+				self._spreVechi = False
+				alese = [j for j in range(inainte, len(self._randuri)) if self._randuri[j][0] is not None]
+				index = alese[sum(1 for x in randuri[start:vechile] if x[0] == 'intrare')]
 			self._luminata = None
 			self._pauza = False
 			lista.setList(self._randuri)
@@ -570,7 +667,7 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 			self._laSchimbareaCursorului()
 			if not published:
 				published = True
-				self['stare'].setText(stare)
+				self._stareSiVerde(stare, vechi)
 				if hasattr(self, '_citit'):
 					now = time.monotonic()
 					_jurnal('read=%.1f ms layout=%.1f ms total=%.1f ms' % (
@@ -579,10 +676,10 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 				self._aratat = disponibil
 			start = i + 1
 			if getattr(self, '_ceasDesen', None) and (start < len(randuri) or self._continua):
-				while not self._aproapeDeFinal():
+				while not self._spreVechi and not self._aproapeDeFinal():
 					yield 'pauza'
-		if getattr(self, '_ceasDesen', None) and self._continua:
-			self._citestePagina(complet=True)
+		if getattr(self, '_ceasDesen', None) and self._continua and not self._citeste:
+			self._citestePagina(complet=True if self._vechi else J.NOI)
 
 	def _aproapeDeFinal(self):
 		return self['lista'].getSelectionIndex() + max(12, self.pePagina * 2) >= len(self._randuri)
@@ -829,6 +926,14 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		if getattr(self, '_pauza', False) and self._aproapeDeFinal():
 			self._pauza = False
 			self._ceasDesen.start(1, True)
+		if self._buton is None:
+			self._lumineaza(ales)
+		elif ales != self._indexLista:
+			self._alegeButon(None)          # the mouse chose a row
+
+	def _lumineaza(self, ales):
+		"""ales: the first row of the entry with the cursor; None = no entry (a button is chosen)"""
+		lista = self['lista']
 		if ales == self._luminata:
 			return
 		schimbate = []
@@ -845,19 +950,134 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 				_jurnal('redesenarea randului %d: %s' % (i, e))
 				break
 
+	# ------------------------------------------------------------ the buttons
+
+	def hdsJosOcupat(self):
+		"""For Components/HdsSagetiButoane.py: DOWN goes to the buttons from here"""
+		return True
+
+	def _textAjutor(self):
+		taste = ' / '.join(self._taste)
+		if self._buton == 'key_green':
+			return '%s: %s' % (taste, _('Închide'))         # OK presses the chosen button
+		return '%s · %s' % (_('OK sau %s: închide') % taste, _('Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina'))
+
+	def _alegeButon(self, nume):
+		"""The arrows go to a button (its name) or back to the list (None)"""
+		lista = self['lista']
+		self._buton = nume
+		self._indexLista = lista.getSelectionIndex()
+		lista.selectionEnabled(nume is None)
+		self._lumineaza(None if nume else self._indexLista)
+		self['ajutor'].setText(self._textAjutor())
+		try:
+			self._deseneazaAles()
+		except Exception as e:
+			_jurnal('butonul ales: %s' % e)
+		cititor = getattr(getattr(self, 'session', None), 'hdsCititor', None)
+		if nume and cititor is not None and cititor.activ.value:
+			cititor._spune(self[nume].text)
+
+	def _elementButon(self, nume):
+		"""What draws the text of a button: the component, or the renderer of its source (not the narrow colour sign next to it)"""
+		comp = self[nume]
+		gasite = [c for c in [comp] + list(self.renderer) if (c is comp or getattr(c, 'source', None) is comp)
+			and getattr(c, 'instance', None) is not None]
+		return max(gasite, key=lambda c: c.instance.size().width(), default=None)
+
+	def _deseneazaAles(self):
+		"""The chosen button is drawn over itself, on a full background in its colour, with a white border: what the other screens show"""
+		ales = self['ales']
+		element = self._elementButon(self._buton) if self._buton else None
+		if element is None:
+			ales.hide()
+			return
+		from enigma import ePoint, gRGB
+		buton, desen = element.instance, ales.instance
+		gros = max(2, int(3 * _factor()))
+		loc = gros + max(4, int(6 * _factor()))        # to the left of the text, inside the border
+		mijloc = dict(element.skinAttributes or ()).get('halign') == 'center'
+		desen.setFont(buton.getFont())
+		desen.setNoWrap(1)
+		desen.setVAlign(desen.alignCenter)
+		desen.setHAlign(desen.alignCenter if mijloc else desen.alignLeft)
+		desen.setPadding(0 if mijloc else loc, 0, 0, 0)
+		desen.setBackgroundColor(gRGB(FUNDAL_ALES[self._buton]))
+		desen.setForegroundColor(gRGB(ALB))
+		desen.setWidgetBorderColor(gRGB(ALB))
+		desen.setWidgetBorderWidth(gros)
+		desen.setZPosition(5)
+		x, y = buton.position().x(), buton.position().y()
+		stanga = 0 if mijloc else min(x, loc)
+		desen.resize(eSize(buton.size().width() + stanga, buton.size().height()))
+		desen.move(ePoint(x - stanga, y))
+		ales.setText(self[self._buton].text)
+		ales.show()
+
+	def _laCapat(self):
+		"""True on the last entry, once everything asked for is drawn: a list that still grows is not at its end"""
+		if self._citeste or self._desen is not None:
+			return False
+		index = self['lista'].getSelectionIndex()
+		return not any(r[0] is not None for r in self._randuri[index + 1:])
+
+	def _altButon(self, pas):
+		nume = [n for n in BUTOANE if self[n].text]
+		if len(nume) > 1:
+			self._alegeButon(nume[(nume.index(self._buton) + pas) % len(nume)])
+
 	# ------------------------------------------------------------ keys
 
 	def _nimic(self):
 		pass
 
 	def keySus(self):
-		self['lista'].up()
+		if self._buton is not None:
+			self._alegeButon(None)
+		else:
+			self['lista'].up()
 
 	def keyJos(self):
-		self['lista'].down()
+		if self._buton is not None:
+			return
+		if self._laCapat():
+			self._alegeButon('key_red')
+		else:
+			self['lista'].down()
+
+	def keyJosTinut(self):
+		"""DOWN held stops at the last entry; only a new press goes to the buttons"""
+		if self._buton is None and not self._laCapat():
+			self['lista'].down()
 
 	def keyStanga(self):
-		self['lista'].pageUp()
+		if self._buton is not None:
+			self._altButon(-1)
+		else:
+			self['lista'].pageUp()
 
 	def keyDreapta(self):
-		self['lista'].pageDown()
+		if self._buton is not None:
+			self._altButon(1)
+		else:
+			self['lista'].pageDown()
+
+	def keyOk(self):
+		if self._buton == 'key_green':
+			self.keyVerde()
+		else:
+			self.close()
+
+	def keyVerde(self):
+		"""The older versions, below the new ones; the cursor goes to the first of them"""
+		if not self['key_green'].text:
+			return
+		self._vechi = self._spreVechi = True
+		self['key_green'].setText('')
+		if self._buton is not None:
+			self._alegeButon(None)
+		self['stare'].setText(_('Se citește jurnalul versiunilor…'))
+		if getattr(self._snapshot, 'partial', False):
+			self._citestePagina(complet=True)
+		else:
+			self._construieste(self._snapshot, decalat=True)

@@ -8,7 +8,7 @@ import tempfile
 from keyids import KEYIDS
 
 # these are only informational (for help)...
-from Tools.KeyBindings import addKeyBinding
+from Tools.KeyBindings import addKeyBinding, altDispozitiv
 
 class KeymapError(Exception):
     def __init__(self, message):
@@ -63,6 +63,8 @@ def parseKeys(context, filename, actionmap, device, keys, help=True):
 		actionmap.bindKey(filename, device, keyid, flags, context, mapto)
 		if help:
 			addKeyBinding(filename, keyid, context, mapto, flags)
+			if device not in ("generic", "dreambox advanced remote control (native)"):
+				altDispozitiv.setdefault((context, mapto), []).append(keyid)
 
 # Telecomenzile Vu+ Duo 4K Lite: driverul placii numeste telecomanda in infrarosu "vuplus remote control", iar cea
 # Bluetooth "VUPLUS-BLE-RCU"; amandoua primesc tastele telecomenzii Vu+ obisnuite ("dreambox advanced remote control

@@ -204,7 +204,7 @@ namespace
 		}
 
 		/* Output stopped: 1 yes, 0 no, -1 unknown. Read-only.
-		   On hi_aiao ALL mute, on Multibox playback switch. */
+		   On hi_aiao ALL mute. On Multibox it goes on by itself when the PCM is opened (Components/HdsComutatorSunet.py), so off says nothing. */
 		int iesireOprita(const std::string &placa)
 		{
 			if (!incarca() || !m_open)
@@ -238,7 +238,7 @@ namespace
 						if (e_mut)
 						{
 							int mut = eDVBVolumecontrol::iesiriHisiMute();
-							oprit = mut >= 0 ? mut : (eDVBVolumecontrol::mixerHisiMultibox() ? !pornit : pornit);
+							oprit = mut >= 0 ? mut : (eDVBVolumecontrol::mixerHisiMultibox() ? false : pornit);
 						}
 #endif
 						if (oprit)

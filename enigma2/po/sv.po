@@ -4371,6 +4371,58 @@ msgstr "Det finns inget utrymme för mediacentrets data på något tillgängligt
 msgid "nim_linked"
 msgstr "kopplad till {0}"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "Pilarna når de färgade knapparna"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "Ja: NER på sista raden går till de färgade knapparna längst ner; VÄNSTER och HÖGER väljer knappen, OK trycker på den, UPP går tillbaka till listan. För fjärrkontroller utan färgade knappar. Nej: NER fungerar som tidigare."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "Inga färgade knappar på fjärrkontrollen: NER till knapparna längst ner, sedan OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "Mus (pilen på skärmen)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "Musklick"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "Alla kommandon"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "En annan knapp"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "Siffror"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "Håll in %s: alla kommandon"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "Föregående markör"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "Nästa markör"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "Dölj eller visa"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "Kryss"
+
 #~ msgid ""
 #~ "\n"
 #~ "\n"
@@ -27349,6 +27401,16 @@ msgstr "Webbläsaren startade inte inom %d sekunder."
 msgid "Navigatorul nu a pornit."
 msgstr "Webbläsaren startade inte."
 
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "Håll %s intryckt för att avsluta"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "Webbläsaren kunde inte starta."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "Spela / Paus, intryckt: Stopp"
+
 msgid "Navigatorul nu este deschis pe televizor."
 msgstr "Webbläsaren är inte öppen på tv:n."
 
@@ -42597,9 +42659,15 @@ msgstr "Upp/Ner: bläddra · OK eller BLÅ: råtext · EXIT: tillbaka"
 #~ msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · EXIT: închide"
 #~ msgstr "Upp/Ner: nästa post · Vänster/Höger: sida · EXIT: stäng"
 
-msgid ""
-"Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr "Upp/Ner: nästa post · Vänster/Höger: sida · OK eller EXIT: stäng"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK eller %s: stäng"
+
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "Upp/Ner: nästa post · Vänster/Höger: sida"
+
+msgid "Versiunile mai vechi"
+msgstr "Äldre versioner"
 
 msgid "Sus/Jos: tot textul"
 msgstr "Upp/Ner: hela texten"
@@ -100637,3 +100705,11 @@ msgstr "Pausen av sändningen stoppades: USB-minnet eller disken är nästan ful
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Återställningen av kopian kunde inte slutföras. Du kan starta den igen från ”Kopia av inställningarna”."
+
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "Undertexter på menyspråket startar av sig själva"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "För filmer och serier, när ljudet är på ett annat språk. Stänger du av undertexterna eller väljer ett annat språk blir det så även för nästa filmer. På kanaler startar inget av sig självt."

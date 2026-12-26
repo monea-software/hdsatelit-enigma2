@@ -4445,6 +4445,58 @@ msgstr "Non c'è spazio per i dati del centro multimediale su alcun supporto dis
 msgid "nim_linked"
 msgstr "collegato al tuner {0}"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "Le frecce raggiungono i pulsanti colorati"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "Sì: GIÙ sull'ultima riga passa ai pulsanti colorati in basso; SINISTRA e DESTRA scelgono il pulsante, OK lo preme, SU torna all'elenco. Per i telecomandi senza tasti colorati. No: GIÙ funziona come prima."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "Senza tasti colorati: GIÙ fino ai pulsanti in basso, poi OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "Mouse (la freccia sullo schermo)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "Clic del mouse"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "Tutti i comandi"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "Un altro tasto"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "Cifre"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "Tieni premuto %s: tutti i comandi"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "Marcatore precedente"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "Marcatore successivo"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "Nascondi o mostra"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "Croce"
+
 #
 #~ msgid "(ZAP)"
 #~ msgstr "(ZAP)"
@@ -22344,6 +22396,16 @@ msgstr "La memoria libera del ricevitore non basta per il browser."
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 msgid "Navigatorul nu a pornit."
 msgstr "Il browser non si è avviato."
+
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "Tieni premuto %s per uscire"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "Il browser non è riuscito ad avviarsi."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "Riproduci / Pausa, tenuto premuto: Stop"
 
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 #, python-format
@@ -41626,8 +41688,17 @@ msgid "Îmbunătățit"
 msgstr "Migliorato"
 
 #: lib/python/Screens/HdsJurnalVersiuni.py
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr "Su/Giù: voce successiva · Sinistra/Destra: pagina · OK o EXIT: chiudi"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK o %s: chiudi"
+
+#: lib/python/Screens/HdsJurnalVersiuni.py
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "Su/Giù: voce successiva · Sinistra/Destra: pagina"
+
+#: lib/python/Screens/HdsJurnalVersiuni.py
+msgid "Versiunile mai vechi"
+msgstr "Versioni più vecchie"
 
 #: lib/python/Components/HdsOcrSubtitrari.py
 msgid "%d prea târziu"
@@ -104844,3 +104915,11 @@ msgstr "La pausa in diretta si è interrotta: la chiavetta o il disco è quasi p
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Il ripristino della copia non è stato completato. Puoi riavviarlo da «Copia delle impostazioni»."
+
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "I sottotitoli nella lingua del menu partono da soli"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "Per film e serie, quando l'audio è in un'altra lingua. Se disattivi i sottotitoli o scegli un'altra lingua, resta così anche per i film successivi. Sui canali non parte nulla da solo."

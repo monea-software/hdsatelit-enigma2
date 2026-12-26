@@ -111,6 +111,7 @@ MAX_OCTETI = 8 * 1024 * 1024
 MAX_TEXT = 40          # Remembered language text (code or name from EIT).
 MAX_CHEIE = 200        # Channel key (stream address can be long).
 MAX_PISTE = 32         # Multiple tracks are not read (normal PMT has 1-8).
+MAX_SUBTITRARI = 200   # RBX2212A: a film from a streaming service has over 30 inside; the file next to it is the last one of the list
 
 # Special values from preferences.
 PREF_RECEPTOR = "receptor"
@@ -404,8 +405,8 @@ _ORDINE_FEL = {"dvb": 0, "fisier": 1, "ttx": 2}
 def subtitrareDinTuplu(tuplu, index=0, doar_tuplu=False):
 	"""A tuple from getSubtitleList() -> common format, or None if the tuple is invalid.
 	DVB: (0, pid, composition page, auxiliary page, language); teletext: (1, pid, page, magazine, language);
-	file: (2, index, type, 0, language). A 6th field true = for the hearing impaired (if provided by the
-	kernel). doar_tuplu preserves validation without building display fields."""
+	file: (2, index, type, 0, language). A 6th field (if provided by the kernel): 1 = for the hearing impaired, 2 = forced
+	(only the lines in another language). doar_tuplu preserves validation without building display fields."""
 	if not isinstance(tuplu, (list, tuple)) or len(tuplu) < 4:
 		return None
 	try:
@@ -423,7 +424,8 @@ def subtitrareDinTuplu(tuplu, index=0, doar_tuplu=False):
 		"pagina": pagina,
 		"text": _scurt(limba),
 		"limbi": limbiDinText(limba)[:4],
-		"surzi": bool(len(tuplu) > 5 and tuplu[5]),
+		"surzi": bool(len(tuplu) > 5 and tuplu[5] and tuplu[5] != 2),
+		"forced": bool(len(tuplu) > 5 and tuplu[5] == 2),
 		"tuplu": tuple(tuplu),
 	}
 
@@ -1682,7 +1684,7 @@ def subtitrari(sursa, doar_tupluri=False):
 	lista = (sub and sub.getSubtitleList()) or []
 	pornita = None if doar_tupluri else subtitrare_pornita(infobar if infobar is not None else infobarActiv())
 	rezultat = []
-	for tuplu in list(lista)[:MAX_PISTE]:
+	for tuplu in list(lista)[:MAX_SUBTITRARI]:
 		s = subtitrareDinTuplu(tuplu, len(rezultat), doar_tuplu=doar_tupluri)
 		if s is not None:
 			if doar_tupluri:
@@ -2141,6 +2143,9 @@ def aplicaSubtitrare(infobar, semn=None):
 	if film is None:
 		memorat = memorie().alegere(cheie).get("s") if cheie else None
 		ales, motiv = alegeAcum(lista, memorat, service)
+		if ales is None and motiv == "fara-potrivire" and _filmPeAdresa(infobar, ref):
+			from Components import HdsSubtitrariFilm
+			ales, motiv = HdsSubtitrariFilm.singura(lista, limbaReceptor(), service)
 	dorita = ales["tuplu"] if ales else None
 	if acelasiCanal and dorita is None:
 		return semnNou
@@ -2350,6 +2355,19 @@ def _subtitrareAutomata(session, ref):
 		print("[HdsPisteLimbi] subtitrarea automata: %s" % e.__class__.__name__)
 
 
+def _filmPeAdresa(infobar, ref):
+	"""RBX2212A: a film (not a channel) played from an ordinary address, which _filmSubtitrari does not know: the player of our Movies
+	and series screen, or an address that ends like a film file."""
+	try:
+		cale = _text(ref.getPath()) if ref is not None else u""
+		if not cale.startswith("http"):
+			return False
+		from Components import HdsSubtitrariFilm
+		return bool(getattr(infobar, "hdsFilm", False)) or HdsSubtitrariFilm.esteAdresaDeFilm(cale)
+	except Exception:
+		return False
+
+
 def _filmSubtitrari(ref):
 	"""Components.HdsSubtitrariFilm module when `ref` is a movie played from a file (MKV, MP4, AVI, ...), otherwise None
 	(channel, .ts recording, stream, or module missing). A movie from a network location played via address
@@ -2521,17 +2539,20 @@ def noteazaSubtitrare(session, tuplu):
 	else:
 		amprenta = OPRIT
 		_ULTIMA["subtitrare"] = {"cheie": cheie, "tuplu": None, "motiv": "memorat-oprit"}
-	if not cheie:
-		# a movie from a file has no channel: the choice is remembered on the movie (Components/HdsSubtitrariFilm.py)
-		film = _filmSubtitrari(ref)
-		if film is not None:
-			try:
-				return film.noteazaAlegere(session, tuple(tuplu) if tuplu else None)
-			except Exception as e:
-				print("[HdsPisteLimbi] alegerea la film nu s-a tinut minte: %s" % e)
-				return False
+	# a movie from a file has no channel: the choice is remembered on the movie (Components/HdsSubtitrariFilm.py). RBX2212A: one from
+	# a home server too, it has an address, but aplicaSubtitrare asks the memory of the movie, not the one of the channel
+	film = _filmSubtitrari(ref)
+	if film is not None:
+		try:
+			return film.noteazaAlegere(session, tuple(tuplu) if tuplu else None)
+		except Exception as e:
+			print("[HdsPisteLimbi] alegerea la film nu s-a tinut minte: %s" % e)
+			return False
 	if not cheie or amprenta is None:
 		return False
+	if _filmPeAdresa(owner, ref):
+		from Components import HdsSubtitrariFilm
+		HdsSubtitrariFilm.tineMinteLimba(tuple(tuplu) if tuplu else None)
 	r = memorie().noteazaSubtitrare(cheie, amprenta)
 	ascuns = ascunsaPentruVoce(amprenta)
 	_ascunde(ascuns)

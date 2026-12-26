@@ -983,7 +983,7 @@ def _lucreaza_fundal(semn):
 				if not _cereri_fundal:
 					_fir_fundal = False
 					return
-				cheie, ceruta = _cereri_fundal.popitem(last=False)
+				cheie, (ceruta, data) = _cereri_fundal.popitem(last=False)
 			# SGL0712A (review V2): only a folder change (icon generation) makes the request old; an IPTV icon brought in the meantime (their
 			# generation) does not discard the request, it searches with the current generation
 			generatie = _generatie_fundal()
@@ -1007,12 +1007,14 @@ def _lucreaza_fundal(semn):
 					# with the same folders the result is published even if an IPTV icon arrived in the meantime (remains to be re-verified,
 					# because its generation is the one from the start of the search); the revision increases only when what is shown changes
 					if generatie[0] == _generatie_fundal()[0]:
-						vechi = _rezultate_fundal.get(cheie)
 						_rezultate_fundal[cheie] = (generatie, time.monotonic(), png)
 						_rezultate_fundal.move_to_end(cheie)
 						while len(_rezultate_fundal) > MAX_CAUTARI:
 							_rezultate_fundal.popitem(last=False)
-						if vechi is None or vechi[0][0] != generatie[0] or vechi[2] != png:
+						# TAS2412A: "looks different" is told against what the screens were given with the request, not against "nothing yet".
+						# With the index ready they already show this very logo, and one more revision made the channel list throw away and decode
+						# again all its logos, then draw itself whole, at every new row the cursor reached (101 times for 100 rows down).
+						if data != png:
 							_revizie_fundal += 1
 			except Exception as e:
 				print("[PiconResolver] cautarea in fundal: %s" % type(e).__name__)
@@ -1068,7 +1070,9 @@ def cauta_sigla_fundal(sref, dosar="picon", nume=None, fisier=None):
 		# SGL0712A: the newest request without a result is served first (rows drawn now, not those requested by another screen before);
 		# a re-verification (result already shown, only old) goes to the queue, so as not to pass ahead of rows without an icon. The worker
 		# takes from the front, and when the queue is full what is in the back exits
-		_cereri_fundal[cheie] = generatie
+		# what the caller shows until the answer; None when two callers were given different things (then any answer is news)
+		asteapta = _cereri_fundal.get(cheie)
+		_cereri_fundal[cheie] = (generatie, png if asteapta is None or asteapta[1] == png else None)
 		_cereri_fundal.move_to_end(cheie, last=not (mem is None or mem[0][0] != generatie[0]))
 		while len(_cereri_fundal) > MAX_CAUTARI:
 			_cereri_fundal.popitem(last=True)

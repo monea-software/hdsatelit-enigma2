@@ -8,6 +8,38 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr ""
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr ""
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr ""
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr ""
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr ""
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr ""
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr ""
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr ""
+
 #, python-format
 msgid ""
 "\n"
@@ -30337,6 +30369,16 @@ msgstr ""
 msgid "Navigatorul nu a pornit."
 msgstr ""
 
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr ""
+
+msgid "Navigatorul nu a putut porni."
+msgstr ""
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr ""
+
 msgid "Navigatorul nu este deschis pe televizor."
 msgstr ""
 
@@ -49739,6 +49781,14 @@ msgstr ""
 msgid "Subtitrările filmelor"
 msgstr ""
 
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr ""
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr ""
+
 msgid "Subtitrările filmului"
 msgstr ""
 
@@ -50203,8 +50253,14 @@ msgstr ""
 msgid "Sus/Jos: derulare · OK sau ALBASTRU: textul brut · EXIT: înapoi"
 msgstr ""
 
-msgid ""
-"Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr ""
+
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr ""
+
+msgid "Versiunile mai vechi"
 msgstr ""
 
 msgid "Sus/Jos: tot textul"
@@ -73082,4 +73138,24 @@ msgstr ""
 
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
+msgstr ""
+
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr ""
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr ""
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr ""
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr ""
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
 msgstr ""

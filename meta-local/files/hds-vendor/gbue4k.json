@@ -1,0 +1,282 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "gbue4k",
+ "generated_by": "pregateste-vendor-surse.py + fa-catalog-vendor.py Model; referinta din surse, radacina imaginii nu e citita; fara imagine construita",
+ "bootstrap": {
+  "rootfs_read": false,
+  "manifest_read": false,
+  "pkgdata_read": false,
+  "coverage_required": "fa-catalog-vendor.py --acoperire pe prima constructie reala"
+ },
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [
+  {
+   "package": "gigablue-ddbootup",
+   "reason": "scris in intregime de reteta OE-Alliance gigablue-ddbootup.bb (do_install: echo in /etc/init.d/ddbootup si legatura rcS.d/S66ddbootup pe MACHINE gb7252); fara arhiva si fara fisier al producatorului",
+   "files": [
+    "/etc/init.d/ddbootup",
+    "/etc/rcS.d/S66ddbootup"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "package": "gb-v3ddriver-gb7252",
+   "kind": "dl",
+   "name": "gb7252-v3ddriver-20200723.r0.zip",
+   "sha256": "ebe1dd749ee77af3895a2ea0707237d5ce04f3b67f1d779ede31c75d84bb84f4",
+   "recipe": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-graphics/libgles/gb-v3ddriver-gb7252.bb"
+  },
+  {
+   "package": "gigablue-platform-util-gb7252",
+   "kind": "dl",
+   "name": "platform-util-gb7252-4.1.20-20261016.r0.zip",
+   "sha256": "e25efb68e0749ba5a322a7972c9ff67123b5bae6b57643e6a6eb39bbd2671cdd",
+   "recipe": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-drivers/gigablue-platform-util-gb7252.bb"
+  },
+  {
+   "package": "firmware-mn8847x",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb"
+  }
+ ],
+ "packages": {
+  "firmware-mn8847x": {
+   "source_sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+   "version": "1.0-r0.hds1",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+     "sha256": "736fa9c2ac8313a12d550ad607697c78a6d70110757d5575052f46d7f514a1dd"
+    },
+    {
+     "path": "recipes-local/firmware-mn8847x/firmware-mn8847x.bbappend",
+     "sha256": "f30c7fdad8d931f09f01ba9b0c6473306f4e2b70e947bc4772c2d57645600927"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "gb-v3ddriver-gb7252": {
+   "source_sha256": "ebe1dd749ee77af3895a2ea0707237d5ce04f3b67f1d779ede31c75d84bb84f4",
+   "source": "gb7252-v3ddriver-20200723.r0.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-graphics/libgles/gb-v3ddriver-gb7252.bb",
+   "version": "20200723.r0-r2",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-graphics/libgles/gb-v3ddriver-gb7252.bb",
+     "sha256": "0abd8bbed9ff82a3740953e453ed58287eb9fc4913f91aeef775cf592699f32e"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "gigablue-platform-util-gb7252": {
+   "source_sha256": "e25efb68e0749ba5a322a7972c9ff67123b5bae6b57643e6a6eb39bbd2671cdd",
+   "source": "platform-util-gb7252-4.1.20-20261016.r0.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-drivers/gigablue-platform-util-gb7252.bb",
+   "version": "4.1.20+20261016.r0-r7",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-drivers/gigablue-platform-util-gb7252.bb",
+     "sha256": "1e5e840c7acae2ffcb85daed6707702d9f871c613bab49578d0dfce56d2a7972"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  }
+ },
+ "files": [
+  {
+   "path": "/lib/firmware/dvb-demod-mn88472-02.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:dvb-demod-mn88472-02.fw",
+   "algorithm": "sha256",
+   "hash": "7c5f7cd2675d0c69cae61bc4f0a442d9a0f7907fdc16fbd4c2ca34ab6c8cb94e"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88473-01.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/firmware/mn88472.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88472.fw",
+   "algorithm": "sha256",
+   "hash": "42845f794903eed6a4fd2c5628655dd258cac1c99cc9ba83af5f0adb575d9e19"
+  },
+  {
+   "path": "/lib/firmware/mn88473.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "gb-v3ddriver-gb7252",
+   "source": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-graphics/libgles/gb-v3ddriver-gb7252.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "gb-v3ddriver-gb7252",
+   "source": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-graphics/libgles/gb-v3ddriver-gb7252.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libnexus.so",
+   "package": "gb-v3ddriver-gb7252",
+   "source": "gb7252-v3ddriver-20200723.r0.zip:v3ddriver/libnexus.so",
+   "algorithm": "sha256",
+   "hash": "41ce4ce52acb84503e26e33ed69d0bda88014e5b17c7ba4dce849aa4d2664675",
+   "exception": {
+    "reason": "do_package din openembedded-core desparte depanarea (in pachetul -dbg) si curata biblioteca; reteta nu opreste curatarea",
+    "decision": "openembedded-core ae5caface meta/lib/oe/package.py process_split_and_strip_files/splitdebuginfo/runstrip (sha256 ce7e4ed332ed8cf6d3ee0567d6446dcc4d4e2ce2a2b0b59b7e40354414a60332), la do_package, fiindca meta-brands/meta-gigablue/recipes-graphics/libgles/gb-v3ddriver-gb7252.bb nu pune INHIBIT_PACKAGE_STRIP; GNU objcopy (GNU Binutils) 2.47.20260726, objcopy sha256 3fd6392625375590a6ddad90aa0da591e73a4b1a0f5c96d5da16824ba24b7c84, strip sha256 ab40f1344e8df08da755c5cf1de68f3f21118ff44fcf26544ec8202c598b4f57 (builds/hds070/og2s4k/tmp/sysroots-components/x86_64/binutils-cross-arm/usr/bin/arm-oe-linux-gnueabi)",
+    "algorithm": "sha256",
+    "hash": "7bd02fb10d05f29587292f1f903748b59b96c10ca76a326dfe60fccd8f4de451"
+   }
+  },
+  {
+   "path": "/usr/lib/libnxclient.so",
+   "package": "gb-v3ddriver-gb7252",
+   "source": "gb7252-v3ddriver-20200723.r0.zip:v3ddriver/libnxclient.so",
+   "algorithm": "sha256",
+   "hash": "db59d66cae92654cc49f6668799c3576daffdb6dcced8d85b04d5a1d32f9f3b8",
+   "exception": {
+    "reason": "do_package din openembedded-core desparte depanarea (in pachetul -dbg) si curata biblioteca; reteta nu opreste curatarea",
+    "decision": "openembedded-core ae5caface meta/lib/oe/package.py process_split_and_strip_files/splitdebuginfo/runstrip (sha256 ce7e4ed332ed8cf6d3ee0567d6446dcc4d4e2ce2a2b0b59b7e40354414a60332), la do_package, fiindca meta-brands/meta-gigablue/recipes-graphics/libgles/gb-v3ddriver-gb7252.bb nu pune INHIBIT_PACKAGE_STRIP; GNU objcopy (GNU Binutils) 2.47.20260726, objcopy sha256 3fd6392625375590a6ddad90aa0da591e73a4b1a0f5c96d5da16824ba24b7c84, strip sha256 ab40f1344e8df08da755c5cf1de68f3f21118ff44fcf26544ec8202c598b4f57 (builds/hds070/og2s4k/tmp/sysroots-components/x86_64/binutils-cross-arm/usr/bin/arm-oe-linux-gnueabi)",
+    "algorithm": "sha256",
+    "hash": "d365a3bd4bf881351c57b8ce5198dc253b56c53c2da3ac76b1c57b2261c38519"
+   }
+  },
+  {
+   "path": "/usr/lib/libnxpl.so",
+   "package": "gb-v3ddriver-gb7252",
+   "source": "gb7252-v3ddriver-20200723.r0.zip:v3ddriver/libnxpl.so",
+   "algorithm": "sha256",
+   "hash": "ec8658db7ec4014831cd6e74446f592fe473f80cfd5f647ef5942ceb1ce8e90c"
+  },
+  {
+   "path": "/usr/lib/libv3ddriver.so",
+   "package": "gb-v3ddriver-gb7252",
+   "source": "gb7252-v3ddriver-20200723.r0.zip:v3ddriver/libv3ddriver.so",
+   "algorithm": "sha256",
+   "hash": "d735c2eeda944555267cd3e019a95b743a20a228a03f33dae6c4b4e965522343",
+   "exception": {
+    "reason": "reteta OE-Alliance gb-v3ddriver.inc: patchelf --set-soname libv3ddriver.so",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-gigablue/recipes-graphics/libgles/gb-v3ddriver.inc (sha256 72d99ad38a6d8d7a90608b05c0389a1c979b147d8ac3e634a76a4a31081a416f); patchelf-native 0.19.2 (openembedded-core ae5caface, builds/hds070/og2s4k/tmp/sysroots-components/x86_64/patchelf-native/usr/bin/patchelf, sha256 689c53c6fce11d6186b582d1a8aed66bacc6bdb6cad7071a6cbacf2fcca56aa7)",
+    "algorithm": "sha256",
+    "hash": "c8dbc43c67b9909cd3706a1507aacda5d3cc8588fd6887e68f20ecd4b7d2b941"
+   }
+  },
+  {
+   "path": "/etc/init.d/gigablue-platform-util",
+   "package": "gigablue-platform-util-gb7252",
+   "source": "meta-oe-alliance/meta-brands/meta-gigablue/recipes-drivers/gigablue-platform-util-gb7252/gigablue-platform-util.sysvinit",
+   "algorithm": "sha256",
+   "hash": "d808b39a67a4ffe417f38f2e896fd82cb4c96d12531ab2361bbb0f7ffec927b3"
+  },
+  {
+   "path": "/home/root/platform/dvb.ko",
+   "package": "gigablue-platform-util-gb7252",
+   "source": "platform-util-gb7252-4.1.20-20261016.r0.zip:platform/dvb.ko",
+   "algorithm": "sha256",
+   "hash": "5df8d56210722e8b47a25700b7133e2722fa64bbfed5a8053860e26962169249"
+  },
+  {
+   "path": "/home/root/platform/dvb_init",
+   "package": "gigablue-platform-util-gb7252",
+   "source": "platform-util-gb7252-4.1.20-20261016.r0.zip:platform/dvb_init",
+   "algorithm": "sha256",
+   "hash": "4a215446a8d0a4fd5ee9e0dc037f2b2357ddf28a0ce649072fbeebf89826241a"
+  },
+  {
+   "path": "/home/root/platform/gigablue-platform-util",
+   "package": "gigablue-platform-util-gb7252",
+   "source": "platform-util-gb7252-4.1.20-20261016.r0.zip:platform/gigablue-platform-util",
+   "algorithm": "sha256",
+   "hash": "8f65ee7cc4d1ed22baed41cf2b212cf0ed99245240ad2ec5fa36a4434051cba7"
+  },
+  {
+   "path": "/home/root/platform/libb_os.so",
+   "package": "gigablue-platform-util-gb7252",
+   "source": "platform-util-gb7252-4.1.20-20261016.r0.zip:platform/libb_os.so",
+   "algorithm": "sha256",
+   "hash": "ea0644ecd0facd8dddcc65406a694a9e9b6c94e52bf0352f0948e4736facb0c4"
+  },
+  {
+   "path": "/home/root/platform/libchromium_bcm_media.so",
+   "package": "gigablue-platform-util-gb7252",
+   "source": "platform-util-gb7252-4.1.20-20261016.r0.zip:platform/libchromium_bcm_media.so",
+   "algorithm": "sha256",
+   "hash": "576d5368298c386c12e77bc5e88e8b56f4b7fee7d71fb9cd3d8185731d170c53"
+  },
+  {
+   "path": "/home/root/platform/libjsonrpccpp-client.so",
+   "package": "gigablue-platform-util-gb7252",
+   "source": "platform-util-gb7252-4.1.20-20261016.r0.zip:platform/libjsonrpccpp-client.so",
+   "algorithm": "sha256",
+   "hash": "dcb7a2a28c212a0f322a4852c50cea124eede25db33ccbcd811894b8ba1526b6"
+  },
+  {
+   "path": "/home/root/platform/libnexus.so",
+   "package": "gigablue-platform-util-gb7252",
+   "source": "platform-util-gb7252-4.1.20-20261016.r0.zip:platform/libnexus.so",
+   "algorithm": "sha256",
+   "hash": "a59a7f1a92b9724f68bc186be0b5e1f7495dba82fa45d5a7e3f6329a9026b68d"
+  },
+  {
+   "path": "/home/root/platform/libnxclient.so",
+   "package": "gigablue-platform-util-gb7252",
+   "source": "platform-util-gb7252-4.1.20-20261016.r0.zip:platform/libnxclient.so",
+   "algorithm": "sha256",
+   "hash": "45998d17b39d863f7e503206e05235782700a75400d6b57011e2611127739a9c"
+  },
+  {
+   "path": "/home/root/platform/libnxpl.so",
+   "package": "gigablue-platform-util-gb7252",
+   "source": "platform-util-gb7252-4.1.20-20261016.r0.zip:platform/libnxpl.so",
+   "algorithm": "sha256",
+   "hash": "ec8658db7ec4014831cd6e74446f592fe473f80cfd5f647ef5942ceb1ce8e90c"
+  },
+  {
+   "path": "/home/root/platform/libtrellisCore.so",
+   "package": "gigablue-platform-util-gb7252",
+   "source": "platform-util-gb7252-4.1.20-20261016.r0.zip:platform/libtrellisCore.so",
+   "algorithm": "sha256",
+   "hash": "e32dcabc31fc9e037cd79a8d09bb32345bea46b4d883b75df38021c037fc0e24"
+  },
+  {
+   "path": "/home/root/platform/libv3ddriver.so",
+   "package": "gigablue-platform-util-gb7252",
+   "source": "platform-util-gb7252-4.1.20-20261016.r0.zip:platform/libv3ddriver.so",
+   "algorithm": "sha256",
+   "hash": "d735c2eeda944555267cd3e019a95b743a20a228a03f33dae6c4b4e965522343"
+  },
+  {
+   "path": "/home/root/platform/nexus.ko",
+   "package": "gigablue-platform-util-gb7252",
+   "source": "platform-util-gb7252-4.1.20-20261016.r0.zip:platform/nexus.ko",
+   "algorithm": "sha256",
+   "hash": "23df1a17c8bef265ef1193faf5b7a6b4d60fcf6f963bf85ff36137d990c88226"
+  },
+  {
+   "path": "/home/root/platform/nxserver",
+   "package": "gigablue-platform-util-gb7252",
+   "source": "platform-util-gb7252-4.1.20-20261016.r0.zip:platform/nxserver",
+   "algorithm": "sha256",
+   "hash": "6e2b18eff31a85a43f366f5d4d844eb7f2e557f0ede933fa00ec7c0506a24c20"
+  }
+ ]
+}

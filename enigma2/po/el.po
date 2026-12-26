@@ -4368,6 +4368,58 @@ msgstr "Δεν υπάρχει χώρος για τα δεδομένα του κ�
 msgid "nim_linked"
 msgstr "συνδεδεμένο με {0}"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "Τα βέλη φτάνουν στα χρωματιστά κουμπιά"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "Ναι: το ΚΑΤΩ στην τελευταία γραμμή πηγαίνει στα χρωματιστά κουμπιά κάτω· ΑΡΙΣΤΕΡΑ και ΔΕΞΙΑ διαλέγουν το κουμπί, το OK το πατάει, το ΠΑΝΩ γυρίζει στη λίστα. Για τηλεχειριστήρια χωρίς χρωματιστά πλήκτρα. Όχι: το ΚΑΤΩ λειτουργεί όπως πριν."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "Χωρίς χρωματιστά πλήκτρα: ΚΑΤΩ μέχρι τα κουμπιά στο κάτω μέρος, μετά OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "Ποντίκι (το βέλος στην οθόνη)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "Κλικ ποντικιού"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "Όλες οι εντολές"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "Άλλο πλήκτρο"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "Ψηφία"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "Κρατήστε πατημένο το %s: όλες οι εντολές"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "Προηγούμενος δείκτης"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "Επόμενος δείκτης"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "Απόκρυψη ή εμφάνιση"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "Σταυρός"
+
 #~ msgid ""
 #~ "\n"
 #~ "\n"
@@ -27645,6 +27697,16 @@ msgstr "Ο περιηγητής δεν ξεκίνησε σε %d δευτερόλ
 msgid "Navigatorul nu a pornit."
 msgstr "Ο περιηγητής δεν ξεκίνησε."
 
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "Κρατήστε πατημένο %s για έξοδο"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "Ο περιηγητής δεν μπόρεσε να ξεκινήσει."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "Αναπαραγωγή / Παύση, παρατεταμένα: Διακοπή"
+
 msgid "Navigatorul nu este deschis pe televizor."
 msgstr "Ο περιηγητής δεν είναι ανοιχτός στην τηλεόραση."
 
@@ -43083,10 +43145,15 @@ msgstr "Πάνω/Κάτω: κύλιση · OK ή ΜΠΛΕ: ακατέργαστ�
 #~ msgstr ""
 #~ "Πάνω/Κάτω: επόμενη καταχώρηση · Αριστερά/Δεξιά: σελίδα · EXIT: κλείσιμο"
 
-msgid ""
-"Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr ""
-"Πάνω/Κάτω: επόμενη καταχώριση · Αριστερά/Δεξιά: σελίδα · OK ή EXIT: κλείσιμο"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK ή %s: κλείσιμο"
+
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "Πάνω/Κάτω: επόμενη καταχώριση · Αριστερά/Δεξιά: σελίδα"
+
+msgid "Versiunile mai vechi"
+msgstr "Παλαιότερες εκδόσεις"
 
 msgid "Sus/Jos: tot textul"
 msgstr "Πάνω/Κάτω: όλο το κείμενο"
@@ -98032,3 +98099,11 @@ msgstr "Η παύση ζωντανού προγράμματος σταμάτησ
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Η επαναφορά του αντιγράφου δεν ολοκληρώθηκε. Μπορείς να την ξεκινήσεις ξανά από το «Αντίγραφο ρυθμίσεων»."
+
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "Οι υπότιτλοι στη γλώσσα του μενού ξεκινούν μόνοι τους"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "Σε ταινίες και σειρές, όταν ο ήχος είναι σε άλλη γλώσσα. Αν κλείσετε τους υπότιτλους ή διαλέξετε άλλη γλώσσα, μένει έτσι και στις επόμενες ταινίες. Στα κανάλια δεν ξεκινά τίποτα μόνο του."
