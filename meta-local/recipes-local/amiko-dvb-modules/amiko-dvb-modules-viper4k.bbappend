@@ -1,7 +1,7 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Driverele GigaBlue UHD TRIO 4K (masina gbtrio4k, arhiva 20230224): numai interfata 2560x1440 (R2K, mai jos); hi_fb.ko e acelasi fisier ca la Octagon SF8008 (md5 217694ef).
+# Driverele Amiko Viper 4K V10 (masina viper4k, arhiva viper4k-hiko-20201218): numai interfata 2560x1440 (R2K, mai jos); hi_fb.ko e acelasi fisier ca la Octagon SF8008 (md5 217694ef).
 #
 # R2K (0.7.5, Wlad, forum 948): interfata 2560x1440 pentru temele 2K (Fury-FHD cu „Skin Resolution” 2K). Driverul hi_fb.ko
 # refuza orice latime peste 1920; clasa OE-Alliance hisi-hifb-wqhd (meta-oe/classes, commitul 67bc3f2a90, mostenita deja de

@@ -1,8 +1,6 @@
 #!/bin/sh
-# HD Satelit: pasii scriptului producatorului (rootfs-ul marit, /boot montat, libreader 720P_50), cu o singura
-# deosebire: libreader porneste in fundal si pornirea il asteapta cel mult 60 de secunde sa devina demon (atunci
-# programul pornit iese). Pe o placa a carei verificare de autorizare nu trece, libreader ramane in bucla lui, iar
-# rcS merge mai departe (reteaua, accesul, urmarirea pornirii si diagnosticul), in loc sa stea la S05.
+# HD Satelit, Amiko Viper 4K V10: the steps of the maker's script (system enlarged, /boot mounted, libreader 720P_50), with the model guard
+# before them and with libreader in the background, waited for at most 60 seconds, as on the other boards of this family.
 
 # GRD082 / SPX2512A (25.12.2026): the model guard first. This closed program is made for one board and is never started on another
 # one: it was started here long before the guard in enigma2.sh. An older enigma2.sh does not know the word --paza.
