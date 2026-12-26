@@ -2149,9 +2149,6 @@ def _capeteSh():
 	return CAPETE_SH
 
 
-_LISTA_PCSC = []         # HdsPachete.ListaOpkg of the command made below, until _fa_pcsc takes it
-
-
 def comanda_pcsc(sistem):
 	"""Command (text for /bin/sh) that installs pcsc-lite and ccid and starts pcscd, or None when not needed: without a
 	USB card reader, or with everything installed and pcscd started."""
@@ -2168,23 +2165,7 @@ def comanda_pcsc(sistem):
 	parti = ['r=0']
 	if lipsa:
 		# RPA0612A: a /etc/opkg/*.conf with CRLF would hide opkg sources (Components/HdsSurseOpkg.CAPETE_SH)
-		comanda = ['opkg', 'install'] + lipsa
-		try:
-			# COR2412A: opkg works on a list beside the good one; this is the worker, _fa_pcsc starts the command and ends the list
-			from Components import HdsPachete
-			lista = HdsPachete.ListaOpkg(comanda)
-			comanda = lista.incepe()
-			_LISTA_PCSC[:] = [lista]
-
-			def netrebuita():
-				time.sleep(60)
-				if lista in _LISTA_PCSC:           # the operation ended before _fa_pcsc: nothing will run
-					_LISTA_PCSC.remove(lista)
-					lista.incheie(None)
-			threading.Thread(target=netrebuita, daemon=True).start()
-		except ImportError:          # PC tests
-			pass
-		parti.append(_capeteSh() + '; opkg update >/dev/null 2>&1; %s; r=$?' % ' '.join(comanda))
+		parti.append(_capeteSh() + '; opkg update >/dev/null 2>&1; opkg install %s; r=$?' % ' '.join(lipsa))
 	# pcscd outputs away from the container pipe (otherwise the step would wait until timeout)
 	parti.append('if [ -x %s ]; then %s start >/dev/null 2>&1; else %s >/dev/null 2>&1; fi' % (PCSC_SCRIPT,
 		PCSC_SCRIPT, PCSCD))
@@ -2565,14 +2546,7 @@ class Operatie(object):
 
 	def _fa_pcsc(self, comanda):
 		"""On the enigma2 thread: installing and starting pcscd, then the next step (and when they didn't work)."""
-		lista = _LISTA_PCSC.pop() if _LISTA_PCSC else None
-
-		def incheie(cod):
-			if lista is not None:
-				from Components import HdsPachete
-				HdsPachete.incheie_pe_fir(lista, cod)
 		if comanda is None or self.gata:
-			incheie(None)
 			self._urmatorul()
 			return
 		_jurnal("%s %s: cititor USB de carduri: %s" % (self.cerere, self.fel, comanda))
@@ -2580,7 +2554,6 @@ class Operatie(object):
 		self._pas_pcsc = semn
 
 		def gata(cod, iesire):
-			incheie(cod)
 			if self.gata or self._pas_pcsc is not semn:
 				return
 			self._pas_pcsc = None
@@ -2599,7 +2572,6 @@ class Operatie(object):
 			self._urmatorul()
 		self._ceas = self.temporizator(PCSC_LIMITA, termen)
 		if not self.executor.porneste(('/bin/sh', '/bin/sh', '-c', comanda), gata):
-			incheie(None)
 			self._pas_pcsc = None
 			self._opreste_ceasul()
 			_jurnal("%s %s: PC/SC: comanda n-a pornit" % (self.cerere, self.fel))

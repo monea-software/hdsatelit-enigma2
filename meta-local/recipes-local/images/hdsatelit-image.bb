@@ -118,14 +118,6 @@ BAD_RECOMMENDATIONS:remove:sf8008m = "kernel-module-wireguard kernel-module-wire
 BAD_RECOMMENDATIONS:remove:sx88v2 = "kernel-module-wireguard kernel-module-wireguard-4.4.176 wireguard-module"
 BAD_RECOMMENDATIONS:append:sx88v2 = " oem-info"
 BAD_RECOMMENDATIONS:remove:sx988 = "kernel-module-wireguard kernel-module-wireguard-4.4.176 wireguard-module"
-# Qviart OG 2S 4K (OGS1712A, 17.12.2026; machine og2s4k, kernel linux-qviart 4.4.176): its defconfig is the same as
-# the sx88v2 one (no CONFIG_WIREGUARD), so the out-of-tree module goes in, as on the SF8008. The machine has no oem-info
-# feature (og2s4k.conf), so oem-info is not recommended there.
-BAD_RECOMMENDATIONS:remove:og2s4k = "kernel-module-wireguard kernel-module-wireguard-4.4.176 wireguard-module"
-# og2s4k.conf recommends firmware-uwe5621 (MACHINE_EXTRA_RRECOMMENDS), but no UWE5621 driver exists for this board: none in
-# og2s4k-hiko-20230804 and none in modules.builtin of the public OE-Alliance image of the machine (16.12.2026). The firmware
-# alone does nothing, and as a LicenseRef-Proprietary package it would need a vendor catalog entry; it stays out.
-BAD_RECOMMENDATIONS:append:og2s4k = " firmware-uwe5621"
 # Otex Spider X 4K (SPX1912A, 19.12.2026): MACHINEBUILD spiderx4k on the machine sx88v2 (the rows :sx88v2 above apply too,
 # MACHINEBUILD is in MACHINEOVERRIDES through octagon-hisi.inc); its GX1133 satellite tuner comes from hds-spiderx4k-tuner.
 IMAGE_INSTALL:append:spiderx4k = " hds-spiderx4k-tuner"
@@ -296,10 +288,8 @@ HDS_VENDOR_PACHETE_INCHISE[dm900] = "dreambox-dvb-modules-dm900 dreambox-dvb-mod
 HDS_VENDOR_PACHETE_INCHISE[dm920] = "dreambox-dvb-modules-dm920 dreambox-dvb-modules-dm920-lcd dreambox-dvb-modules-dm920-stb-core firmware-mn8847x flash-scripts libvc5dream libvc5driver tpmd"
 # Dreambox Two si One (DMT0312A/DRB0412A, catalog MOD0512A 05.12.2026): referinta din surse (pregateste-vendor-dreambox.py,
 # sursele aduse de bitbake -c fetch in coada CNS0412A), --acoperire la prima constructie
-# DTU1812A (18.12.2026): Dreambox One/Two join HDS_XBOX_MASINI, so hdsatelit-tunere-usb brings the closed firmware-mn8847x
-# into the image; its catalog entry is the one of dm900 (allarch, same recipe and package).
-HDS_VENDOR_PACHETE_INCHISE[dreamtwo] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core firmware-mn8847x flash-scripts meson-mali tpmd"
-HDS_VENDOR_PACHETE_INCHISE[dreamone] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core firmware-mn8847x flash-scripts meson-mali tpmd"
+HDS_VENDOR_PACHETE_INCHISE[dreamtwo] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core flash-scripts meson-mali tpmd"
+HDS_VENDOR_PACHETE_INCHISE[dreamone] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core flash-scripts meson-mali tpmd"
 # Dreambox DM520 (DMB0312A/DRB0412A 04.12.2026): referinta din surse (pregateste-vendor-dreambox.py), --acoperire la prima constructie
 HDS_VENDOR_PACHETE_INCHISE[dm520] = "dreambox-dvb-modules-dm520 dreambox-dvb-modules-dm520-stb-core dreambox-secondstage-dm520 firmware-rtl8192cu flash-scripts libvc5dream tpmd"
 HDS_VENDOR_PACHETE_INCHISE[gbquad4kpro] = "firmware-aic8800d80 firmware-mn8847x gb-v3ddriver-gb7252pro gigablue-platform-util-gb7252pro"
@@ -333,17 +323,9 @@ HDS_VENDOR_PACHETE_INCHISE[dual] = "dags-blindscan-utils-hisi3798mv200 dags-boot
 # AB-COM PULSe 4K si PULSe 4K MINI (QVG0412A, 04.12.2026): referinte din surse (pregateste-vendor-surse.py, hds-vendor-spec/abcom.py), fara imagine construita; prima constructie le verifica cu poarta si --acoperire
 HDS_VENDOR_PACHETE_INCHISE[pulse4k] = "abcom-bootargs-pulse4k abcom-dvb-modules-pulse4k abcom-fastboot-pulse4k abcom-libs-3798mv200 abcom-mali-3798mv200 abcom-tntfs-3798mv200 firmware-mn8847x"
 HDS_VENDOR_PACHETE_INCHISE[pulse4kmini] = "abcom-bootargs-pulse4kmini abcom-dvb-modules-pulse4kmini abcom-fastboot-pulse4kmini abcom-libs-3798mv200 abcom-mali-3798mv200 abcom-tntfs-3798mv200 firmware-mn8847x"
-# Qviart OG 2S 4K (OGS1712A, 17.12.2026): reference from the pinned sources (pregateste-vendor-surse.py, hds-vendor-spec/qviart.py),
-# no image built yet; the first build checks it with the gate and --acoperire. DTU1812A (18.12.2026): og2s4k joins
-# HDS_XBOX_MASINI, so hdsatelit-tunere-usb brings the closed firmware-mn8847x into the image; its catalog entry is the one
-# of sf8008 (allarch, same recipe and package).
-HDS_VENDOR_PACHETE_INCHISE[og2s4k] = "firmware-mn8847x qviart-dvb-modules-og2s4k qviart-hihalt-hisi3798mv300 qviart-libs-og2s4k qviart-opengl-hisi3798mv300 qviart-partitions-og2s4k qviart-reader-og2s4k qviart-showiframe-hisi3798mv300 qviart-tntfs-3798mv300"
 
 # GigaBlue UHD X3 4K (QVG0412A, 04.12.2026): referinta din surse (pregateste-vendor-surse.py, hds-vendor-spec/gigablue-x3.py), fara imagine construita; prima constructie o verifica cu poarta si --acoperire
 HDS_VENDOR_PACHETE_INCHISE[gbx34k] = "firmware-mn8847x gb-v3ddriver-gb72604 gigablue-platform-util-gb72604"
-# MOD2212A (23.12.2026): GigaBlue UHD QUAD 4K and UHD UE 4K, the "legacy" drivers of gb7252 (not those of the Pro, gb7252pro)
-HDS_VENDOR_PACHETE_INCHISE[gbquad4k] = "firmware-mn8847x gb-v3ddriver-gb7252 gigablue-platform-util-gb7252"
-HDS_VENDOR_PACHETE_INCHISE[gbue4k] = "firmware-mn8847x gb-v3ddriver-gb7252 gigablue-platform-util-gb7252"
 HDS_VENDOR_PACHETE_INCHISE[dm800sev2] = "dreambox-dvb-modules-dm800sev2 tpmd wdog"
 # Vu+ Solo2, Vu+ Zero si Vu+ Solo (QVG0412A, 04.12.2026): referinte din surse (pregateste-vendor-surse.py, hds-vendor-spec/vuplus-mips.py), fara imagine construita; prima constructie le verifica cu poarta si --acoperire
 HDS_VENDOR_PACHETE_INCHISE[vusolo2] = "vuplus-dvb-proxy-vusolo2 vuplus-libgles-vusolo2 vuplus-platform-util-vusolo2"
@@ -630,7 +612,7 @@ HDS_MODEL_CHEI = "format:HDS_MODEL_FORMAT distro:HDS_MODEL_DISTRO model:HDS_MODE
 	rootfs_part:HDS_MODEL_ROOTFS_PART upd_path?:HDS_MODEL_UPD_PATH emmc_min_kib?:HDS_MODEL_EMMC_MIN \
 	emmc_max_kib?:HDS_MODEL_EMMC_MAX confirmat?:HDS_MODEL_CONFIRMAT \
 	kernel_name?:HDS_MODEL_KERNEL_NAME rootfs_name?:HDS_MODEL_ROOTFS_NAME familie?:HDS_MODEL_FAMILIE \
-	stocare?:HDS_MODEL_STOCARE model_id?:HDS_MODEL_ID"
+	stocare?:HDS_MODEL_STOCARE model_id?:HDS_MODEL_ID alta_placa?:HDS_MODEL_ALTA_PLACA"
 
 python () {
     import os
@@ -675,19 +657,16 @@ python () {
     identitati['gbx34k'] = 'gbx34k'  # GigaBlue UHD X3 4K (MGX, 12.11.2026): gbmodel scris de driver si de gigablue-ddbootup
     identitati.update({model: model for model in ('gbquad4k', 'gbue4k')})
     identitati.update({model: model for model in ('gtcombo', 'gtxcombo')})
-    identitati['xcyber'] = 'gtxcombo'  # XCONN X-CYBER (AML1312A): dts-ul lui are si compatibilul gtmedia,gtx-combo
-    identitati['hk1box'] = 'hk1box'  # HK1 BOX S905X3 (AML1312A): cutie TV, dts-ul nostru are compatibilul hk1,hk1box
-    # STARNET Twin 4000 (TWF1712A): the board twin4000 (DT model "STARNET Twin 4000", our compatible starnet,twin4000)
-    identitati['starnet-twin4000'] = 'twin4000'
-    if mb in ('gtcombo', 'gtxcombo', 'xcyber', 'hk1box', 'starnet-twin4000') and reguli.get('familie') != 'amlogic-sm1':
+    if mb in ('gtcombo', 'gtxcombo') and reguli.get('familie') != 'amlogic-sm1':
         bb.fatal('paza de model: GT Media necesita familia amlogic-sm1')
-    # X96 mini S905W (CTV1912A): TV box on the generic GXL SD image, the board is the mainline P281 device tree
-    identitati['x96mini'] = 'p281'
-    if (mb == 'x96mini') != (reguli.get('familie') == 'amlogic-gx'):
-        bb.fatal('paza de model: the amlogic-gx family is only the X96 mini (x96mini) and the X96 mini needs it')
     identitati['gbtrio4kpro'] = 'gbtrio4kpro'  # GigaBlue UHD TRIO 4K PRO (GBT0112A): boxtype and gbmodel from hi-dvb.ko
     if mb in identitati and reguli.get('model_id') != identitati[mb]:
         bb.fatal('paza de model: %s cere model_id=%s' % (mb, identitati[mb]))
+    # alta_placa= (GRD082, 25.12.2026): the names that the loader of another receiver writes in MODEL= (/proc/cmdline). In the family of the
+    # SF8008 nothing else tells sister boards apart. The closed board program and the interface of this image do not start on those boards
+    # (enigma2.sh, S05 and Components/HdsPazaModel.py only read this row). It comes only with a written image, never with a package.
+    if 'alta_placa' in reguli and (not re.fullmatch(r'[a-z0-9]+(,[a-z0-9]+)*', reguli['alta_placa']) or mb in reguli['alta_placa'].split(',')):
+        bb.fatal('paza de model: hdsatelit-modele/%s: alta_placa= are nume despartite prin virgula, fara masina insasi' % mb)
     nume = [k for k in ('kernel_name', 'rootfs_name') if k in reguli]
     if nume and len(nume) != 2:
         bb.fatal('paza de model: hdsatelit-modele/%s: kernel_name= si rootfs_name= vin impreuna' % mb)
@@ -699,8 +678,8 @@ python () {
     # familie=broadcom (Vu+ 4K, lotul vuplus4k): garda citeste cipul, tipul placii si locul sistemului din alte noduri
     # (Components/HdsPazaModel.py si tools/enigma2.sh.in); fara cheie = HiSilicon, ca pana acum
     # RBX2012A: familie=rockchip (HK1 RBOX R1): board and chip from our device tree only (HdsPazaModel.placaRk)
-    if reguli.get('familie', 'hisilicon') not in ('broadcom', 'hisilicon', 'meson64', 'amlogic-sm1', 'amlogic-gx', 'rockchip'):
-        bb.fatal('paza de model: hdsatelit-modele/%s: familie= poate fi broadcom, hisilicon, meson64, amlogic-sm1, amlogic-gx sau rockchip (lipsa = HiSilicon)' % mb)
+    if reguli.get('familie', 'hisilicon') not in ('broadcom', 'hisilicon', 'meson64', 'amlogic-sm1', 'rockchip'):
+        bb.fatal('paza de model: hdsatelit-modele/%s: familie= poate fi broadcom, hisilicon, meson64, amlogic-sm1 sau rockchip (lipsa = HiSilicon)' % mb)
     if (mb == 'hk1rboxr1') != (reguli.get('familie') == 'rockchip'):
         bb.fatal('paza de model: familia rockchip e numai a masinii hk1rboxr1')
     # stocare=nand (Vu+ Solo SE, lotul mips-solose 06.11.2026): memoria interna e NAND (partitii mtdN in /proc/mtd), nu
@@ -870,6 +849,7 @@ hds_reguli_model() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 
 # Primul Amiko Viper 4K (V10, masina viper4k, lotul imagine-060-v10): aceeasi functie, plus numele partitiilor
@@ -917,6 +897,7 @@ hds_reguli_model:viper4k() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 
 # Octagon SF8008 (masina sf8008, lotul imagine-060-sf8008): aceeasi asezare a partitiilor ca la V10 (linuxkernel1 si
@@ -962,50 +943,7 @@ hds_reguli_model:sf8008() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
-}
-# Qviart OG 2S 4K (OGS1712A, 17.12.2026; machine og2s4k): the same partition layout as the SF8008 (linuxkernel1 and
-# userdata, the system in userdata/linuxrootfs1, p12/p16; bootargs.bin of og2s4k-partitions-20230710), so exactly the body
-# of the sf8008 function.
-hds_reguli_model:og2s4k() {
-	[ "${MACHINEBUILD}" = "${HDS_MODEL_MACHINEBUILD}" ] || bbfatal "paza de model: regulile sunt pentru ${HDS_MODEL_MACHINEBUILD}, constructia e pentru ${MACHINEBUILD}"
-	[ "${MTD_KERNEL}" = "${HDS_MODEL_KERNEL_PART}" ] || bbfatal "paza de model: nucleul masinii e pe ${MTD_KERNEL}, regulile spun ${HDS_MODEL_KERNEL_PART}"
-	[ "${MTD_ROOTFS}" = "${HDS_MODEL_ROOTFS_PART}" ] || bbfatal "paza de model: sistemul masinii e pe ${MTD_ROOTFS}, regulile spun ${HDS_MODEL_ROOTFS_PART}"
-	[ -n "${HDS_MODEL_KERNEL_NAME}" ] && [ -n "${HDS_MODEL_ROOTFS_NAME}" ] || bbfatal "paza de model: pe ${MACHINE} regulile trebuie sa aiba kernel_name= si rootfs_name="
-	hds_dosar="${HDS_MODEL_UPD_PATH}"
-	if [ -n "$hds_dosar" ]; then
-		case "$hds_dosar" in
-			/*[!A-Za-z0-9_./-]*|[!/]*) bbfatal "paza de model: dosarul de recuperare $hds_dosar nu e o cale sigura" ;;
-		esac
-		[ ${#hds_dosar} -le 60 ] || bbfatal "paza de model: dosarul de recuperare are peste 60 de caractere"
-	fi
-	case "${HDS_MODEL_CONFIRMAT}" in
-		''|nu) ;;
-		*) bbfatal "paza de model: confirmat=${HDS_MODEL_CONFIRMAT} (poate fi numai nu)" ;;
-	esac
-	printf '%s\n' \
-		"# HD Satelit: receptorul pentru care e construita imaginea (paza de model)" \
-		"format=1" \
-		"distro=${DISTRO_NAME}" \
-		"version=${DISTRO_VERSION}" \
-		"model=${HDS_MODEL_NUME}" \
-		"machine=${MACHINE}" \
-		"machinebuild=${MACHINEBUILD}" \
-		"chip=${HDS_MODEL_CIP}" \
-		"boxtype=${HDS_MODEL_BOXTYPE}" \
-		"hw=${HDS_MODEL_HW}" \
-		"partitions=${HDS_MODEL_PARTITII}" \
-		"kernel_name=${HDS_MODEL_KERNEL_NAME}" \
-		"rootfs_name=${HDS_MODEL_ROOTFS_NAME}" \
-		"kernel_part=${HDS_MODEL_KERNEL_PART}" \
-		"kernel_kib=${HDS_MODEL_KERNEL_KIB}" \
-		"rootfs_part=${HDS_MODEL_ROOTFS_PART}"
-	[ -z "$hds_dosar" ] || printf 'upd_path=%s\n' "$hds_dosar"
-	[ -z "${HDS_MODEL_EMMC_MIN}" ] || printf 'emmc_min_kib=%s\n' "${HDS_MODEL_EMMC_MIN}"
-	[ -z "${HDS_MODEL_EMMC_MAX}" ] || printf 'emmc_max_kib=%s\n' "${HDS_MODEL_EMMC_MAX}"
-	[ -z "${HDS_MODEL_STOCARE}" ] || printf 'stocare=%s\n' "${HDS_MODEL_STOCARE}"
-	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
-	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
-	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 # Octagon SX88V2 4K DUAL OS si SX988 4K DUAL OS (V19, 14.11.2026): aceeasi asezare a partitiilor ca la SF8008 (linuxkernel1 si
 # userdata, sistemul in userdata/linuxrootfs1), alte numere (sx88v2 p12/p16 ca SF8008, sx988 p15/p19), deci exact corpul
@@ -1050,6 +988,7 @@ hds_reguli_model:sx88v2() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 hds_reguli_model:sx988() {
 	[ "${MACHINEBUILD}" = "${HDS_MODEL_MACHINEBUILD}" ] || bbfatal "paza de model: regulile sunt pentru ${HDS_MODEL_MACHINEBUILD}, constructia e pentru ${MACHINEBUILD}"
@@ -1091,6 +1030,7 @@ hds_reguli_model:sx988() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 
 # Novaler Multibox 4K PRO (MNP, 12.11.2026): aceeasi asezare ca la SF8008 si H9 (linuxkernel1 si userdata, bootargs-ul
@@ -1135,6 +1075,7 @@ hds_reguli_model:multiboxpro() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 
 # Zgemma H9 COMBO si H9 TWIN (MH9, 12.11.2026): aceeasi asezare ca la SF8008 si V10 (linuxkernel1 si userdata, bootargs-ul
@@ -1179,6 +1120,7 @@ hds_reguli_model:h9combo() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 
 # Novaler Multibox 4K SE (MNS, 12.11.2026): aceeasi asezare ca la SF8008, V10 si H9 COMBO (linuxkernel1 si userdata,
@@ -1223,6 +1165,7 @@ hds_reguli_model:multiboxse() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 
 # Novaler Multibox 4K (ALF, 16.11.2026): aceeasi asezare ca la Multibox 4K SE (linuxkernel1 si userdata, bootargs-ul
@@ -1267,6 +1210,7 @@ hds_reguli_model:multibox() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 
 # AB-COM PULSe 4K si PULSe 4K MINI (MPU, 12.11.2026): aceeasi asezare ca la SF8008 si H9 COMBO (linuxkernel1 si userdata,
@@ -1311,6 +1255,7 @@ hds_reguli_model:pulse4k() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 hds_reguli_model:pulse4kmini() {
 	[ "${MACHINEBUILD}" = "${HDS_MODEL_MACHINEBUILD}" ] || bbfatal "paza de model: regulile sunt pentru ${HDS_MODEL_MACHINEBUILD}, constructia e pentru ${MACHINEBUILD}"
@@ -1352,6 +1297,7 @@ hds_reguli_model:pulse4kmini() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 
 # Zgemma H9 TWIN SE si H9 COMBO SE (MHS, 12.11.2026): aceeasi asezare ca la H9 COMBO, SF8008 si V10 (linuxkernel1 si
@@ -1396,6 +1342,7 @@ hds_reguli_model:h9combose() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 
 # Octagon SF8008 MINI 4K (masina sf8008m, lotul imagine-060-sf8008m): aceeasi asezare a partitiilor ca la SF8008 si V10
@@ -1441,6 +1388,7 @@ hds_reguli_model:sf8008m() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 
 # Uclan Ustym 4K PRO (masina ustym4kpro, lotul ustym4kpro): aceeasi asezare a partitiilor ca la SF8008 (bootargs.bin din
@@ -1486,6 +1434,7 @@ hds_reguli_model:ustym4kpro() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 
 # Uclan Ustym 4K S2 OTT X (machine ustym4ks2ottx, MDD1912B 19.12.2026): same partition layout as SF8008 and Ustym 4K PRO
@@ -1531,6 +1480,7 @@ hds_reguli_model:ustym4ks2ottx() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 
 # GigaBlue UHD TRIO 4K (masina gbmv200, MACHINEBUILD gbtrio4k, lotul modele-noi-0611): aceeasi asezare a partitiilor ca la
@@ -1577,6 +1527,7 @@ hds_reguli_model:gbtrio4k() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 
 # GigaBlue UHD TRIO 4K PRO (masina gbmv200, MACHINEBUILD gbtrio4kpro, GBT0112A): aceeasi asezare a partitiilor ca la
@@ -1622,6 +1573,7 @@ hds_reguli_model:gbtrio4kpro() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 
 hds_marcaj_model_rootfs() {
@@ -1812,10 +1764,6 @@ IMAGE_CMD:amikoemmc:append = " hds_marcaj_model_zip; "
 # cu ${IMAGEDIR}/{kernel.bin,rootfs.tar.bz2,imageversion} plus *_recovery_emmc.zip; fara randul acesta zip-ul ar iesi
 # fara marcaj.
 IMAGE_CMD:octagonemmc:append = " hds_marcaj_model_zip; "
-# Qviart OG 2S 4K (OGS1712A): the machine image type is qviartemmc2 (meta-qviart, qviart-emmc2_image.bbclass and
-# IMAGE_CMD:qviartemmc2:append of qviart-hisi.inc, the same body as octagonemmc): the same ${IMAGE_NAME}_mmc.zip with
-# ${IMAGEDIR}/{kernel.bin,rootfs.tar.bz2,imageversion} plus *_recovery_emmc.zip; without this row the zip has no mark.
-IMAGE_CMD:qviartemmc2:append = " hds_marcaj_model_zip; "
 # Uclan Ustym 4K PRO (masina ustym4kpro, lotul ustym4kpro): tipul de imagine al masinii e uclanemmc (meta-uclan,
 # uclan-emmc_image.bbclass si IMAGE_CMD:uclanemmc:append din uclan-hisi.inc, acelasi corp ca octagonemmc), acelasi zip
 # ${IMAGE_NAME}_mmc.zip cu ${IMAGEDIR}/{kernel.bin,rootfs.tar.bz2,imageversion} plus *_recovery_emmc.zip.
@@ -2242,6 +2190,7 @@ hds_reguli_model:dagsmv200() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 
 # Qviart DUAL 4K UHD (V11, 13.11.2026; masina dagsmv200, MACHINEBUILD dual): tipul de imagine al masinii e dagsemmc

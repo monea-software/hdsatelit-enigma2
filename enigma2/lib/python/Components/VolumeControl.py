@@ -95,16 +95,6 @@ class VolumeControl:
 		self.volumeDialog.setValue(vol)
 		self._volctrl = None
 		self._ascultaLocul()
-		self._comutatorSunet()
-
-	def _comutatorSunet(self):
-		"""REP2512K: on the Novaler Multibox boards a switch of the driver chooses between the TV channels and the programs that play through ALSA"""
-		try:
-			from Components import HdsComutatorSunet
-			if HdsComutatorSunet.porneste(lambda: bool(self.volctrl and self.volctrl.isMuted())) is not None:
-				VolumeControl.ascultatori.append(lambda nivel, mut, ms: HdsComutatorSunet.verifica())
-		except Exception as e:
-			print("[VolumeControl] comutatorul sunetului: %s" % e)
 
 	def _faVolum(self):
 		"""Both centred overlays sit above the information bar and below mute."""

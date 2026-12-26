@@ -6,4 +6,5 @@
 # verificare de autorizare nu trece. Scriptul nostru (files/) face aceiasi pasi, cu libreader in fundal, asteptat cel mult
 # 60 de secunde. Scriptul producatorului pentru mv300 e IDENTIC cu cel mv200 (md5 7db27a86...), deci acelasi script al nostru.
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-PR:append = ".hds1"
+# hds2: the model guard before the board program; nothing of the host in a NeoBoot guest (GRD082)
+PR:append = ".hds2"

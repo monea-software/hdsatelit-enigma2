@@ -2,16 +2,11 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """What Tailscale and ZeroTier have in common (ZTT2112A): the small settings file, the one-press installation and the worker thread
 that both the TV screen and the web page use. Nothing here runs while the two are off."""
-import builtins
 import os
 import subprocess
 import threading
 import time
-
-
-def _(text):
-	"""The language of the interface, put in builtins by Components/Language.py. gettext.gettext asks a catalogue that does not exist: nothing was translated."""
-	return getattr(builtins, "_", str)(text)
+from gettext import gettext as _
 
 
 def citeste_conf(cale):

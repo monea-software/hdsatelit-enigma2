@@ -70,7 +70,6 @@ import stat
 import subprocess
 import sys
 import time
-from types import SimpleNamespace
 
 RADACINA = os.environ.get('HDS_AI_RADACINA', '')
 # probele dau aici programul lor, cu argumentele despartite prin |
@@ -535,422 +534,6 @@ def principal_coerent(inst, img):
 	return p is None or (p[1] and (not img or versiune_scurta(p[0]) == img))
 
 
-# ---------------------------------------------------------------- the list of opkg, whole over a power cut
-
-# LOT2212U: the text of lista_alaturata.py, one tab to the right and otherwise unchanged; the same in Components/HdsPachete.py and in
-# tools/hds-actualizare-intrerupta.py, which runs before the interface (teste/test_cor2_lista_alaturata.py compares them)
-def _lista_alaturata():
-	"""opkg rewrites its package list (/var/lib/opkg/status) in place, at its end: a power cut then leaves it empty or cut, and nothing can be
-	installed any more. Here opkg works on a list beside it, moved over the good one in one step after everything is on the flash. Cut at any
-	moment before, the good list is whole and says what was there before.
-
-		lista = ListaAlaturata(jurnal=write_a_row)
-		cod = subprocess.call(['opkg'] + lista.incepe() + ['install', ...])
-		lista.incheie(cod)
-
-	A caller that dies while its opkg works (`killall -9 enigma2` in the script of a package) leaves the list to who comes next: incepe() or
-	ramasa() finish it. The settings in /tmp say of which start of the receiver they are: of this one = no power cut since, so what opkg has left
-	is what it wrote.
-
-	The same object for both; incheie() always, whatever the code. Rules and cases: LEGE.txt. Python 3.7, standard library only."""
-	import glob
-	import os
-	import threading
-	import time
-
-	try:
-		import fcntl
-	except ImportError:		# tests on the PC
-		fcntl = None
-
-	CONFIGURARI = '/etc/opkg/*.conf'		# what opkg reads by itself, in this order (the first dest is the default one)
-	STATUS = '/var/lib/opkg/status'
-	LACAT = '/run/opkg.lock'		# of opkg 0.10
-	COADA = '.hds-noua'
-	DOSAR_CONF = '/tmp'
-	SEMN, SEMN_PORNIRE = '# hds-lista ', '# hds-pornire '		# in the settings: the good lists of this opkg, for who has to finish them
-	REZERVA = 1024 * 1024		# left free beside the new list
-	ASTEPTARE_LACAT_S = 600
-	ASTEPTARE_DISC_S = 60
-
-
-	def omorat(cod):
-		"""subprocess gives -signal, the console of enigma2 and the shell 128 + signal; opkg itself ends with 0 or 255"""
-		return cod is None or cod < 0 or 128 < cod <= 192
-
-
-	def strofe(date):
-		"""[(name, text)] of a whole list, None for one that does not read whole"""
-		if date and not date.endswith(b'\n\n'):
-			return None
-		rez = []
-		for text in date.split(b'\n\n'):
-			if not text.strip():
-				continue
-			campuri = dict((r.split(b':', 1) + [b''])[:2] for r in text.strip(b'\n').split(b'\n') if r[:1] not in (b' ', b'\t'))
-			if not campuri.get(b'Package', b'').strip() or b'Version' not in campuri or len(campuri.get(b'Status', b'').split()) != 3:
-				return None
-			rez.append((campuri[b'Package'].strip(), text.strip(b'\n')))
-		return rez
-
-
-	def _pornirea():
-		"""which start of the receiver this is"""
-		return (_citeste('/proc/sys/kernel/random/boot_id') or b'').decode('ascii', 'replace').strip()
-
-
-	def _buna(date, veche):
-		"""Whole. When the list from before does not read whole by itself (a package without Version, from another tool), its end is enough"""
-		return strofe(date) or (strofe(veche) is None and date.endswith(b'\n\n'))
-
-
-	def _citeste(cale):
-		try:
-			with open(cale, 'rb') as f:
-				return f.read()
-		except (IOError, OSError):
-			return None
-
-
-	def _pe_disc(cale):
-		"""fsync of a file or a folder"""
-		dosar = os.path.isdir(cale)
-		if dosar and fcntl is None:
-			return
-		fd = os.open(cale, os.O_RDONLY if dosar else os.O_RDWR)
-		try:
-			os.fsync(fd)
-		finally:
-			os.close(fd)
-
-
-	def _discul(dosar):
-		"""Everything written on the disk of this folder (the info/*.list and the files of the packages too). syncfs waits only for this disk;
-		os.sync, without it, for all of them, a dead network share included, so not longer than ASTEPTARE_DISC_S."""
-		try:
-			import ctypes
-			fd = os.open(dosar, os.O_RDONLY)
-			try:
-				if ctypes.CDLL(None, use_errno=True).syncfs(fd) == 0:
-					return True
-			finally:
-				os.close(fd)
-		except Exception:
-			pass
-		if not hasattr(os, 'sync'):
-			return True
-		fir = threading.Thread(target=os.sync)
-		fir.daemon = True
-		fir.start()
-		fir.join(ASTEPTARE_DISC_S)
-		return not fir.is_alive()
-
-
-	class ListaAlaturata(object):
-		_nr = 0
-
-		def __init__(self, radacina='', conf=None, jurnal=None):
-			"""radacina: only for the tests on the PC. conf: the files of `-f`, if the command had its own ones; without it, those opkg reads"""
-			self.r = radacina.rstrip('/')
-			self.conf = conf
-			self.jurnal = jurnal or (lambda rand: None)
-			self.liste, self.cale_conf, self.lacat = [], None, None
-
-		# ------------------------------------------------------------ before opkg
-
-		def incepe(self):
-			"""-> ['-f', the settings with the list beside], or [] (those of `conf`): opkg works as until now, in place"""
-			ca_azi = [x for f in self.conf or () for x in ('-f', f)]
-			if self.liste:
-				return ca_azi
-			if not self._ia_lacatul(2):
-				self.jurnal('lista alaturata: alt opkg lucreaza')		# ours will say it too, as until now
-				return ca_azi
-			try:
-				self._lasata()
-				randuri, status, dosare = self._configurarea()
-				for d in dosare:
-					self._copiaza((self.r + d.rstrip('/') + status) if self.r else (d.rstrip('/') + status))
-				if not self.liste:
-					raise OSError('nicio lista')
-				ListaAlaturata._nr += 1
-				self.cale_conf = os.path.join(self.r + DOSAR_CONF, 'hds-opkg-%d-%d.conf' % (os.getpid(), ListaAlaturata._nr))
-				with open(self.cale_conf, 'w') as f:
-					f.write('\n'.join(randuri + ['option status_file %s%s' % (status, COADA)] +
-						[SEMN_PORNIRE + _pornirea()] + [SEMN + x[0] for x in self.liste]) + '\n')
-				return ['-f', self.cale_conf]
-			except (IOError, OSError, ValueError) as e:
-				self.jurnal('lista alaturata: nu se poate (%s); opkg lucreaza ca pana acum' % e)
-				self._curata()
-				return ca_azi
-			finally:
-				self._lasa_lacatul()
-
-		def _configurarea(self):
-			"""(rows without status_file, its value, the folders of the dests, the default one first)"""
-			randuri, status, dosare = [], None, []
-			for cale in self.conf or sorted(glob.glob(self.r + CONFIGURARI)):
-				with open(cale, 'r', encoding='utf-8', errors='surrogateescape') as f:
-					for rand in f.read().splitlines():
-						p = rand.split()
-						if p[:2] == ['option', 'status_file']:
-							status = status or p[2].strip('"')		# opkg keeps the first one
-							continue
-						if p[:1] == ['dest'] and len(p) > 2 and p[2] not in dosare:
-							dosare.append(p[2])
-						randuri.append(rand)
-			return randuri, status or STATUS, dosare or ['/']
-
-		def _copiaza(self, cale):
-			"""One list per dest: the name in the settings is the same for all of them"""
-			if os.path.islink(cale):
-				raise OSError('%s e o legatura' % cale)
-			date = _citeste(cale)
-			noua = cale + COADA
-			if date is None and not os.path.isdir(os.path.dirname(cale)):
-				return self.liste.append([cale, noua, b'', None])		# a stick that is not there: opkg makes the folder and an empty list
-			f = open(noua, 'a+b')		# never cut before it is known that nobody uses it
-			try:
-				if fcntl is not None:
-					fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-			except (IOError, OSError):
-				f.close()
-				raise OSError('o alta instalare nu s-a incheiat')
-			self.liste.append([cale, noua, date or b'', f])
-			f.truncate(0)
-			if date is None:
-				return
-			if hasattr(os, 'statvfs'):
-				v = os.statvfs(os.path.dirname(cale))
-				if v.f_bavail * v.f_frsize < len(date) + REZERVA:
-					raise OSError('loc putin langa %s' % cale)
-			f.write(date)
-			f.flush()
-
-		# ------------------------------------------------------------ after opkg
-
-		def incheie(self, cod):
-			"""-> True: the list of now is the one opkg has left (or it had nothing to change)"""
-			if not self.liste:
-				return True		# in place, as until now
-			if omorat(cod):
-				self.jurnal('lista alaturata: opkg a fost oprit (cod %s); ramane lista dinainte' % cod)
-				self._curata()
-				return False
-			noi = []
-			for nr, (cale, noua, veche, f) in enumerate(self.liste):
-				date = _citeste(noua) or b''
-				if date == veche:
-					continue
-				# the last package of a stick may go; the list of the receiver is never empty
-				if not _buna(date, veche) and not (nr and cod == 0 and not date):
-					self.jurnal('lista alaturata: %s nu se citeste intreaga; ramane lista dinainte' % noua)
-					self._curata()
-					return False
-				noi.append((cale, noua, veche, date, f))
-			if noi and not self._ia_lacatul(ASTEPTARE_LACAT_S):
-				self.jurnal('lista alaturata: alt opkg lucreaza de %d s; nu mai astept' % ASTEPTARE_LACAT_S)
-			bine = True
-			try:
-				for dosar in sorted(set(os.path.dirname(x[0]) for x in noi)):
-					if not _discul(dosar):
-						self.jurnal('lista alaturata: discul nu a terminat in %d s' % ASTEPTARE_DISC_S)
-				for cale, noua, veche, date, f in noi:		# the default dest first: what is on the stick needs what is inside
-					acum = _citeste(cale) or b''
-					if acum != veche:
-						self._uneste(cale, noua, veche, date, acum)
-					if fcntl is None and f:
-						f.close()
-					_pe_disc(noua)
-					os.replace(noua, cale)
-					_pe_disc(os.path.dirname(cale))
-			except (IOError, OSError) as e:
-				self.jurnal('lista alaturata: nu s-a mutat (%s); ramane lista dinainte' % e)
-				bine = False
-			finally:
-				self._lasa_lacatul()
-				self._curata()
-			return bine
-
-		def _uneste(self, cale, noua, veche, date, acum):
-			"""Another opkg (SSH, the script of a plugin) wrote the good list meanwhile: what ours has changed goes over what is there now"""
-			inainte, ale_mele, rez = dict(strofe(veche) or ()), dict(strofe(date)), strofe(acum)
-			if rez is None:
-				return self.jurnal('lista alaturata: %s de acum nu e intreaga; se pune cea noua' % cale)
-			rez = dict(rez)
-			for nume in set(inainte) | set(ale_mele):
-				if ale_mele.get(nume) != inainte.get(nume):
-					rez.pop(nume, None)
-					if nume in ale_mele:
-						rez[nume] = ale_mele[nume]
-			self.jurnal('lista alaturata: alt opkg a schimbat lista intre timp; schimbarile s-au unit')
-			with open(noua, 'wb') as f:
-				f.write(b''.join(rez[n] + b'\n\n' for n in sorted(rez)))
-
-		# ------------------------------------------------------------ of a caller that is no more
-
-		def _lasata(self):
-			"""Only with the lock of opkg: then an opkg without its caller has written everything, info/*.list too. What it has left takes the
-			place of the good lists, like in incheie(). -> True: it was stopped, or the power went out: the good lists stay"""
-			oprita = False
-			for conf in glob.glob(os.path.join(self.r + DOSAR_CONF, 'hds-opkg-[0-9]*.conf')):
-				randuri = (_citeste(conf) or b'').decode('utf-8', 'surrogateescape').splitlines()
-				cai = [x[len(SEMN):] for x in randuri if x.startswith(SEMN)]
-				if not cai or any(self._lucreaza(cale + COADA) for cale in cai):
-					continue
-				noi = [(cale, _citeste(cale + COADA), _citeste(cale) or b'') for cale in cai]
-				noi = [x for x in noi if x[1] is not None and x[1] != x[2]]
-				# the last package of a stick may go; the list of the receiver, the first one, is never empty
-				if noi and SEMN_PORNIRE + _pornirea() in randuri and all(_buna(date, acum) and self._terminat(cale, date, acum) or
-						not date and cale != cai[0] for cale, date, acum in noi):
-					for cale, date, acum in noi:
-						self._pastreaza(cale, date, acum)
-						_discul(os.path.dirname(cale))
-						_pe_disc(cale + COADA)
-						os.replace(cale + COADA, cale)
-						_pe_disc(os.path.dirname(cale))
-					self.jurnal('lista alaturata: cine a pornit opkg nu mai e; lista lasata de opkg e pusa la loc')
-				else:
-					oprita = True
-				for cale in cai:
-					_sterge(cale + COADA)
-				_sterge(conf)
-			return oprita
-
-		def _terminat(self, cale, date, acum):
-			"""opkg 0.10 writes <package>.list when it unpacks, before its list: an installed package without one would have files without an owner"""
-			def versiunea(text):
-				return [r for r in text.split(b'\n') if r.startswith(b'Version:')]
-			info, vechi = os.path.join(os.path.dirname(cale), 'info'), dict(strofe(acum) or ())
-			for nume, text in strofe(date) or ():
-				if versiunea(text) != versiunea(vechi.get(nume, b'')) and any(r.startswith(b'Status:') and r.endswith(b' installed') for r in text.split(b'\n')):
-					if not os.path.exists(os.path.join(info, os.fsdecode(nume) + '.list')):
-						return False
-			return True
-
-		def _pastreaza(self, cale, date, acum):
-			"""opkg deletes <package>.control with the package. One that is only in the good list and still has it was not removed: another opkg
-			put it there meanwhile, or the new list was cut exactly between two packages, when it still reads whole"""
-			info, sunt = os.path.join(os.path.dirname(cale), 'info'), set(n for n, _t in strofe(date) or ())
-			lipsa = [t for n, t in strofe(acum) or () if n not in sunt and os.path.exists(os.path.join(info, os.fsdecode(n) + '.control'))]
-			if lipsa:
-				with open(cale + COADA, 'wb') as f:
-					f.write(date + b''.join(t + b'\n\n' for t in lipsa))
-
-		def _lucreaza(self, noua):
-			"""its caller lives and holds it"""
-			if fcntl is None or not os.path.exists(noua):
-				return False
-			with open(noua, 'rb') as f:
-				try:
-					fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-					return False
-				except (IOError, OSError):
-					return True
-
-		# ------------------------------------------------------------ small things
-
-		def _curata(self):
-			for _cale, noua, _veche, f in self.liste:
-				try:
-					# only the file that is ours: after the move the name is free for the next one
-					if os.path.exists(noua) and (fcntl is None or not f or os.fstat(f.fileno()).st_ino == os.stat(noua).st_ino):
-						if fcntl is None and f:
-							f.close()
-						os.unlink(noua)
-				except OSError:
-					pass
-				if f:
-					f.close()
-			if self.cale_conf:
-				try:
-					os.unlink(self.cale_conf)
-				except OSError:
-					pass
-			self.liste, self.cale_conf = [], None
-
-		def _ia_lacatul(self, secunde):
-			"""The lock of opkg, so that nobody writes the list while it is read or moved. Never held while our opkg runs"""
-			if fcntl is None:
-				return True
-			sfarsit = time.monotonic() + secunde
-			while True:
-				fd = None
-				try:
-					fd = os.open(self.r + LACAT, os.O_RDWR | os.O_CREAT, 0o644)
-					fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-					if os.fstat(fd).st_ino == os.stat(self.r + LACAT).st_ino:		# opkg deletes its file at the end: not a deleted one
-						self.lacat = fd
-						return True
-					os.close(fd)
-				except (IOError, OSError):
-					if fd is not None:
-						os.close(fd)
-				if time.monotonic() >= sfarsit:
-					return False
-				time.sleep(0.2)
-
-		def _lasa_lacatul(self):
-			if self.lacat is not None:
-				os.close(self.lacat)
-				self.lacat = None
-
-
-	def _sterge(cale):
-		try:
-			os.unlink(cale)
-		except OSError:
-			pass
-
-
-	def ramasa(radacina='', status=STATUS, jurnal=None, asteptare=0):
-		"""At the start of the receiver and before any opkg: finishes what an opkg without its caller has left (it may still work: `asteptare`
-		seconds for it). True when the last opkg was cut: the good list is the old one, what is left of the new one goes away"""
-		lista = ListaAlaturata(radacina, jurnal=jurnal)
-		noua = lista.r + status + COADA
-		if not os.path.exists(noua) or lista._lucreaza(noua) or not lista._ia_lacatul(asteptare):
-			return False
-		try:
-			oprita = lista._lasata()
-			for dosar in lista._configurarea()[2]:		# without the settings in /tmp: a power cut
-				noua = lista.r + dosar.rstrip('/') + status + COADA
-				if os.path.exists(noua) and not lista._lucreaza(noua):
-					_sterge(noua)
-					oprita = True
-			return oprita
-		except (IOError, OSError) as e:
-			lista.jurnal('lista alaturata: nu s-a putut incheia: %s' % e)
-			return False
-		finally:
-			lista._lasa_lacatul()
-
-	return locals()
-
-
-LISTA = SimpleNamespace(**_lista_alaturata())
-
-
-def lista_ramasa(optiuni, semn=None):
-	"""COR2412A: before anything reads the list: what an opkg stopped by the user interface or by a power cut has left beside it. Without
-	one, a single os.path.exists. An update goes on as after any stop; of an extension, Extensions says once that it was stopped."""
-	status = optiuni.get('status_file', STATUS_IMPLICIT)
-	if not os.path.exists(c(status) + LISTA.COADA) or opkg_ocupat():
-		return
-	operatie = c(status) + '.hds-operatie'
-	if not LISTA.ramasa(RADACINA, status, jurnal):
-		return sterge(operatie)
-	jurnal('opkg a fost oprit la jumatate; ramane lista dinainte a pachetelor instalate')
-	try:
-		with open(operatie) as f:
-			d = json.load(f)
-		nume = [n for n in d['pachete'] if _NUME.match(n) and n.startswith('enigma2-plugin-')]
-		if nume and semn is None:
-			scrie_atomic(c(status) + '.hds-intrerupta', json.dumps({'fel': d['fel'], 'pachete': nume}))
-	except (OSError, ValueError, KeyError, TypeError) as e:
-		jurnal('operatia oprita: %s' % e)
-	sterge(operatie)
-
-
 # ---------------------------------------------------------------- opkg
 
 def opkg_ocupat():
@@ -1082,19 +665,11 @@ def ruleaza_opkg(argumente):
 	jurnal('opkg %s' % ' '.join(argumente))
 	a_lucrat = False
 	_coborari_cerute[:] = []
-	lista, comanda = None, list(argumente)
-	if any(a in ('install', 'configure', 'flag') for a in argumente) and '--noaction' not in argumente:
-		# COR2412A: opkg works on a list beside the good one
-		cu_conf = argumente[0] == '-f'
-		lista = LISTA.ListaAlaturata(RADACINA, [argumente[1]] if cu_conf else None, jurnal)
-		comanda = lista.incepe() + list(argumente[2 if cu_conf else 0:])
 	try:
-		p = subprocess.Popen(OPKG + comanda, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+		p = subprocess.Popen(OPKG + list(argumente), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
 			stderr=subprocess.STDOUT)
 	except OSError as e:
 		jurnal('opkg nu porneste: %s' % e)
-		if lista is not None:
-			lista.incheie(None)
 		return 127, False
 	for rand in p.stdout:
 		rand = rand.decode('utf-8', 'replace').rstrip()
@@ -1110,8 +685,6 @@ def ruleaza_opkg(argumente):
 		os.sync()
 	except (AttributeError, OSError):
 		pass
-	if lista is not None:
-		lista.incheie(cod)
 	return cod, a_lucrat
 
 
@@ -1251,7 +824,6 @@ def scrie_semnul(semn):
 def pornire():
 	optiuni, randuri, arh = configurarea()
 	semn = citeste_semnul()
-	lista_ramasa(optiuni, semn)
 	ramase = pachete_ramase()
 	inst = instalate(optiuni)
 	img = versiunea_imaginii()
@@ -1345,7 +917,6 @@ def _termina_lucrul(optiuni, randuri, arh, semn, ramase, inst, img):
 	if opkg_ocupat():
 		jurnal('alt opkg ruleaza de %d s; nu ating nimic acum' % t)
 		return 0
-	lista_ramasa(optiuni, semn)
 	detasat = detaseaza_partea_doua()
 	try:
 		return _termina_opkg(optiuni, randuri, arh, semn, ramase, inst, img)
@@ -1524,7 +1095,6 @@ def pachete_pornire():
 	except (IOError, OSError):
 		pass
 	optiuni, randuri, arh = configurarea()
-	lista_ramasa(optiuni, citeste_semnul())
 	inst = instalate(optiuni)
 	img = versiunea_imaginii()
 	jurnal('interfata cade la pornire in importurile de baza (twisted, attr): pun la loc pachetele Python ale imaginii')

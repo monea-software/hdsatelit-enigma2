@@ -1568,12 +1568,11 @@ def _tradus(text):
 def instaleazaDemo():
 	"""opkg update and install: installs the package or updates it. An error leaves the old list, if any.
 	-> None (installed or up to date), "lipsa" (opkg update succeeded, but package not in feed), or "internet" (others)."""
-	from Components.HdsPachete import cu_lista
 	coduri = []
 	for argumente in (["opkg"] + _argumenteUpdate(), ["opkg", "install", PACHET_DEMO]):
 		try:
 			with open(os.devnull, "wb") as nimic:
-				coduri.append(cu_lista(argumente, lambda a: subprocess.call(a, stdout=nimic, stderr=nimic, timeout=TERMEN_OPKG_S)))         # COR2412A
+				coduri.append(subprocess.call(argumente, stdout=nimic, stderr=nimic, timeout=TERMEN_OPKG_S))
 		except (OSError, subprocess.SubprocessError) as e:
 			_jurnal("lista demo: %s" % type(e).__name__)
 			coduri.append(None)

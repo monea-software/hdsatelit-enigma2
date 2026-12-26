@@ -8,4 +8,5 @@
 # script for mv300 is IDENTICAL to the mv200 one and to the Octagon one (md5 7db27a86..., measured 19.12.2026), so
 # files/uclan-libreader-hisi3798mv300.sh is a copy of our mv200 script.
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-PR:append = ".hds1"
+# hds2: the model guard before the board program; nothing of the host in a NeoBoot guest (GRD082)
+PR:append = ".hds2"

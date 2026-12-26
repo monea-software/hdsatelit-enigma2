@@ -7,4 +7,5 @@
 # acelasi ca la octagon-libreader-hisi3798mv200.bbappend) face aceiasi pasi, cu libreader in fundal si asteptat cel
 # mult 60 de secunde.
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-PR:append = ".hds1"
+# hds2: the model guard before the board program; nothing of the host in a NeoBoot guest (GRD082)
+PR:append = ".hds2"

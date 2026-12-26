@@ -260,10 +260,7 @@
 
   var STIL = [
     ".hp{position:relative;color:#dee1f9;font-size:.9rem;}",
-    // Never round the corners of this box: a rounded clip makes the browser draw the picture through a texture of its own, and
-    // the WebView of a TCL Google TV then shows an old texture again and again (266 pictures back in time out of 1953 in 60 s
-    // on a 720p50 channel, 0 without it)
-    ".hp-ecran{position:relative;background:#000;overflow:hidden;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;}",
+    ".hp-ecran{position:relative;background:#000;border-radius:12px 12px 0 0;overflow:hidden;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;}",
     ".hp-cadru{position:relative;width:100%;aspect-ratio:16/9;max-height:100%;}",
     ".hp-cadru video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:block;}",
     ".hp-cadru canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:block;}",

@@ -11,11 +11,11 @@ and deletion never follow links. ``root`` provides the same virtual paths in an
 isolated test tree. Mutations require the canonical receiver path.
 """
 
-import builtins
 import codecs
 import contextlib
 import errno
 import functools
+import gettext
 import hashlib
 import json
 import os
@@ -26,10 +26,7 @@ import stat
 import threading
 import time
 
-
-def _(text):
-    """The language of the interface, put in builtins by Components/Language.py. gettext.gettext asks a catalogue that does not exist: nothing was translated."""
-    return getattr(builtins, "_", str)(text)
+_ = gettext.gettext
 
 
 CHUNK_SIZE = 64 * 1024

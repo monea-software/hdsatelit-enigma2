@@ -37,3 +37,7 @@ kernel_part=mmcblk0p12
 kernel_kib=16384
 rootfs_part=mmcblk0p16
 confirmat=nu
+# GRD082: MODEL= of other receivers of this family (20 of 20 receivers say ustym4kpro; runda-0013/STADIU-GRD082.md): on them the image
+# does not start the board program, and the interface shows only the message of the guard
+# gx1133 = the tuner of the Spider X 4K, seen when this image runs there as a NeoBoot guest (4 receivers of 549 in the reports, all four with MODEL=sf8008m)
+alta_placa=sf8008,sf8008m,ustym4ks2ottx,gbtrio4k,gbtrio4kpro,gbip4k,viper4k,og2s4k,gx1133

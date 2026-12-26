@@ -7,4 +7,5 @@
 # 60 de secunde. Scriptul producatorului pentru mv200advca difera de cel mv200 numai prin resize2fs /dev/mmcblk0p19 (userdata) si
 # mount /dev/mmcblk0p7 /boot/ (bootoptions in tabela advca); scriptul nostru are aceleasi doua schimbari.
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-PR:append = ".hds1"
+# hds2: the model guard before the board program; nothing of the host in a NeoBoot guest (GRD082)
+PR:append = ".hds2"

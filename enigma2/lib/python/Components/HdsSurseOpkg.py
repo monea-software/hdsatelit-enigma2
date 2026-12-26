@@ -615,26 +615,13 @@ def scrie_conf_temporar(radacina, sarite):
 		return None
 
 
-def _termina_ramasa(radacina):
-	try:
-		try:
-			from Components import HdsPachete
-		except ImportError:      # PC tests: module loaded from the Components folder
-			import HdsPachete
-		HdsPachete.termina_ramasa(radacina)
-	except Exception as e:
-		_jurnal('opkg list: %s' % type(e).__name__)
-
-
 def argumente_update(radacina='/'):
 	"""For the callers that run opkg themselves (subprocess, on a worker): the arguments after the program,
 	['-f', CONF_TEMPORAR, 'update'] when a foreign source is skipped, else ['update']. Blocking: first waits up to
-	ZAVOR_ASTEPTARE_FIR_S for another opkg (the update and the install that usually follows it would get 255).
-	COR2412A: then what a stopped opkg has left beside the good list is finished or thrown away."""
+	ZAVOR_ASTEPTARE_FIR_S for another opkg (the update and the install that usually follows it would get 255)."""
 	try:
 		if not asteapta_zavorul(radacina, ZAVOR_ASTEPTARE_FIR_S):
 			_jurnal('another opkg still holds the lock after %d s; running anyway' % ZAVOR_ASTEPTARE_FIR_S)
-		_termina_ramasa(radacina)
 		return pregateste_update(radacina).prefix + ['update']
 	except Exception as e:
 		_jurnal('probe: %r' % (e,))
