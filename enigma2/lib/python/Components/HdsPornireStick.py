@@ -199,28 +199,13 @@ def disponibil(radacina=None):
 	return '"kernel"' in mtd and '"rootfs"' in mtd
 
 
-def locuriComune(radacina=None):
-	"""(kernel, systems, boot): the partitions of a Dinobot board (u5x) whose memory has places on a common kernel, or (). Read from
-	the receiver, not from its name: a u57 is sold under many, and with a memory of 4 GB the partition "others" does not fit."""
-	if not model(radacina).get("machine", "").startswith(("u5", "viper4kv")):
-		return ()
-	P = _pm()
-	blk = P.parametri(P.linieComanda(radacina)).get("blkdevparts", "")
-	boot = P.chkrootBoot(radacina)
-	rez = tuple(P.dispozitivPartitie(blk, n)[0] or P._partitieNume(n, radacina, cuBlkid=False) for n in ("kernel", "rootfs"))
-	return rez + (boot,) if all(rez) and boot and boot != P.CHKROOT_BOOT1 else ()
-
-
 def viperIntern(radacina=None):
-	"""The commercial model, when a second image goes into its memory: the first Viper 4K (V10) and every receiver of locuriComune, except
-	where the stick is offered (the image that runs is not in a place): one way on the screen."""
+	"""Match the commercial model as well as the board, including shared u57."""
 	d = model(radacina)
 	m = d.get("machine", "")
 	b = d.get("machinebuild") or _text(_cale(radacina, "etc/hostname")).strip() or m
-	if m == "viper4k":
-		return b if b == "viper4k" else ""
-	from Components import HdsUsbV20
-	return b if locuriComune(radacina) and not HdsUsbV20.disponibil(radacina) else ""
+	return b if m in {"viper4k": ("viper4k",), "viper4kv30": ("u57", "viper4kv30"),
+		"viper4kv40": ("u571", "viper4kv40")}.get(b, ()) else ""
 
 
 def modulPentruModel(radacina=None):

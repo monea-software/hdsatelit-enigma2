@@ -646,8 +646,6 @@ def InitUsageConfig():
 		("volum", N_("Volumul (stânga mai încet, dreapta mai tare)"))])
 	# Circular list navigation; tiles keep their navigation.
 	config.usage.hds_meniu_circular = ConfigYesNo(default=False)
-	# TST2312A: DOWN on the last row goes to the coloured buttons (Components/HdsSagetiButoane.py)
-	config.usage.hds_sageti_butoane = ConfigYesNo(default=True)
 	config.usage.hds_meniu_submeniuri = ConfigYesNo(default=False)
 	config.usage.hds_meniu_unic = ConfigYesNo(default=False)
 	# KMN0912A (AS774): digits in front of rows can be hidden; numeric keys still select the same rows.

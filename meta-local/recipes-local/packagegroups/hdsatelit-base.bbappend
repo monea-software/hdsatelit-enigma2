@@ -147,10 +147,6 @@ RDEPENDS:${PN}:append:gbx34k = " kernel-module-nandsim"
 # CONFIG_MTD_NAND_NANDSIM=m, iar masinile au trasatura omb (OpenMultiboot), ca Vu+ 4K
 RDEPENDS:${PN}:append:dm900 = " kernel-module-nandsim"
 RDEPENDS:${PN}:append:dm920 = " kernel-module-nandsim"
-# SIM2512A (25.12.2026): the driver of the USB tuner TBS 5580, in the image through hdsatelit-drivere-feed, comes this way also to the receivers that are updated
-# from the menu (hdsatelit-base is in the feed, that metapackage is not). A recommendation: a feed without it does not stop the update.
-RRECOMMENDS:${PN}:append:dm900 = " tbs-usb-bridge-5580"
-RRECOMMENDS:${PN}:append:dm920 = " tbs-usb-bridge-5580"
 # Vu+ Duo 4K Lite (VU1): vuplus-ddbootup (meta-vuplusde, numai Recommends acolo) scrie la pornire boxtype, vumodel si
 # model (driverul nu le da) si porneste afisajul (lcd/mode 1, /dev/dbox/lcd0); garda de model si afisajul color au nevoie de el
 RDEPENDS:${PN}:append:vuduo4klite = " vuplus-ddbootup"
