@@ -198,7 +198,7 @@ contact@hdsatelit.com
 | `gi11000` | `gi11000` | `v0.8.1-strat-21c4f8bb8394` | `f378e3981e2e` | `21c4f8bb8394` |
 | `gis8120` | `gis8120` | `v0.8.2-gis8120` | `90f38edf1eb7` | `c785eb1b8e10` |
 | `gtcombo` | `gtcombo` | `v0.8.2-gtcombo-r2` | `c90c7a7051ce` | `b7bfce284605` |
-| `h17` | `h17` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
+| `h17` | `h17` | `v0.8.2-zgemmah17twin` | `90f38edf1eb7` | `cbe3700d461c` |
 | `h7` | `h7` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `h8` | `h8` | `v0.8.2-viper4kv20-r2` | `9f291fee2986` | `b69c082661d7` |
 | `h8se` | `h8se` | `v0.8.2-zgemmah8se-r2` | `9f291fee2986` | `1058141e4b1b` |
@@ -250,6 +250,7 @@ contact@hdsatelit.com
 | `vuzero4k` | `vuzero4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `xcyber` | `xcyber` | `v0.8.2-xcyber` | `c90c7a7051ce` | `e04f8b54ed55` |
 | `zgemmah17combo` | `zgemmah17combo` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
+| `zgemmah17twin` | `zgemmah17twin` | `v0.8.2-zgemmah17twin` | `90f38edf1eb7` | `cbe3700d461c` |
 | `zgemmah7` | `zgemmah7` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `zgemmah82hplus` | `zgemmah82hplus` | `v0.8.2-viper4kv20-r2` | `9f291fee2986` | `b69c082661d7` |
 | `zgemmah8se` | `zgemmah8se` | `v0.8.2-zgemmah8se-r2` | `9f291fee2986` | `1058141e4b1b` |
@@ -266,7 +267,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
-| `meta-local` | `2855a0e7962943588342941320df2049cb7f088c` |
+| `meta-local` | `e7304c1bbd23a11b39e6c45dffde903d88623e43` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
