@@ -2,20 +2,14 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """ZeroTier (package hdsatelit-zerotier): on/off, joining one network by its 16-character ID, its state and address. TV and web use the
 same worker. The daemon is asked through its local HTTP port, with the key it makes at every start in RAM."""
-import builtins
 import http.client
 import json
 import os
 import re
 import time
+from gettext import gettext as _
 
 from Components import HdsReteaPrivata as P
-
-
-def _(text):
-	"""The language of the interface, put in builtins by Components/Language.py. gettext.gettext asks a catalogue that does not exist: nothing was translated."""
-	return getattr(builtins, "_", str)(text)
-
 
 PACHET = 'hdsatelit-zerotier'
 INIT = '/etc/init.d/hds-zerotier'
