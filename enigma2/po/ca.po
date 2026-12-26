@@ -4327,6 +4327,58 @@ msgstr "No hi ha espai per a les dades del centre multimèdia en cap suport disp
 msgid "nim_linked"
 msgstr "enllaçat al {0}"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "Les fletxes arriben als botons de colors"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "Sí: AVALL a l'última fila passa als botons de colors de baix; ESQUERRA i DRETA trien el botó, OK el prem, AMUNT torna a la llista. Per a comandaments sense tecles de colors. No: AVALL funciona com abans."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "Sense tecles de colors: AVALL fins als botons de baix i després OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "Ratolí (la fletxa a la pantalla)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "Clic del ratolí"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "Totes les ordres"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "Una altra tecla"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "Xifres"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "Mantén premut %s: totes les ordres"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "Marcador anterior"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "Marcador següent"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "Amaga o mostra"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "Creu"
+
 #~ msgid ""
 #~ "\n"
 #~ "\n"
@@ -27607,6 +27659,16 @@ msgstr "El navegador no s'ha iniciat en %d segons."
 msgid "Navigatorul nu a pornit."
 msgstr "El navegador no s'ha iniciat."
 
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "Mantén premut %s per sortir"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "El navegador no s'ha pogut iniciar."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "Reprodueix / Pausa, mantingut: Atura"
+
 msgid "Navigatorul nu este deschis pe televizor."
 msgstr "El navegador no està obert al televisor."
 
@@ -43073,10 +43135,15 @@ msgstr "Amunt/Avall: desplaçament · OK o BLAU: text brut · EXIT: enrere"
 #~ msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · EXIT: închide"
 #~ msgstr "Amunt/Avall: entrada següent · Esquerra/Dreta: pàgina · EXIT: tanca"
 
-msgid ""
-"Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr ""
-"Amunt/Avall: entrada següent · Esquerra/Dreta: pàgina · OK o EXIT: tanca"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK o %s: tanca"
+
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "Amunt/Avall: entrada següent · Esquerra/Dreta: pàgina"
+
+msgid "Versiunile mai vechi"
+msgstr "Versions més antigues"
 
 msgid "Sus/Jos: tot textul"
 msgstr "Amunt/Avall: tot el text"
@@ -97494,3 +97561,11 @@ msgstr "La pausa de l'emissió s'ha aturat: la memòria USB o el disc està gair
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "No s'ha pogut acabar la restauració de la còpia. Pots tornar-la a iniciar des de «Còpia de la configuració»."
+
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "Els subtítols en l'idioma del menú comencen sols"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "En pel·lícules i sèries, quan el so és en un altre idioma. Si treus els subtítols o tries un altre idioma, es manté així a les pel·lícules següents. Als canals no comença res tot sol."
