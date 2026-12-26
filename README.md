@@ -52,7 +52,7 @@ From here on, the page is about the source code: what is in this repository and 
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `7f3589add2f1825c2aa4b1044fefc60c3480b2fd`,
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `623de93723a0ac5492315622a0a1778b102dabfd`,
 the same as the one that was built (`git rev-parse HEAD:enigma2`).
 Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
 at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
@@ -112,7 +112,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-24 23:41:49 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2026-12-24 23:41:51 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`
@@ -184,11 +184,13 @@ contact@hdsatelit.com
 | `dreamtwo` | `dreamtwo` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `enigma2-plugin-systemplugins-serviceapp` | `enigma2-plugin-systemplugins-serviceapp` | `v0.8.2-serviceapp-vuduo2` | `c90c7a7051ce` | `8b287fbd2782` |
 | `et1x000` | `et1x000` | `v0.8.1-strat-21c4f8bb8394` | `f378e3981e2e` | `21c4f8bb8394` |
-| `gb7252` | `gb7252` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
+| `gb7252` | `gb7252` | `v0.8.2-gbquad4k` | `90f38edf1eb7` | `770d8820949b` |
 | `gb72604` | `gb72604` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `gbmv200` | `gbmv200` | `v0.8.2-gbtrio4k-r2` | `9f291fee2986` | `ad9d9f4d4980` |
+| `gbquad4k` | `gbquad4k` | `v0.8.2-gbquad4k` | `90f38edf1eb7` | `770d8820949b` |
 | `gbquad4kpro` | `gbquad4kpro` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `gbtrio4k` | `gbtrio4k` | `v0.8.2-gbtrio4k` | `aab6d9be0841` | `c5421963893a` |
+| `gbue4k` | `gbue4k` | `v0.8.2-gbquad4k` | `90f38edf1eb7` | `770d8820949b` |
 | `gbx34k` | `gbx34k` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `gi11000` | `gi11000` | `v0.8.1-strat-21c4f8bb8394` | `f378e3981e2e` | `21c4f8bb8394` |
 | `gis8120` | `gis8120` | `v0.8.2-gis8120` | `90f38edf1eb7` | `c785eb1b8e10` |
@@ -260,8 +262,8 @@ contact@hdsatelit.com
 
 | Directory | Git tree |
 |---|---|
-| `enigma2` | `7f3589add2f1825c2aa4b1044fefc60c3480b2fd` |
-| `meta-local` | `981c1d91b2867253abff61fbc8e86dde073eb497` |
+| `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
+| `meta-local` | `94fbaec254f0b10e087533bb9f8f1005f47efd2d` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

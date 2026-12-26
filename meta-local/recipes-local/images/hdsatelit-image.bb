@@ -288,8 +288,10 @@ HDS_VENDOR_PACHETE_INCHISE[dm900] = "dreambox-dvb-modules-dm900 dreambox-dvb-mod
 HDS_VENDOR_PACHETE_INCHISE[dm920] = "dreambox-dvb-modules-dm920 dreambox-dvb-modules-dm920-lcd dreambox-dvb-modules-dm920-stb-core firmware-mn8847x flash-scripts libvc5dream libvc5driver tpmd"
 # Dreambox Two si One (DMT0312A/DRB0412A, catalog MOD0512A 05.12.2026): referinta din surse (pregateste-vendor-dreambox.py,
 # sursele aduse de bitbake -c fetch in coada CNS0412A), --acoperire la prima constructie
-HDS_VENDOR_PACHETE_INCHISE[dreamtwo] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core flash-scripts meson-mali tpmd"
-HDS_VENDOR_PACHETE_INCHISE[dreamone] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core flash-scripts meson-mali tpmd"
+# DTU1812A (18.12.2026): Dreambox One/Two join HDS_XBOX_MASINI, so hdsatelit-tunere-usb brings the closed firmware-mn8847x
+# into the image; its catalog entry is the one of dm900 (allarch, same recipe and package).
+HDS_VENDOR_PACHETE_INCHISE[dreamtwo] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core firmware-mn8847x flash-scripts meson-mali tpmd"
+HDS_VENDOR_PACHETE_INCHISE[dreamone] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core firmware-mn8847x flash-scripts meson-mali tpmd"
 # Dreambox DM520 (DMB0312A/DRB0412A 04.12.2026): referinta din surse (pregateste-vendor-dreambox.py), --acoperire la prima constructie
 HDS_VENDOR_PACHETE_INCHISE[dm520] = "dreambox-dvb-modules-dm520 dreambox-dvb-modules-dm520-stb-core dreambox-secondstage-dm520 firmware-rtl8192cu flash-scripts libvc5dream tpmd"
 HDS_VENDOR_PACHETE_INCHISE[gbquad4kpro] = "firmware-aic8800d80 firmware-mn8847x gb-v3ddriver-gb7252pro gigablue-platform-util-gb7252pro"
@@ -326,6 +328,9 @@ HDS_VENDOR_PACHETE_INCHISE[pulse4kmini] = "abcom-bootargs-pulse4kmini abcom-dvb-
 
 # GigaBlue UHD X3 4K (QVG0412A, 04.12.2026): referinta din surse (pregateste-vendor-surse.py, hds-vendor-spec/gigablue-x3.py), fara imagine construita; prima constructie o verifica cu poarta si --acoperire
 HDS_VENDOR_PACHETE_INCHISE[gbx34k] = "firmware-mn8847x gb-v3ddriver-gb72604 gigablue-platform-util-gb72604"
+# MOD2212A (23.12.2026): GigaBlue UHD QUAD 4K and UHD UE 4K, the "legacy" drivers of gb7252 (not those of the Pro, gb7252pro)
+HDS_VENDOR_PACHETE_INCHISE[gbquad4k] = "firmware-mn8847x gb-v3ddriver-gb7252 gigablue-platform-util-gb7252"
+HDS_VENDOR_PACHETE_INCHISE[gbue4k] = "firmware-mn8847x gb-v3ddriver-gb7252 gigablue-platform-util-gb7252"
 HDS_VENDOR_PACHETE_INCHISE[dm800sev2] = "dreambox-dvb-modules-dm800sev2 tpmd wdog"
 # Vu+ Solo2, Vu+ Zero si Vu+ Solo (QVG0412A, 04.12.2026): referinte din surse (pregateste-vendor-surse.py, hds-vendor-spec/vuplus-mips.py), fara imagine construita; prima constructie le verifica cu poarta si --acoperire
 HDS_VENDOR_PACHETE_INCHISE[vusolo2] = "vuplus-dvb-proxy-vusolo2 vuplus-libgles-vusolo2 vuplus-platform-util-vusolo2"
