@@ -2039,7 +2039,6 @@ class HdsVodPlayer(MoviePlayer):
 	this movie)."""
 	ENABLE_RESUME_SUPPORT = False
 	hdsInchideDedesubt = True
-	hdsFilm = True        # a film whatever its address looks like (Components/HdsPisteLimbi.py: the subtitle that starts by itself)
 
 	def __init__(self, session, serviciu, k, meta, de_la_s=0, src=None, urmatoare=None):
 		self.hdsK, self.hdsMeta, self.hdsDeLa = k, dict(meta or {}), int(de_la_s or 0)

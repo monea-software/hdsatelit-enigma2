@@ -1318,16 +1318,6 @@ def _hdsPregatestePornirea():
 		HdsCapturi.porneste(session)
 	except Exception as e:
 		print("[mytest] captura:", e)
-	# TST2312A: the arrows reach the coloured buttons and the "mouse" key of the Android box remotes moves an arrow, from the first screen
-	try:
-		from Components import HdsMouseTelecomanda, HdsSagetiButoane
-		HdsMouseTelecomanda.porneste(session)
-		HdsSagetiButoane.porneste(session)
-		# TEL2312A: the list of all the commands of the open screen, for remotes with few keys and for gamepads
-		from Components import HdsComenziEcran
-		HdsComenziEcran.porneste(session)
-	except Exception as e:
-		print("[mytest] sagetile spre butoane:", e)
 	try:
 		from Screens.HdsCautareVocala import porneste as pornesteCautareaVocala
 		pornesteCautareaVocala(session)
@@ -1573,12 +1563,6 @@ def _hdsPregatestePornirea():
 			screensToRun.append((1, ecran_mod_sigur))
 
 	screensToRun.sort()
-	# RBX2212A: gamepads are a remote control from the first screen on; until now they started with InfoBar, after the first-start wizard
-	try:
-		from Components import HdsControlere
-		HdsControlere.porneste()
-	except Exception as e:
-		print("[mytest] gamepads:", e)
 	print("[mytest] screensToRun:", [(s[0], getattr(s[1], "__name__", str(s[1]))) for s in screensToRun])
 
 	ePythonConfigQuery.setQueryFunc(configfile.getResolvedKey)
@@ -2060,6 +2044,11 @@ def _hdsIncheieSesiunea(session):
 		HdsPaznic.incepePasiiIesirii()
 	except Exception as e:
 		print("[mytest] semnul iesirii:", e)
+	# CONT2: the voices stop first, so aplay closes the sound output by itself until the interface is gone
+	import sys
+	sunetVoce = sys.modules.get("Components.HdsSunetVoce")
+	if sunetVoce is not None:
+		sunetVoce.laIesire()
 	# Finish profile IO and its main-thread callbacks before final settings saves.
 	# This does not restart the reactor or dispatch unrelated events at shutdown.
 	from Components import HdsTasteRapide

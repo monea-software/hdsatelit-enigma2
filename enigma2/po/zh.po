@@ -15553,16 +15553,6 @@ msgid "Navigatorul nu a pornit."
 msgstr "浏览器未启动。"
 
 #, python-format
-msgid "Ține %s apăsat ca să ieși"
-msgstr "长按 %s 退出"
-
-msgid "Navigatorul nu a putut porni."
-msgstr "浏览器无法启动。"
-
-msgid "Redare / Pauză, ținut: Stop"
-msgstr "播放 / 暂停，长按：停止"
-
-#, python-format
 msgid "Navigatorul nu a pornit în %d de secunde."
 msgstr "浏览器未能在 %d 秒内启动。"
 
@@ -29918,15 +29908,8 @@ msgstr "已修复"
 msgid "Îmbunătățit"
 msgstr "已改进"
 
-#, python-format
-msgid "OK sau %s: închide"
-msgstr "OK或%s：关闭"
-
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
-msgstr "上/下：下一个条目 · 左/右：页"
-
-msgid "Versiunile mai vechi"
-msgstr "更早的版本"
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
+msgstr "上/下：下一个条目 · 左/右：页 · 确定或退出：关闭"
 
 msgid "%d prea târziu"
 msgstr "%d 太迟"
@@ -73916,61 +73899,3 @@ msgstr "时移已停止：USB 闪存盘或磁盘几乎已满。请删除旧录�
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "副本还原未能完成。你可以在“设置副本”中重新开始。"
-
-#: data/setup.xml
-msgid "Săgețile ajung la butoanele colorate"
-msgstr "方向键可到达彩色按钮"
-
-#: data/setup.xml
-msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
-msgstr "是：在最后一行按“下”进入底部的彩色按钮；“左”和“右”选择按钮，“确定”按下它，“上”返回列表。适用于没有彩色键的遥控器。否：“下”键与以前一样。"
-
-#: lib/python/Components/HdsSagetiButoane.py
-msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
-msgstr "没有彩色键：按“下”直到底部的按钮，然后按“确定”。"
-
-#: lib/python/Components/HdsControlere.py
-msgid "Mouse (săgeata de pe ecran)"
-msgstr "鼠标（屏幕上的箭头）"
-
-#: lib/python/Components/HdsControlere.py
-msgid "Clic de mouse"
-msgstr "鼠标点击"
-msgid "Subtitrarea în limba meniului pornește singură"
-msgstr "菜单语言的字幕自动开启"
-
-#: data/setup.xml
-msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
-msgstr "适用于声音为其他语言的电影和剧集。如果您关闭字幕或选择其他语言，之后的影片也会保持这样。频道上不会自动开启任何字幕。"
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Toate comenzile"
-msgstr "所有命令"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Altă tastă"
-msgstr "其他按键"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cifre"
-msgstr "数字"
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Ține %s apăsat: toate comenzile"
-msgstr "长按 %s：所有命令"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul anterior"
-msgstr "上一个标记"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul următor"
-msgstr "下一个标记"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Ascunde sau arată"
-msgstr "隐藏或显示"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cruce"
-msgstr "叉键"

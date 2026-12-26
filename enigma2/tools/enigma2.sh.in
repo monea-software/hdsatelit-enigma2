@@ -135,17 +135,6 @@ case ",$NO_PROXY," in
 	*) NO_PROXY="${NO_PROXY:+$NO_PROXY,}117.78.33.205" ;;
 esac
 export no_proxy NO_PROXY
-# RBX2212A: the HK1 RBOX R1 has no graphics layer of its own: the interface writes its menu straight on the frame buffer (lib/gdi/sdl.cpp,
-# EcranDirect), over the start picture until the first screen; the same picture is put here, so it is on the screen at every start of the
-# interface, also after a crash. HDS_ECRAN_INTREG stays for the SDL window, if the frame buffer cannot be used. Every other board has another
-# tree and skips this.
-if grep -qs 'hk1,rbox-r1' /proc/device-tree/compatible; then
-	export HDS_ECRAN_INTREG=1 HDS_ECRAN_FB=/dev/fb0 HDS_FUNDAL_PORNIRE=@datadir@/enigma2/hds-pornire.bgrx
-	if [ "$(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null)" = 1920,1080 ] && [ -s "$HDS_FUNDAL_PORNIRE" ]; then
-		# all at once; written straight there it is seen drawn from the top down
-		hds-poza-ecran "$HDS_FUNDAL_PORNIRE" 2>/dev/null || cat "$HDS_FUNDAL_PORNIRE" > /dev/fb0 2>/dev/null
-	fi
-fi
 
 # A text front panel can show life before Python is ready, also after a crash.
 # Write once per launch; the running interface owns the next channel/clock text.
@@ -2013,6 +2002,14 @@ esac
 		hds_po_pid=${hds_po_d##*/}
 		case $hds_po_pid in ''|*[!0-9]*|0*|1) continue ;; esac
 		hds_po_identitate && hds_po_reda "$hds_po_id" || continue
+		# CONT2: the aplay of our own voices (Components/HdsSunetVoce.py) is at the end of its input and leaves by itself; a signal while it
+		# closes the output stops picture and sound on HiSilicon. Only one that still plays after 3 s belongs to a plugin.
+		if [ "$hds_po_nume" = aplay ]; then
+			for hds_po_n in 1 2 3; do
+				sleep 1
+				hds_po_identitate && hds_po_reda "$hds_po_id" || continue 2
+			done
+		fi
 		kill -TERM "$hds_po_pid" 2>/dev/null || continue
 		hds_po_oprite="$hds_po_oprite $hds_po_id"
 		mkdir -p "${hds_po_jurnal%/*}" 2>/dev/null

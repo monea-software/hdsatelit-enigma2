@@ -4,9 +4,6 @@
 # extlinux/extlinux.conf read by U-Boot's standard boot). MBR, so nothing of the Android GPT is kept. The MBR disk id is
 # fixed (0x48445231, "HDR1"): the kernel has no initramfs, so root= cannot be a file system LABEL/UUID; it is
 # root=PARTUUID=48445231-01, the same on the eMMC (mmcblk2) and on a card (mmcblk0).
-# RBX2212A (23.12.2026): the area in front of the partition is one file made by hds-rockchip-pachet.py (sectors 0x40..0x7FFF): our loader at
-# 0x40 with its FIT at 0x2000, and at 0x4000 and 0x6000 the containers ("LOADER", "BL3X") that the Android loader of the eMMC takes from
-# the card before its own: the box starts from the card with the eMMC untouched, and without the card it starts Android.
-part loader --source rawcopy --sourceparams="file=hk1rboxr1-incarcatoare.bin" --ondisk mmcblk --no-table --align 32
+part loader --source rawcopy --sourceparams="file=u-boot-rockchip.bin" --ondisk mmcblk --no-table --align 32
 part / --source rootfs --ondisk mmcblk --fstype=ext4 --label hdsroot --align 16384 --active --extra-space 512M
 bootloader --ptable msdos --diskid 0x48445231

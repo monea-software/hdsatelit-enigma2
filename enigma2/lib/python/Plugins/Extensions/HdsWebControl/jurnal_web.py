@@ -5,9 +5,8 @@
 # jurnal_web.py: "What's new" in web interface (HdsWebControl), pair of the screen on TV
 # (Screens/HdsJurnalVersiuni.py). Same two parts, from the same module (Components/HdsJurnalVersiuni.sections):
 # top what's new (versions not yet seen, or the running version), below "Previous versions", without duplicates.
-# As on TV, the previous ones are brought only when asked for (button "Older versions"), then stay collapsed (<details>):
-# each opens on touch, so the page doesn't have meters to scroll on phone.
-# Types have the colors from TV (new green, fixed yellow, improved light blue).
+# Types have the colors from TV (new green, fixed yellow, improved light blue); previous versions
+# stay collapsed (<details>), each opens on touch, so the page doesn't have meters to scroll on phone.
 #
 # From web the log is ONLY read: "last seen version" is remembered by the screen on the receiver. If the phone were to
 # check it too, the screen that shows itself at first startup after an update would not show anymore.
@@ -15,7 +14,7 @@
 # Routes (via common gateway of HdsJsonResource):
 #   GET /api/log {"version", "date", "build", "seen", "titlu_sus", "top": [versions], "bottom":
 #                        [versions], "news": [unseen entries, with version], "versions": [all installed
-#   versions]}; ?prima=1 brings only what is at the top, "partial" says that there are older ones (?prima=0) GET /log
+#   versions]} GET /log
 # page The file imports nothing from enigma2 on load: PC tests give a fake module.
 
 
@@ -243,7 +242,7 @@ def rute(baza, resource, J=None):
 			args = getattr(request, 'args', {}) or {}
 			if args.get(b'prima') in ([b'1'], [b'0']):
 				stare['cerere'] = cititor.pregateste(gata, limba=_limba(), curent=cititor.build_curent(),
-					complet=True if args[b'prima'] == [b'0'] else cititor.NOI, vazut=cititor.ultima_vazuta())
+					complet=args[b'prima'] == [b'0'])
 			else:
 				stare['cerere'] = cititor.pregateste(gata)
 			return NOT_DONE_YET
@@ -307,7 +306,6 @@ PAGINA = """<!DOCTYPE html>
   .fel{flex:0 0 auto;min-width:110px;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;padding:3px 8px;border-radius:999px;text-align:center;color:#10162a;font-weight:600;}
   .f-nou{background:#4fd18b;} .f-reparat{background:#f5b83d;} .f-imbunatatit{background:#9fb4ff;}
   .gol{color:var(--text-slab);font-size:.9rem;margin:0;}
-  #maiVechi{min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--bordura);background:#242a33;color:var(--text);font:inherit;cursor:pointer;}
   footer{color:var(--text-slab);font-size:.8rem;display:flex;flex-wrap:wrap;gap:8px 18px;}
   /* pe telefon eticheta sta deasupra textului, altfel randul ar ramane cu doua degete latime */
   @media(max-width:520px){
@@ -324,10 +322,9 @@ PAGINA = """<!DOCTYPE html>
   <h2 id="titluSus">Ce e nou</h2>
   <div id="sus"><p class="gol">Se încarcă...</p></div>
 </div>
-<div class="card" id="cardJos" style="display:none">
+<div class="card" id="cardJos">
   <h2>Versiunile de dinainte</h2>
-  <button type="button" id="maiVechi">Versiunile mai vechi</button>
-  <div id="jos"></div>
+  <div id="jos"><p class="gol">Se încarcă...</p></div>
 </div>
 <footer><a href="/menu">Tot meniul receptorului</a></footer>
 </main>
@@ -401,7 +398,6 @@ function listaStransa(cutie, versiuni){
     cutie.appendChild(d);
   }
 }
-var cerute = false;
 function arata(d){
   var sus = document.getElementById("sus");
   var jos = document.getElementById("jos");
@@ -419,18 +415,12 @@ function arata(d){
   }
   document.getElementById("titluSus").textContent = d.titlu_sus || "Ce e nou";
   listaVersiuni(sus, d.sus);
-  document.getElementById("cardJos").style.display = (d.partial || (d.jos && d.jos.length)) ? "" : "none";
-  // the older versions: only when asked for, as on TV
-  var buton = document.getElementById("maiVechi");
-  buton.style.display = cerute ? "none" : "";
-  buton.disabled = false;
-  if(cerute){ listaStransa(jos, d.jos || []); }
-  buton.onclick = function(){
-    cerute = true;
-    if(!d.partial){ arata(d); return; }
-    buton.disabled = true;
-    incarca(false);
-  };
+  document.getElementById("cardJos").style.display = "";
+  if(d.jos && d.jos.length){
+    listaStransa(jos, d.jos);
+  } else {
+    document.getElementById("cardJos").style.display = "none";
+  }
 }
 function incarca(prima){
 return fetch(adresa(prima ? "/api/log?prima=1" : "/api/log?prima=0"), {cache: "no-store", credentials: "same-origin"}).then(function(r){
@@ -439,14 +429,14 @@ return fetch(adresa(prima ? "/api/log?prima=1" : "/api/log?prima=0"), {cache: "n
   return r.json();
 }).then(function(d){
   arata(d);
-}).catch(function(e){
-  if(!prima){
-    cerute = false;
-    document.getElementById("maiVechi").disabled = false;
-    document.getElementById("jos").textContent = "";
-    document.getElementById("jos").appendChild(gol("Receptorul nu a răspuns (" + e.message + ")."));
-    return;
+  if(d.partial){
+    var observer = new IntersectionObserver(function(entries){
+      if(entries[0].isIntersecting){ observer.disconnect(); incarca(false); }
+    }, {rootMargin:"600px"});
+    observer.observe(document.querySelector("footer"));
   }
+}).catch(function(e){
+  if(!prima){ return; }
   document.getElementById("sus").textContent = "";
   document.getElementById("sus").appendChild(gol("Receptorul nu a răspuns (" + e.message + ")."));
   document.getElementById("jos").textContent = "";
@@ -472,7 +462,6 @@ TEXTE_PAGINA = {
 		N_("Ce e nou"),
 		N_("Se încarcă..."),
 		N_("Versiunile de dinainte"),
-		N_("Versiunile mai vechi"),
 		N_("Tot meniul receptorului"),
 	),
 	"js": (

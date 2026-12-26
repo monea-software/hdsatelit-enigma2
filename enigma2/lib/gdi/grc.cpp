@@ -13,10 +13,6 @@
    per second, smooth; frames in data/skin_default/spinner, made by animatie-ocupat/unelte/fa_cadre.py). Previously 100
    ms and 4 frames (two gears, stuttery). */
 #define SPINNER_CADRU_MS 20
-/* RBX2212A: an output that knows when the screen takes a picture says how many microseconds to wait before the next frame of the wheel (one for
-   every picture of the screen, so it turns evenly), and how long the interface may be busy before the wheel is shown (lib/gdi/sdl.cpp) */
-int (*hdsSpinnerPasUs)() = nullptr;
-int hdsSpinnerAsteptareMs = 2000;
 
 #ifndef SYNC_PAINT
 void *gRC::thread_wrapper(void *ptr)
@@ -168,15 +164,18 @@ void *gRC::thread()
 				struct timespec timeout;
 				clock_gettime(CLOCK_REALTIME, &timeout);
 
-				const long us = !m_spinner_enabled ? hdsSpinnerAsteptareMs * 1000L : hdsSpinnerPasUs ? hdsSpinnerPasUs() : SPINNER_CADRU_MS * 1000L;
-				timeout.tv_sec += us / 1000000;
-				timeout.tv_nsec += us % 1000000 * 1000;
-				/* yes, this is required. */
-				if (timeout.tv_nsec >= 1000*1000*1000)
+				if (m_spinner_enabled)
 				{
-					timeout.tv_nsec -= 1000*1000*1000;
-					timeout.tv_sec++;
+					timeout.tv_nsec += SPINNER_CADRU_MS*1000*1000;
+					/* yes, this is required. */
+					if (timeout.tv_nsec > 1000*1000*1000)
+					{
+						timeout.tv_nsec -= 1000*1000*1000;
+						timeout.tv_sec++;
+					}
 				}
+				else
+					timeout.tv_sec += 2;
 
 				int idle = 1;
 

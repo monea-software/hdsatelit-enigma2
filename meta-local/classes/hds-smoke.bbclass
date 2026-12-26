@@ -33,6 +33,9 @@ python () {
         # ruleaza din nou la orice reluare, cand do_rootfs si do_image raman din stampile vechi; fara radacina cade
         d.delVarFlag('rm_work_rootfs', 'cleandirs')
         d.appendVar('RM_WORK_EXCLUDE', ' ' + d.getVar('PN'))
+        # MOD2212A (24.12.2026): do_rm_work_all is also what makes the packages of EXTRA_IMAGEDEPENDS (voices, translation) written for the feed; without the image in rm_work they
+        # were only unpacked for the build and 12 packages were missing on zgemmah7 (PUB2112A). So the image asks for the packages of everything under it.
+        d.appendVarFlag('do_build', 'recrdeptask', ' do_package_write_ipk')
         # o singura data: do_rootfs se reface acolo unde rm_work_rootfs a golit deja radacina (zgemmah7 04:48)
         d.setVar('HDS_RADACINA_PASTRATA', '1')
         d.appendVarFlag('do_rootfs', 'vardeps', ' HDS_RADACINA_PASTRATA')

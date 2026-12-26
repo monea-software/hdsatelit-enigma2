@@ -2456,8 +2456,7 @@ def video_necunoscut_din_nucleu(text):
 	without reading the demultiplexer: {"pid", "codec", "stream_type", "detail"} or None. For the black screen message
 	(Components/HdsEcranNegru.py), as soon as the PMT is read."""
 	for p in piste_din_nucleu(text):
-		# a known video type gets on this list only on a box that cannot decode it (H.265 on HK1 RBOX R1, lib/dvb/pmt.cpp)
-		if p["felul"] not in (K_VIDEO_NECUNOSCUT, K_VIDEO):
+		if p["felul"] != K_VIDEO_NECUNOSCUT:
 			continue
 		tehnic = u"stream_type 0x%02X" % p["stream_type"]
 		if p["inregistrare"]:

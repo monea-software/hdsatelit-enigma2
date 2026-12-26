@@ -4370,58 +4370,6 @@ msgstr "Nema mjesta za podatke medijskog centra ni na jednom dostupnom mediju."
 msgid "nim_linked"
 msgstr "povezan s {0}"
 
-#: data/setup.xml
-msgid "Săgețile ajung la butoanele colorate"
-msgstr "Strelice dolaze do gumba u boji"
-
-#: data/setup.xml
-msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
-msgstr "Da: DOLJE na posljednjem retku prelazi na gumbe u boji pri dnu; LIJEVO i DESNO biraju gumb, OK ga pritišće, GORE se vraća na popis. Za daljinske upravljače bez tipki u boji. Ne: DOLJE radi kao prije."
-
-#: lib/python/Components/HdsSagetiButoane.py
-msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
-msgstr "Bez tipki u boji: DOLJE do gumba pri dnu, zatim OK."
-
-#: lib/python/Components/HdsControlere.py
-msgid "Mouse (săgeata de pe ecran)"
-msgstr "Miš (strelica na zaslonu)"
-
-#: lib/python/Components/HdsControlere.py
-msgid "Clic de mouse"
-msgstr "Klik mišem"
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Toate comenzile"
-msgstr "Sve naredbe"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Altă tastă"
-msgstr "Druga tipka"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cifre"
-msgstr "Brojke"
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Ține %s apăsat: toate comenzile"
-msgstr "Držite %s: sve naredbe"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul anterior"
-msgstr "Prethodna oznaka"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul următor"
-msgstr "Sljedeća oznaka"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Ascunde sau arată"
-msgstr "Sakrij ili prikaži"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cruce"
-msgstr "Križić"
-
 #~ msgid ""
 #~ "\n"
 #~ "\n"
@@ -27350,16 +27298,6 @@ msgstr "Preglednik se nije pokrenuo u %d sekundi."
 msgid "Navigatorul nu a pornit."
 msgstr "Preglednik se nije pokrenuo."
 
-#, python-format
-msgid "Ține %s apăsat ca să ieși"
-msgstr "Držite %s za izlaz"
-
-msgid "Navigatorul nu a putut porni."
-msgstr "Preglednik se nije mogao pokrenuti."
-
-msgid "Redare / Pauză, ținut: Stop"
-msgstr "Reprodukcija / Pauza, držano: Stop"
-
 msgid "Navigatorul nu este deschis pe televizor."
 msgstr "Preglednik nije otvoren na televizoru."
 
@@ -42519,15 +42457,10 @@ msgstr "Gore/Dolje: pomicanje · OK ili PLAVA: sirovi tekst · EXIT: natrag"
 #~ msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · EXIT: închide"
 #~ msgstr "Gore/Dolje: sljedeći unos · Lijevo/Desno: stranica · EXIT: zatvori"
 
-#, python-format
-msgid "OK sau %s: închide"
-msgstr "OK ili %s: zatvori"
-
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
-msgstr "Gore/Dolje: sljedeći unos · Lijevo/Desno: stranica"
-
-msgid "Versiunile mai vechi"
-msgstr "Starije verzije"
+msgid ""
+"Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
+msgstr ""
+"Gore/Dolje: sljedeći unos · Lijevo/Desno: stranica · OK ili EXIT: zatvori"
 
 msgid "Sus/Jos: tot textul"
 msgstr "Gore/Dolje: cijeli tekst"
@@ -96906,11 +96839,3 @@ msgstr "Pauziranje emisije je zaustavljeno: USB memorija ili disk gotovo su puni
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Vraćanje kopije nije se moglo dovršiti. Možeš ga ponovno pokrenuti iz izbornika „Kopija postavki“."
-
-#: data/setup.xml
-msgid "Subtitrarea în limba meniului pornește singură"
-msgstr "Titlovi na jeziku izbornika uključuju se sami"
-
-#: data/setup.xml
-msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
-msgstr "Kod filmova i serija, kad je zvuk na drugom jeziku. Ako isključite titlove ili odaberete drugi jezik, tako ostaje i za sljedeće filmove. Na kanalima se ništa ne uključuje samo."

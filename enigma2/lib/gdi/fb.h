@@ -16,7 +16,6 @@ class fbClass
 	__u16 red[256], green[256], blue[256], trans[256];
 	static fbClass *instance;
 	int locked;
-	bool m_direct; /* RBX2212A: only the lock, for the screen of lib/gdi/sdl.cpp */
 
 	int m_manual_blit;
 	int m_number_of_pages;
@@ -68,10 +67,6 @@ public:
 	fb_cmap *CMAP() { return &cmap; }
 
 	fbClass(const char *fb="/dev/fb0");
-	/* RBX2212A: a screen written by lib/gdi/sdl.cpp: no mode, no mapping, only lock() and unlock(), by which every program that draws by
-	   itself (the web browser and its applications, HbbTV) is given the screen; laPredare is told, in the thread that asked */
-	fbClass(int descriptor, unsigned int w, unsigned int h, unsigned int pas);
-	static void (*laPredare)(bool cedat);
 	~fbClass();
 	
 			// low level gfx stuff
@@ -82,11 +77,6 @@ public:
 	int lock();
 	void unlock();
 	int islocked() { return locked; }
-	/* how many times the program that has the screen has changed what is on it since lock(); -1 = this screen cannot tell */
-	int hdsCadre() { return m_direct ? cadreStrain : -1; }
-#ifndef SWIG
-	static int cadreStrain;
-#endif
 };
 
 #endif

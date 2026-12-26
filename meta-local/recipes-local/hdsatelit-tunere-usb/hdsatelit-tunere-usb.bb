@@ -58,8 +58,6 @@ COMPATIBLE_MACHINE:gtcombo = "${HDS_XBOX_SM1}"
 COMPATIBLE_MACHINE:xcyber = "${HDS_XBOX_SM1}"
 COMPATIBLE_MACHINE:hk1box = "${HDS_XBOX_SM1}"
 COMPATIBLE_MACHINE:mecoolk5 = "${HDS_XBOX_SM1}"
-# MOD2212A (23.12.2026): HK1 RBOX R1, mainline 6.18: every module below is already in the image (kernel-modules), the firmware comes with this package.
-COMPATIBLE_MACHINE:hk1rboxr1 = "^hk1rboxr1$"
 
 # Only firmware is portable to the private Dinobot DVB stack.
 COMPATIBLE_MACHINE:u57 = "^u57$"
@@ -68,3 +66,11 @@ RDEPENDS:${PN}:u57 = "linux-firmware-dib0700 firmware-mn8847x"
 RDEPENDS:${PN}:u571 = "linux-firmware-dib0700 firmware-mn8847x"
 PR:append:u57 = ".1"
 PR:append:u571 = ".1"
+
+# RTL2012A (20.12.2026): on Dreambox One/Two the RTL2832U sticks come with the USB tuner package too (image and feed),
+# from hdsatelit-tunere-rtl (modules of linux-meson64 .xbd2). With :append on the machine, so the other machines keep
+# their signatures.
+RDEPENDS:${PN}:append:dreamone = " hdsatelit-tunere-rtl"
+RDEPENDS:${PN}:append:dreamtwo = " hdsatelit-tunere-rtl"
+PR:append:dreamone = ".rtl1"
+PR:append:dreamtwo = ".rtl1"

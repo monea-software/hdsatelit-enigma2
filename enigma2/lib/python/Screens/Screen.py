@@ -209,9 +209,6 @@ class Screen(dict, GUISkin):
 		active_components = self.active_components
 #		for (name, val) in self.items():
 		self.active_components = None
-		sageti = sys.modules.get("Components.HdsSagetiButoane")
-		if sageti is not None:
-			sageti.ecranIesit(self)
 		for val in active_components:
 			val.execEnd()
 #		assert self.session != None, "execEnd on non-execing screen!"

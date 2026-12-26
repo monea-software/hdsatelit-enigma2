@@ -165,10 +165,7 @@ def _ptsVideo():
 		try:
 			fd = os.open("/dev/dvb/adapter0/video0", os.O_RDONLY | os.O_NONBLOCK)
 		except OSError as e:
-			# RBX2212A: HK1 RBOX R1 (HDS_ECRAN_FB) has no DVB decoder device at all, so the loading window stayed over the picture; on
-			# a receiver a missing device is a passing state and says nothing
-			fara = isinstance(e, FileNotFoundError) and bool(os.environ.get("HDS_ECRAN_FB"))
-			return PTS_REFUZAT if fara or _refuz(e) else None
+			return PTS_REFUZAT if _refuz(e) else None
 		try:
 			pts = array.array("Q", [0])
 			try:

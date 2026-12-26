@@ -1088,7 +1088,6 @@ class VirtualKeyBoard(Screen):
 			return self.comandaText("caracter-inapoi")
 		if self._sageata():
 			return
-		self._hdsColoana = None
 		self.selectedKey -= 1
 		
 		if self.selectedKey == -1:
@@ -1112,7 +1111,6 @@ class VirtualKeyBoard(Screen):
 			return self.comandaText("caracter-inainte")
 		if self._sageata():
 			return
-		self._hdsColoana = None
 		self.selectedKey += 1
 		
 		if self.selectedKey == 12:
@@ -1129,12 +1127,34 @@ class VirtualKeyBoard(Screen):
 		self.showActiveKey()
 
 	def up(self):
-		if not self._sageata():
-			self.hdsMuta(0, -1)
+		if self.hdsNoua() and not (self.modTastatura and _dinTastatura()):
+			if self._sageata(): return
+			return self.hdsMuta(0,-1)
+		if self._sageata():
+			return
+		self.selectedKey -= 12
+		
+		if (self.selectedKey < 0) and (self.selectedKey > (self.max_key-60)):
+			self.selectedKey += 48
+		elif self.selectedKey < 0:
+			self.selectedKey += 60	
+		
+		self.showActiveKey()
 
 	def down(self):
-		if not self._sageata():
-			self.hdsMuta(0, 1)
+		if self.hdsNoua() and not (self.modTastatura and _dinTastatura()):
+			if self._sageata(): return
+			return self.hdsMuta(0,1)
+		if self._sageata():
+			return
+		self.selectedKey += 12
+		
+		if (self.selectedKey > self.max_key) and (self.selectedKey > 59):
+			self.selectedKey -= 60
+		elif self.selectedKey > self.max_key:
+			self.selectedKey -= 48
+		
+		self.showActiveKey()
 
 	def hdsColoane(self):
 		return max(len(row) for row in self.keys_list) if self.hdsNoua() else 12
@@ -1145,28 +1165,11 @@ class VirtualKeyBoard(Screen):
 		r, c = divmod(self.selectedKey, stride)
 		r = min(r, len(rows)-1)
 		if dy:
-			c, mijloc = self._hdsTastaVecina(r, min(c, len(rows[r])-1), (r+dy) % len(rows), rows)
-			r = (r+dy) % len(rows)
-			self._hdsColoana = (r*stride+c, mijloc)
+			r = (r+dy) % len(rows); c = min(c,len(rows[r])-1)
 		else:
 			c = (c+dx) % len(rows[r])
-			self._hdsColoana = None
 		self.selectedKey = r*stride+c
 		self.showActiveKey()
-
-	def _hdsTastaVecina(self, r, c, tinta, rows):
-		"""TEL2312A (Eduard 23.12.2026 20:37: from "n" DOWN went to the digits): the key of the row `tinta` that is under or over the key c of
-		the row r on the screen, by the drawn rectangles, not by its number in the row (the last row has only a few keys, some of them wide).
-		-> (its number, the column where UP / DOWN started): from the space UP goes back to the letter DOWN came from."""
-		randuri = getattr(self["list"], "list", None) or ()
-		locuri = [getattr(randuri[i], "hdsTaste", ()) if i < len(randuri) else () for i in (r, tinta)]
-		if c >= len(locuri[0]) or len(locuri[1]) != len(rows[tinta]):
-			return min(c, len(rows[tinta])-1), None       # nothing drawn yet
-		stanga, latime = locuri[0][c]
-		tinut = getattr(self, "_hdsColoana", None)
-		mijloc = tinut[1] if tinut and tinut[0] == self.selectedKey and tinut[1] is not None else stanga + latime / 2.0
-		return min(range(len(locuri[1])), key=lambda k: (max(locuri[1][k][0] - mijloc, mijloc - locuri[1][k][0] - locuri[1][k][1], 0),
-			abs(locuri[1][k][0] + locuri[1][k][1] / 2.0 - mijloc))), mijloc
 
 	def showActiveKey(self):
 		self.buildVirtualKeyBoard(self.selectedKey)

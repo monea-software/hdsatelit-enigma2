@@ -4326,58 +4326,6 @@ msgstr "Nevienā pieejamā datu nesējā nav vietas mediju centra datiem."
 msgid "nim_linked"
 msgstr "savienots ar {0}"
 
-#: data/setup.xml
-msgid "Săgețile ajung la butoanele colorate"
-msgstr "Bultiņas sasniedz krāsainās pogas"
-
-#: data/setup.xml
-msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
-msgstr "Jā: UZ LEJU pēdējā rindā pāriet uz krāsainajām pogām apakšā; PA KREISI un PA LABI izvēlas pogu, OK to nospiež, UZ AUGŠU atgriežas sarakstā. Pultīm bez krāsainiem taustiņiem. Nē: UZ LEJU darbojas kā iepriekš."
-
-#: lib/python/Components/HdsSagetiButoane.py
-msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
-msgstr "Nav krāsaino taustiņu: UZ LEJU līdz pogām apakšā, tad OK."
-
-#: lib/python/Components/HdsControlere.py
-msgid "Mouse (săgeata de pe ecran)"
-msgstr "Pele (bultiņa ekrānā)"
-
-#: lib/python/Components/HdsControlere.py
-msgid "Clic de mouse"
-msgstr "Peles klikšķis"
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Toate comenzile"
-msgstr "Visas komandas"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Altă tastă"
-msgstr "Cits taustiņš"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cifre"
-msgstr "Cipari"
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Ține %s apăsat: toate comenzile"
-msgstr "Turi nospiestu %s: visas komandas"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul anterior"
-msgstr "Iepriekšējā atzīme"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul următor"
-msgstr "Nākamā atzīme"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Ascunde sau arată"
-msgstr "Paslēpt vai rādīt"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cruce"
-msgstr "Krustiņš"
-
 #~ msgid ""
 #~ "\n"
 #~ "\n"
@@ -27325,16 +27273,6 @@ msgstr "Pārlūks nesāka darboties %d sekunžu laikā."
 msgid "Navigatorul nu a pornit."
 msgstr "Pārlūks nesāka darboties."
 
-#, python-format
-msgid "Ține %s apăsat ca să ieși"
-msgstr "Lai izietu, turiet nospiestu %s"
-
-msgid "Navigatorul nu a putut porni."
-msgstr "Pārlūks nevarēja startēt."
-
-msgid "Redare / Pauză, ținut: Stop"
-msgstr "Atskaņot / Pauze, turot: Apturēt"
-
 msgid "Navigatorul nu este deschis pe televizor."
 msgstr "Pārlūks nav atvērts televizorā."
 
@@ -42493,15 +42431,11 @@ msgstr ""
 #~ msgstr ""
 #~ "Augšup/Lejup: nākamais ieraksts · Pa kreisi/Pa labi: lapa · EXIT: aizvērt"
 
-#, python-format
-msgid "OK sau %s: închide"
-msgstr "OK vai %s: aizvērt"
-
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
-msgstr "Augšup/Lejup: nākamais ieraksts · Pa kreisi/Pa labi: lapa"
-
-msgid "Versiunile mai vechi"
-msgstr "Vecākas versijas"
+msgid ""
+"Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
+msgstr ""
+"Augšup/Lejup: nākamais ieraksts · Pa kreisi/Pa labi: lapa · OK vai EXIT: "
+"aizvērt"
 
 msgid "Sus/Jos: tot textul"
 msgstr "Augšup/Lejup: viss teksts"
@@ -97766,11 +97700,3 @@ msgstr "Pārraides pauze apstājās: USB zibatmiņa vai disks ir gandrīz pilns.
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Kopijas atjaunošanu neizdevās pabeigt. Vari to sākt no jauna izvēlnē „Iestatījumu kopija“."
-
-#: data/setup.xml
-msgid "Subtitrarea în limba meniului pornește singură"
-msgstr "Subtitri izvēlnes valodā ieslēdzas paši"
-
-#: data/setup.xml
-msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
-msgstr "Filmām un seriāliem, kad skaņa ir citā valodā. Ja izslēdzat subtitrus vai izvēlaties citu valodu, tā paliek arī nākamajām filmām. Kanālos nekas neieslēdzas pats."

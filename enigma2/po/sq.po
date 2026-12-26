@@ -4334,58 +4334,6 @@ msgstr "Nuk ka hapësirë për të dhënat e qendrës mediatike në asnjë pajis
 msgid "nim_linked"
 msgstr "lidhur me {0}"
 
-#: data/setup.xml
-msgid "Săgețile ajung la butoanele colorate"
-msgstr "Shigjetat arrijnë te butonat me ngjyra"
-
-#: data/setup.xml
-msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
-msgstr "Po: POSHTË në rreshtin e fundit kalon te butonat me ngjyra poshtë; MAJTAS dhe DJATHTAS zgjedhin butonin, OK e shtyp, LART kthehet te lista. Për telekomandat pa butona me ngjyra. Jo: POSHTË punon si më parë."
-
-#: lib/python/Components/HdsSagetiButoane.py
-msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
-msgstr "Pa butona me ngjyra në telekomandë: POSHTË deri te butonat poshtë, pastaj OK."
-
-#: lib/python/Components/HdsControlere.py
-msgid "Mouse (săgeata de pe ecran)"
-msgstr "Mausi (shigjeta në ekran)"
-
-#: lib/python/Components/HdsControlere.py
-msgid "Clic de mouse"
-msgstr "Klikim i mausit"
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Toate comenzile"
-msgstr "Të gjitha komandat"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Altă tastă"
-msgstr "Një buton tjetër"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cifre"
-msgstr "Shifra"
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Ține %s apăsat: toate comenzile"
-msgstr "Mbaj shtypur %s: të gjitha komandat"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul anterior"
-msgstr "Shënuesi i mëparshëm"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul următor"
-msgstr "Shënuesi tjetër"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Ascunde sau arată"
-msgstr "Fshih ose shfaq"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cruce"
-msgstr "Kryq"
-
 #~ msgid "  (pus acum)"
 #~ msgstr "  (në përdorim)"
 
@@ -16708,16 +16656,6 @@ msgstr "Memoria e lirë e marrësit nuk mjafton për shfletuesin."
 
 msgid "Navigatorul nu a pornit."
 msgstr "Shfletuesi nuk u nis."
-
-#, python-format
-msgid "Ține %s apăsat ca să ieși"
-msgstr "Mbani shtypur %s për të dalë"
-
-msgid "Navigatorul nu a putut porni."
-msgstr "Shfletuesi nuk mundi të nisej."
-
-msgid "Redare / Pauză, ținut: Stop"
-msgstr "Luaj / Pauzë, mbajtur: Ndalo"
 
 #, python-format
 msgid "Navigatorul nu a pornit în %d de secunde."
@@ -32479,15 +32417,8 @@ msgstr "I riparuar"
 msgid "Îmbunătățit"
 msgstr "I përmirësuar"
 
-#, python-format
-msgid "OK sau %s: închide"
-msgstr "OK ose %s: mbyll"
-
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
-msgstr "Lart/Poshtë: hyrja tjetër · Majtas/Djathtas: faqja"
-
-msgid "Versiunile mai vechi"
-msgstr "Versionet më të vjetra"
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
+msgstr "Lart/Poshtë: hyrja tjetër · Majtas/Djathtas: faqja · OK ose EXIT: mbyll"
 
 msgid "%d prea târziu"
 msgstr "%d tepër vonë"
@@ -81948,11 +81879,3 @@ msgstr "Pauza e emisionit u ndalua: USB-ja ose disku është pothuajse plot. Fsh
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Rikthimi i kopjes nuk mundi të përfundonte. Mund ta nisësh përsëri nga „Kopja e cilësimeve“."
-
-#: data/setup.xml
-msgid "Subtitrarea în limba meniului pornește singură"
-msgstr "Titrat në gjuhën e menysë nisin vetë"
-
-#: data/setup.xml
-msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
-msgstr "Te filmat dhe serialet, kur zëri është në një gjuhë tjetër. Nëse i ndalni titrat ose zgjidhni një gjuhë tjetër, kështu mbetet edhe për filmat e tjerë. Te kanalet asgjë nuk nis vetë."
