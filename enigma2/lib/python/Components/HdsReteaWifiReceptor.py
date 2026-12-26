@@ -22,6 +22,7 @@ Setarile (pornita, parola, internetul) stau in SETARI; numele retelei vine din a
 vede in clar pe ecran si in web (Regula 0); in asistenta pleaca ascunsa (campurile ei sunt marcate hdsSecret).
 Totul ruleaza pe firul lucratorului (cere), niciodata pe firul interfetei.
 """
+import builtins
 import ipaddress
 import json
 import os
@@ -32,11 +33,11 @@ import subprocess
 import threading
 import time
 
-try:
-	from gettext import gettext as _
-except ImportError:  # pragma: no cover
-	def _(text):
-		return text
+
+def _(text):
+	"""The language of the interface, put in builtins by Components/Language.py. gettext.gettext asks a catalogue that does not exist: nothing was translated."""
+	return getattr(builtins, "_", str)(text)
+
 
 SETARI = "/etc/enigma2/hds-retea-wifi.json"
 DOSAR = "/var/run/hds-retea-wifi"
@@ -279,6 +280,12 @@ def _comanda(argv, termen=20):
 		return p.returncode, p.stdout.decode("utf-8", "replace")
 	except (OSError, subprocess.SubprocessError) as e:
 		return 127, "%s" % e
+
+
+def _opkg(argv, termen):
+	"""_comanda; 127 is also an opkg stopped at its deadline: its list does not take the place of the good one (cu_lista)"""
+	cod, text = _comanda(argv, termen)
+	return (None if cod == 127 else cod), text
 
 
 def setari():
@@ -571,8 +578,9 @@ class Lucrator(object):
 			self._opresteAcum(readu=False)
 		if not all(os.path.exists(x) for x in (HOSTAPD, DNSMASQ, IW)):
 			# pe imaginile mici (NAND mica) programele vin din feed, la prima pornire
-			_comanda(["opkg", "update"], 180)
-			_comanda(["opkg", "install", PACHET], 300)
+			from Components.HdsPachete import cu_lista
+			cu_lista(["opkg", "update"], lambda a: _comanda(a, 180))         # COR2412A
+			cu_lista(["opkg", "install", PACHET], lambda a: _opkg(a, 300))
 			_cache_ap.clear()
 		for program in (HOSTAPD, DNSMASQ, IW):
 			if not os.path.exists(program):

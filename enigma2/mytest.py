@@ -538,6 +538,8 @@ class Session:
 		semn = (summary, tuple(nume) if isinstance(nume, list) else nume,
 			getattr(c, "skinSummary", None), c.__dict__.get("skin_summary"), self.summary_desktop)
 		vechi = getattr(c, "_hdsRezumat", None)
+		if vechi is not None and not vars(vechi):          # closed by somebody: doClose has emptied it
+			vechi = None
 		if vechi is not None and getattr(c, "_hdsRezumatSemn", None) != semn:
 			c._hdsRezumat = None
 			vechi.doClose()
@@ -561,6 +563,13 @@ class Session:
 			# Lista permanenta isi pastreaza si micul ecran dintre deschideri.
 			pastreaza = getattr(c, "hdsPastreazaRezumat", False)
 			self.summary = self.hdsPregatesteRezumat(c, summary) if pastreaza else self.instantiateSummaryDialog(summary, c)
+			self.summary.show()
+			c.addSummary(self.summary)
+		elif self.__dict__.pop("_hdsRezumatLipsa", False):
+			for x in [x for x in getattr(c, "summaries", ()) if not vars(x)]:
+				c.removeSummary(x)
+			summary = c.createSummary() or SimpleSummary
+			self.summary = self.hdsPregatesteRezumat(c, summary) if getattr(c, "hdsPastreazaRezumat", False) else self.instantiateSummaryDialog(summary, c)
 			self.summary.show()
 			c.addSummary(self.summary)
 
@@ -940,6 +949,11 @@ class Session:
 		if self.summary is not None:
 			self.summary.doClose()
 		self.summary = self.summary_stack.pop()
+		if self.summary is not None and not vars(self.summary):
+			# somebody has closed the small screen of the dialog below, and doClose empties it: shown, it ended the interface at EXIT from a menu
+			# (sf8008, 24.12.2026). execBegin makes another one.
+			print("[Session] the small screen of the dialog below was already closed: %s" % self.summary.__class__.__name__)
+			self.summary, self._hdsRezumatLipsa = None, True
 		if self.summary is not None:
 			self.summary.show()
 

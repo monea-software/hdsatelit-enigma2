@@ -1,4 +1,6 @@
 # Modified by moneasoftware.com and hdsatelit.com, 2026
+import re
+
 from .Screen import Screen
 from Components.ActionMap import ActionMap
 from Components.Label import Label
@@ -59,6 +61,32 @@ def puncteCurate(puncte, fel):
 def textCuPuncte(text, puncte):
 	"""All the text, with the rows after it, with sign in front: for a skin without their place, a summary or a web page."""
 	return "\n".join(([text] if text else []) + ["\u2022 " + t for _f, t in puncte])
+
+
+_DREAPTA = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]")
+_LATINE = re.compile("[A-Za-z\u00c0-\u024f]")
+
+
+class TextMesaj(Label):
+	"""TCB2312A (24.12.2026, a window in Arabic on a Novaler 4K PRO): the drawing (font.cpp, renderString) takes the direction of the whole text from
+	its first letter, so an Arabic sentence that begins with "HbbTV" came out with its rows upside down. With a mark in front, only on the
+	screen, it is drawn as one that begins with an Arabic letter; getText gives the text as it was set."""
+	@staticmethod
+	def cuDirectia(text):
+		return "\u200f" + text if len(_DREAPTA.findall(text)) > len(_LATINE.findall(text)) else text
+
+	def _directia(self):
+		text = self.message
+		if self.instance and isinstance(text, str) and self.cuDirectia(text) != text:
+			self.instance.setText(self.cuDirectia(text))
+
+	def setText(self, text):
+		Label.setText(self, text)
+		self._directia()
+
+	def postWidgetCreate(self, instance):
+		Label.postWidgetCreate(self, instance)
+		self._directia()
 
 
 def _eroareListaIptv(text):
@@ -234,7 +262,7 @@ class MessageBox(Screen):
 		# the user must read entirely before answering requires more than RANDURI_MAXIME_CU_RASPUNS
 		self.randuriCuRaspuns = randuri or RANDURI_MAXIME_CU_RASPUNS
 
-		self["text"] = Label(text)
+		self["text"] = TextMesaj(text)
 		self["Text"] = StaticText(text)
 		self["selectedChoice"] = StaticText()
 
@@ -396,12 +424,12 @@ class MessageBox(Screen):
 		caseta = (caseta // rand) * rand
 
 		def inaltimea(t):
-			eticheta.setText(t)
+			eticheta.setText(TextMesaj.cuDirectia(t))
 			return eticheta.calculateSize().height()
 
 		# calculateSize gives the letter box: 2 px of tolerance, as in inaltimeText
 		if inaltimea(text) - 2 <= caseta:
-			eticheta.setText(text)
+			eticheta.setText(TextMesaj.cuDirectia(text))
 			return
 		semn = max(1, -(-(inaltimea(self._semnPagina(88, 88)) - 2) // rand)) * rand
 		loc = caseta - semn
@@ -410,7 +438,7 @@ class MessageBox(Screen):
 			from Screens.Setup import imparteAjutorul
 			pagini = imparteAjutorul(text, lambda t: inaltimea(t) - 2 <= loc, URMARE_PAGINA)
 		if len(pagini) < 2:
-			eticheta.setText(text)
+			eticheta.setText(TextMesaj.cuDirectia(text))
 			return
 		self.paginiText = pagini
 		self.paginaText = 0

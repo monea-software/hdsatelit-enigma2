@@ -58,6 +58,12 @@
       "hash": "39b6615a3396fa28d83cf5a4ede0950c1a606fc1d21c73657565873324e85e08"
     },
     {
+      "path": "/lib/firmware/component.fw",
+      "package": "spark-bin-firmware",
+      "kind": "symlink",
+      "target": "component_7105_hdk7105.fw"
+    },
+    {
       "path": "/lib/firmware/downmix.fw",
       "package": "spark-bin-firmware",
       "kind": "file",

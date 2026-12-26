@@ -393,6 +393,8 @@ PREFIX_IMAGINE = 'hdsatelit-'
 STARI_NETERMINATE = ('half-installed', 'unpacked', 'half-configured')
 TEXT_IMAGINE_NOUA = N_('Trebuie pusă imaginea nouă de la zero, din „Instalează o imagine de pe USB”. Instalată din meniu peste '
 	'imaginea de acum, actualizarea poate face receptorul instabil, de aceea aici nu se instalează.')
+# COR2412A: after it, when the list of opkg lost the package of the image (the text of the same installation from a stick)
+TEXT_SETARI_PASTRATE = N_('Înainte de instalare, setările și lista de canale se copiază pe stick.')
 
 # search state (result['state']) and its text.
 NECAUTAT, LA_ZI, DISPONIBILA, IMAGINE_NOUA, FARA_RETEA, FARA_RASPUNS, FARA_SURSA, FARA_CHEIE, EROARE = (
@@ -1679,44 +1681,13 @@ def descarca_noutati_limba(stare, adresa, credentiale=None, limba=None, deschide
 	return nou
 
 
-def _completeaza_noutati_locale(server):
-	"""Recover legacy same-version notes on the search worker, never on redraw."""
-	sursa = server['ce_e_nou_limba']
-	randuri = server['ce_e_nou']
-	if not randuri or server['versiuni'] or sursa not in ('ro', 'en'):
-		return
-	limba = limba_noutati()
-	traduse = server['ce_e_nou_traduse']
-	if limba == sursa or not isinstance(traduse, dict) or traduse.get(limba):
-		return
-	try:
-		from Components import HdsJurnalVersiuni
-		jurnal = HdsJurnalVersiuni.versiuni()
-	except Exception as e:
-		print('[HdsActualizari] local release notes unavailable: %r' % (e,))
-		return
-	for bloc in jurnal:
-		# Several publications share a version. Require the exact ordered source list.
-		if bloc['versiune'] != server['versiune']:
-			continue
-		intrari = bloc['intrari']
-		if [x[sursa].strip() for x in intrari] != randuri:
-			continue
-		completate = dict(traduse)
-		for cod in (limba, 'en'):
-			if cod != sursa and not completate.get(cod):
-				texte = [x.get(cod, '').strip() for x in intrari]
-				if all(texte) and _randuri_bune(texte):
-					completate[cod] = texte
-		server['ce_e_nou_traduse'] = completate
-		return
-
-
 def noutati(server, limba=None):
 	"""What's new, grouped by version, for screen and web page: [(version, [lines])], from the newest. From
 	server['versions'] (chosen at search), in menu language, then English. Old list without declared language
 	is in Romanian and shown only in the Romanian menu."""
 	server = server or {}
+	if server.get('aceeasi_versiune'):
+		return []            # a correction of the version the receiver already has: the pages of that version are not its news
 	limba = limba or limba_noutati()
 	rez = []
 	for v in server.get('versiuni') or []:
@@ -2607,6 +2578,13 @@ def rezultat_din_liste(radacina, surse, stare, conf=None, repara=False):
 	principal, marime = stare_pachet_principal(radacina, conf)
 	feed = pachete_din_feed(radacina, surse, conf)
 	reinstalare = planul_reinstalarii(feed, neterminate_imagine(radacina, conf))
+	if principal == 'lipsa' and marime >= 0:
+		# COR2412A (CAN2212A on a receiver, 24.12.2026): a power cut tore the list of opkg (159 packages of 891) before a copy of it was
+		# kept. "Cannot verify the installed version" left the user nowhere; the way out is the one for a list with 300 packages missing.
+		rez = rezultat_cautare(stare, imaginea(radacina, conf), [], (), baza_feed=surse[0][3] if surse else None)
+		rez.update(stare=IMAGINE_NOUA, punte=False, poate_instala=False, motive=['biblioteci'], texte_motive=[TEXT_MOTIV['biblioteci']],
+			lista_rupta=True, status='%s, status %d octeti' % (principal, marime))
+		return rez
 	if principal != 'instalat' and PACHET_PRINCIPAL not in [x['nume'] for x in reinstalare]:
 		return {'stare': EROARE, 'eroare': _t(TEXT_STATUS_STRICAT), 'status': '%s, status %d octeti' % (principal, marime)}
 	inst = instalate(radacina, conf)
@@ -2757,8 +2735,7 @@ def rezultat_cautare(stare, img, plan, lipsa, cand=None, baza_feed=None):
 		'cautat_la': int(cand or time.time()),
 		'repornire_receptor': any(x.get('driver_placii') for x in plan),
 	}
-	if plan and v_rec == img.get('versiune'):
-		_completeaza_noutati_locale(r['server'])
+	r['server']['aceeasi_versiune'] = bool(plan) and v_rec == img.get('versiune')
 	# A regular library update must not use the board driver download path.
 	if any(_schimba_biblioteca_audio(x) for x in plan):
 		r['repornire_receptor'] = True
@@ -4901,7 +4878,7 @@ class Actualizari(object):
 		de_instalat = rezultat.get('stare') == DISPONIBILA and rezultat.get('poate_instala') and \
 			(self.repara == 'tot' or bool(rezultat.get('reinstalare')))
 		if self.repara and rezultat.get('stare') in (LA_ZI, DISPONIBILA, IMAGINE_NOUA) and not rep.get('pachete') and \
-				not de_instalat:
+				not de_instalat and not rezultat.get('lista_rupta'):
 			# Nothing to put back from the signed feed: nothing is installed (not even an update found in the meantime).
 			nepuse = [c for n in (rep.get('sarite') or []) + (rep.get('fara_feed') or [])
 				for c in (rep.get('lipsa') or {}).get(n, [])]
@@ -6067,9 +6044,27 @@ def porneste():
 	return (semn(_pornesteCuSemn) if semn else _pornesteCuSemn)()
 
 
+def fara_feedul_testerilor(radacina='/'):
+	"""There is one feed for everybody (24.12.2026): the source of the old separate feed for testers goes away with its lists, else
+	every opkg update fails at an address that is no longer there."""
+	cale = _cale(radacina, '/etc/opkg/hdsatelit-testeri-feed.conf')
+	if not os.path.lexists(cale):
+		return False
+	surse = [(s[0], '', '', '') for s in P.citeste_configurarea(radacina).surse if s[0].startswith('hdsatelit-testeri-')]
+	sterge_listele(radacina, surse)
+	os.remove(cale)
+	return True
+
+
 def _pornesteCuSemn():
 	"""From mytest.py, after session created: config, result of update finished at boot and daily check.
 	Boot does not depend on it."""
+	# COR2412A: an opkg stopped by a power cut. Of an update, tools/hds-actualizare-intrerupta.py speaks.
+	P.termina_la_pornire(spune=not os.path.exists(SEMN_IN_CURS))
+	try:
+		fara_feedul_testerilor()
+	except Exception as e:
+		print('[HdsActualizari] feedul vechi al testerilor: %r' % (e,))
 	config_actualizari()
 	if not _verificare:
 		try:

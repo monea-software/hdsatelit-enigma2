@@ -22,12 +22,18 @@
 #
 # The top part imports nothing from enigma2: tests on the PC provide a fake source (sections made by them).
 
+import builtins
 import re
 import time
-from gettext import gettext as _
 from threading import Event
 
 from Components.HdsAnalizaFlux import SursaDemux, antet, citeste_pat, descriptori, imparte, sectiune, text_dvb, _u16
+
+
+def _(text):
+	"""The language of the interface, put in builtins by Components/Language.py. gettext.gettext asks a catalogue that does not exist: nothing was translated."""
+	return getattr(builtins, "_", str)(text)
+
 
 TERMEN_S = 12.0            # the entire reading; current NIT arrives at least once every 10 s
 PAS_MS = 100               # a loop step (poll)

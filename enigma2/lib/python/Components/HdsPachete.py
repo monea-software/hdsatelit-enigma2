@@ -20,12 +20,14 @@ import re
 import stat
 import tarfile
 import io
+import json
 import time
 import zlib
 import hashlib
 import sys
 from collections import OrderedDict
 from threading import RLock, local, main_thread
+from types import SimpleNamespace
 from sys import getsizeof
 try:
 	from urllib.parse import urlsplit
@@ -1210,6 +1212,7 @@ class CitireInventar(object):
 		self.verificat = False
 		self.valid = False
 		self.cai = None
+		self.inainte = None      # called first on the worker (Ipkg: ListaOpkg.incheie)
 		self.diagnostic = ((), ())
 
 	def porneste(self):
@@ -1218,6 +1221,8 @@ class CitireInventar(object):
 
 	def _citeste(self):
 		try:
+			if self.inainte is not None:
+				self.inainte()
 			conf = citeste_configurarea()
 			self.cai = _cai_inventar(conf)
 			cai = [conf.status_file]
@@ -2246,6 +2251,605 @@ def pastreaza_instalate(radacina='/', imagine=None, lacat=LACAT_OPKG):
 			os.close(fd)
 
 
+# ---------------------------------------------------------------- the list of opkg, whole over a power cut
+
+# LOT2212U: the text of lista_alaturata.py, one tab to the right and otherwise unchanged; the same in Components/HdsPachete.py and in
+# tools/hds-actualizare-intrerupta.py, which runs before the interface (teste/test_cor2_lista_alaturata.py compares them)
+def _lista_alaturata():
+	"""opkg rewrites its package list (/var/lib/opkg/status) in place, at its end: a power cut then leaves it empty or cut, and nothing can be
+	installed any more. Here opkg works on a list beside it, moved over the good one in one step after everything is on the flash. Cut at any
+	moment before, the good list is whole and says what was there before.
+
+		lista = ListaAlaturata(jurnal=write_a_row)
+		cod = subprocess.call(['opkg'] + lista.incepe() + ['install', ...])
+		lista.incheie(cod)
+
+	A caller that dies while its opkg works (`killall -9 enigma2` in the script of a package) leaves the list to who comes next: incepe() or
+	ramasa() finish it. The settings in /tmp say of which start of the receiver they are: of this one = no power cut since, so what opkg has left
+	is what it wrote.
+
+	The same object for both; incheie() always, whatever the code. Rules and cases: LEGE.txt. Python 3.7, standard library only."""
+	import glob
+	import os
+	import threading
+	import time
+
+	try:
+		import fcntl
+	except ImportError:		# tests on the PC
+		fcntl = None
+
+	CONFIGURARI = '/etc/opkg/*.conf'		# what opkg reads by itself, in this order (the first dest is the default one)
+	STATUS = '/var/lib/opkg/status'
+	LACAT = '/run/opkg.lock'		# of opkg 0.10
+	COADA = '.hds-noua'
+	DOSAR_CONF = '/tmp'
+	SEMN, SEMN_PORNIRE = '# hds-lista ', '# hds-pornire '		# in the settings: the good lists of this opkg, for who has to finish them
+	REZERVA = 1024 * 1024		# left free beside the new list
+	ASTEPTARE_LACAT_S = 600
+	ASTEPTARE_DISC_S = 60
+
+
+	def omorat(cod):
+		"""subprocess gives -signal, the console of enigma2 and the shell 128 + signal; opkg itself ends with 0 or 255"""
+		return cod is None or cod < 0 or 128 < cod <= 192
+
+
+	def strofe(date):
+		"""[(name, text)] of a whole list, None for one that does not read whole"""
+		if date and not date.endswith(b'\n\n'):
+			return None
+		rez = []
+		for text in date.split(b'\n\n'):
+			if not text.strip():
+				continue
+			campuri = dict((r.split(b':', 1) + [b''])[:2] for r in text.strip(b'\n').split(b'\n') if r[:1] not in (b' ', b'\t'))
+			if not campuri.get(b'Package', b'').strip() or b'Version' not in campuri or len(campuri.get(b'Status', b'').split()) != 3:
+				return None
+			rez.append((campuri[b'Package'].strip(), text.strip(b'\n')))
+		return rez
+
+
+	def _pornirea():
+		"""which start of the receiver this is"""
+		return (_citeste('/proc/sys/kernel/random/boot_id') or b'').decode('ascii', 'replace').strip()
+
+
+	def _buna(date, veche):
+		"""Whole. When the list from before does not read whole by itself (a package without Version, from another tool), its end is enough"""
+		return strofe(date) or (strofe(veche) is None and date.endswith(b'\n\n'))
+
+
+	def _citeste(cale):
+		try:
+			with open(cale, 'rb') as f:
+				return f.read()
+		except (IOError, OSError):
+			return None
+
+
+	def _pe_disc(cale):
+		"""fsync of a file or a folder"""
+		dosar = os.path.isdir(cale)
+		if dosar and fcntl is None:
+			return
+		fd = os.open(cale, os.O_RDONLY if dosar else os.O_RDWR)
+		try:
+			os.fsync(fd)
+		finally:
+			os.close(fd)
+
+
+	def _discul(dosar):
+		"""Everything written on the disk of this folder (the info/*.list and the files of the packages too). syncfs waits only for this disk;
+		os.sync, without it, for all of them, a dead network share included, so not longer than ASTEPTARE_DISC_S."""
+		try:
+			import ctypes
+			fd = os.open(dosar, os.O_RDONLY)
+			try:
+				if ctypes.CDLL(None, use_errno=True).syncfs(fd) == 0:
+					return True
+			finally:
+				os.close(fd)
+		except Exception:
+			pass
+		if not hasattr(os, 'sync'):
+			return True
+		fir = threading.Thread(target=os.sync)
+		fir.daemon = True
+		fir.start()
+		fir.join(ASTEPTARE_DISC_S)
+		return not fir.is_alive()
+
+
+	class ListaAlaturata(object):
+		_nr = 0
+
+		def __init__(self, radacina='', conf=None, jurnal=None):
+			"""radacina: only for the tests on the PC. conf: the files of `-f`, if the command had its own ones; without it, those opkg reads"""
+			self.r = radacina.rstrip('/')
+			self.conf = conf
+			self.jurnal = jurnal or (lambda rand: None)
+			self.liste, self.cale_conf, self.lacat = [], None, None
+
+		# ------------------------------------------------------------ before opkg
+
+		def incepe(self):
+			"""-> ['-f', the settings with the list beside], or [] (those of `conf`): opkg works as until now, in place"""
+			ca_azi = [x for f in self.conf or () for x in ('-f', f)]
+			if self.liste:
+				return ca_azi
+			if not self._ia_lacatul(2):
+				self.jurnal('lista alaturata: alt opkg lucreaza')		# ours will say it too, as until now
+				return ca_azi
+			try:
+				self._lasata()
+				randuri, status, dosare = self._configurarea()
+				for d in dosare:
+					self._copiaza((self.r + d.rstrip('/') + status) if self.r else (d.rstrip('/') + status))
+				if not self.liste:
+					raise OSError('nicio lista')
+				ListaAlaturata._nr += 1
+				self.cale_conf = os.path.join(self.r + DOSAR_CONF, 'hds-opkg-%d-%d.conf' % (os.getpid(), ListaAlaturata._nr))
+				with open(self.cale_conf, 'w') as f:
+					f.write('\n'.join(randuri + ['option status_file %s%s' % (status, COADA)] +
+						[SEMN_PORNIRE + _pornirea()] + [SEMN + x[0] for x in self.liste]) + '\n')
+				return ['-f', self.cale_conf]
+			except (IOError, OSError, ValueError) as e:
+				self.jurnal('lista alaturata: nu se poate (%s); opkg lucreaza ca pana acum' % e)
+				self._curata()
+				return ca_azi
+			finally:
+				self._lasa_lacatul()
+
+		def _configurarea(self):
+			"""(rows without status_file, its value, the folders of the dests, the default one first)"""
+			randuri, status, dosare = [], None, []
+			for cale in self.conf or sorted(glob.glob(self.r + CONFIGURARI)):
+				with open(cale, 'r', encoding='utf-8', errors='surrogateescape') as f:
+					for rand in f.read().splitlines():
+						p = rand.split()
+						if p[:2] == ['option', 'status_file']:
+							status = status or p[2].strip('"')		# opkg keeps the first one
+							continue
+						if p[:1] == ['dest'] and len(p) > 2 and p[2] not in dosare:
+							dosare.append(p[2])
+						randuri.append(rand)
+			return randuri, status or STATUS, dosare or ['/']
+
+		def _copiaza(self, cale):
+			"""One list per dest: the name in the settings is the same for all of them"""
+			if os.path.islink(cale):
+				raise OSError('%s e o legatura' % cale)
+			date = _citeste(cale)
+			noua = cale + COADA
+			if date is None and not os.path.isdir(os.path.dirname(cale)):
+				return self.liste.append([cale, noua, b'', None])		# a stick that is not there: opkg makes the folder and an empty list
+			f = open(noua, 'a+b')		# never cut before it is known that nobody uses it
+			try:
+				if fcntl is not None:
+					fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+			except (IOError, OSError):
+				f.close()
+				raise OSError('o alta instalare nu s-a incheiat')
+			self.liste.append([cale, noua, date or b'', f])
+			f.truncate(0)
+			if date is None:
+				return
+			if hasattr(os, 'statvfs'):
+				v = os.statvfs(os.path.dirname(cale))
+				if v.f_bavail * v.f_frsize < len(date) + REZERVA:
+					raise OSError('loc putin langa %s' % cale)
+			f.write(date)
+			f.flush()
+
+		# ------------------------------------------------------------ after opkg
+
+		def incheie(self, cod):
+			"""-> True: the list of now is the one opkg has left (or it had nothing to change)"""
+			if not self.liste:
+				return True		# in place, as until now
+			if omorat(cod):
+				self.jurnal('lista alaturata: opkg a fost oprit (cod %s); ramane lista dinainte' % cod)
+				self._curata()
+				return False
+			noi = []
+			for nr, (cale, noua, veche, f) in enumerate(self.liste):
+				date = _citeste(noua) or b''
+				if date == veche:
+					continue
+				# the last package of a stick may go; the list of the receiver is never empty
+				if not _buna(date, veche) and not (nr and cod == 0 and not date):
+					self.jurnal('lista alaturata: %s nu se citeste intreaga; ramane lista dinainte' % noua)
+					self._curata()
+					return False
+				noi.append((cale, noua, veche, date, f))
+			if noi and not self._ia_lacatul(ASTEPTARE_LACAT_S):
+				self.jurnal('lista alaturata: alt opkg lucreaza de %d s; nu mai astept' % ASTEPTARE_LACAT_S)
+			bine = True
+			try:
+				for dosar in sorted(set(os.path.dirname(x[0]) for x in noi)):
+					if not _discul(dosar):
+						self.jurnal('lista alaturata: discul nu a terminat in %d s' % ASTEPTARE_DISC_S)
+				for cale, noua, veche, date, f in noi:		# the default dest first: what is on the stick needs what is inside
+					acum = _citeste(cale) or b''
+					if acum != veche:
+						self._uneste(cale, noua, veche, date, acum)
+					if fcntl is None and f:
+						f.close()
+					_pe_disc(noua)
+					os.replace(noua, cale)
+					_pe_disc(os.path.dirname(cale))
+			except (IOError, OSError) as e:
+				self.jurnal('lista alaturata: nu s-a mutat (%s); ramane lista dinainte' % e)
+				bine = False
+			finally:
+				self._lasa_lacatul()
+				self._curata()
+			return bine
+
+		def _uneste(self, cale, noua, veche, date, acum):
+			"""Another opkg (SSH, the script of a plugin) wrote the good list meanwhile: what ours has changed goes over what is there now"""
+			inainte, ale_mele, rez = dict(strofe(veche) or ()), dict(strofe(date)), strofe(acum)
+			if rez is None:
+				return self.jurnal('lista alaturata: %s de acum nu e intreaga; se pune cea noua' % cale)
+			rez = dict(rez)
+			for nume in set(inainte) | set(ale_mele):
+				if ale_mele.get(nume) != inainte.get(nume):
+					rez.pop(nume, None)
+					if nume in ale_mele:
+						rez[nume] = ale_mele[nume]
+			self.jurnal('lista alaturata: alt opkg a schimbat lista intre timp; schimbarile s-au unit')
+			with open(noua, 'wb') as f:
+				f.write(b''.join(rez[n] + b'\n\n' for n in sorted(rez)))
+
+		# ------------------------------------------------------------ of a caller that is no more
+
+		def _lasata(self):
+			"""Only with the lock of opkg: then an opkg without its caller has written everything, info/*.list too. What it has left takes the
+			place of the good lists, like in incheie(). -> True: it was stopped, or the power went out: the good lists stay"""
+			oprita = False
+			for conf in glob.glob(os.path.join(self.r + DOSAR_CONF, 'hds-opkg-[0-9]*.conf')):
+				randuri = (_citeste(conf) or b'').decode('utf-8', 'surrogateescape').splitlines()
+				cai = [x[len(SEMN):] for x in randuri if x.startswith(SEMN)]
+				if not cai or any(self._lucreaza(cale + COADA) for cale in cai):
+					continue
+				noi = [(cale, _citeste(cale + COADA), _citeste(cale) or b'') for cale in cai]
+				noi = [x for x in noi if x[1] is not None and x[1] != x[2]]
+				# the last package of a stick may go; the list of the receiver, the first one, is never empty
+				if noi and SEMN_PORNIRE + _pornirea() in randuri and all(_buna(date, acum) and self._terminat(cale, date, acum) or
+						not date and cale != cai[0] for cale, date, acum in noi):
+					for cale, date, acum in noi:
+						self._pastreaza(cale, date, acum)
+						_discul(os.path.dirname(cale))
+						_pe_disc(cale + COADA)
+						os.replace(cale + COADA, cale)
+						_pe_disc(os.path.dirname(cale))
+					self.jurnal('lista alaturata: cine a pornit opkg nu mai e; lista lasata de opkg e pusa la loc')
+				else:
+					oprita = True
+				for cale in cai:
+					_sterge(cale + COADA)
+				_sterge(conf)
+			return oprita
+
+		def _terminat(self, cale, date, acum):
+			"""opkg 0.10 writes <package>.list when it unpacks, before its list: an installed package without one would have files without an owner"""
+			def versiunea(text):
+				return [r for r in text.split(b'\n') if r.startswith(b'Version:')]
+			info, vechi = os.path.join(os.path.dirname(cale), 'info'), dict(strofe(acum) or ())
+			for nume, text in strofe(date) or ():
+				if versiunea(text) != versiunea(vechi.get(nume, b'')) and any(r.startswith(b'Status:') and r.endswith(b' installed') for r in text.split(b'\n')):
+					if not os.path.exists(os.path.join(info, os.fsdecode(nume) + '.list')):
+						return False
+			return True
+
+		def _pastreaza(self, cale, date, acum):
+			"""opkg deletes <package>.control with the package. One that is only in the good list and still has it was not removed: another opkg
+			put it there meanwhile, or the new list was cut exactly between two packages, when it still reads whole"""
+			info, sunt = os.path.join(os.path.dirname(cale), 'info'), set(n for n, _t in strofe(date) or ())
+			lipsa = [t for n, t in strofe(acum) or () if n not in sunt and os.path.exists(os.path.join(info, os.fsdecode(n) + '.control'))]
+			if lipsa:
+				with open(cale + COADA, 'wb') as f:
+					f.write(date + b''.join(t + b'\n\n' for t in lipsa))
+
+		def _lucreaza(self, noua):
+			"""its caller lives and holds it"""
+			if fcntl is None or not os.path.exists(noua):
+				return False
+			with open(noua, 'rb') as f:
+				try:
+					fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+					return False
+				except (IOError, OSError):
+					return True
+
+		# ------------------------------------------------------------ small things
+
+		def _curata(self):
+			for _cale, noua, _veche, f in self.liste:
+				try:
+					# only the file that is ours: after the move the name is free for the next one
+					if os.path.exists(noua) and (fcntl is None or not f or os.fstat(f.fileno()).st_ino == os.stat(noua).st_ino):
+						if fcntl is None and f:
+							f.close()
+						os.unlink(noua)
+				except OSError:
+					pass
+				if f:
+					f.close()
+			if self.cale_conf:
+				try:
+					os.unlink(self.cale_conf)
+				except OSError:
+					pass
+			self.liste, self.cale_conf = [], None
+
+		def _ia_lacatul(self, secunde):
+			"""The lock of opkg, so that nobody writes the list while it is read or moved. Never held while our opkg runs"""
+			if fcntl is None:
+				return True
+			sfarsit = time.monotonic() + secunde
+			while True:
+				fd = None
+				try:
+					fd = os.open(self.r + LACAT, os.O_RDWR | os.O_CREAT, 0o644)
+					fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+					if os.fstat(fd).st_ino == os.stat(self.r + LACAT).st_ino:		# opkg deletes its file at the end: not a deleted one
+						self.lacat = fd
+						return True
+					os.close(fd)
+				except (IOError, OSError):
+					if fd is not None:
+						os.close(fd)
+				if time.monotonic() >= sfarsit:
+					return False
+				time.sleep(0.2)
+
+		def _lasa_lacatul(self):
+			if self.lacat is not None:
+				os.close(self.lacat)
+				self.lacat = None
+
+
+	def _sterge(cale):
+		try:
+			os.unlink(cale)
+		except OSError:
+			pass
+
+
+	def ramasa(radacina='', status=STATUS, jurnal=None, asteptare=0):
+		"""At the start of the receiver and before any opkg: finishes what an opkg without its caller has left (it may still work: `asteptare`
+		seconds for it). True when the last opkg was cut: the good list is the old one, what is left of the new one goes away"""
+		lista = ListaAlaturata(radacina, jurnal=jurnal)
+		noua = lista.r + status + COADA
+		if not os.path.exists(noua) or lista._lucreaza(noua) or not lista._ia_lacatul(asteptare):
+			return False
+		try:
+			oprita = lista._lasata()
+			for dosar in lista._configurarea()[2]:		# without the settings in /tmp: a power cut
+				noua = lista.r + dosar.rstrip('/') + status + COADA
+				if os.path.exists(noua) and not lista._lucreaza(noua):
+					_sterge(noua)
+					oprita = True
+			return oprita
+		except (IOError, OSError) as e:
+			lista.jurnal('lista alaturata: nu s-a putut incheia: %s' % e)
+			return False
+		finally:
+			lista._lasa_lacatul()
+
+	return locals()
+
+
+LISTA = SimpleNamespace(**_lista_alaturata())
+
+
+_PE_RECEPTOR = os.name == 'posix'      # the tests on Windows have no receiver at "/"
+_SCRIU_LISTA = ('install', 'upgrade', 'remove', 'configure', 'flag')
+
+
+def schimba_lista(argumente):
+	"""True for an opkg command (list, with or without the program) that writes its list"""
+	argumente = [a for a in argumente or () if isinstance(a, str)]
+	return any(a in _SCRIU_LISTA for a in argumente) and not any(a in ('--noaction', '--download-only') for a in argumente)
+
+
+def _jurnal_lista(rand):
+	print('[HdsPachete] ' + rand)
+	try:
+		scrie_jurnal_rotit(DOSAR_JURNALE + '/hds-extensii.log', '%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), rand))
+	except Exception as e:           # never stops what opkg has left
+		print('[HdsPachete] jurnalul: %s' % type(e).__name__)
+
+
+def _operatia(radacina):
+	return _cale(radacina, Configurare().status_file) + '.hds-operatie'
+
+
+class ListaOpkg(object):
+	"""COR2412A: the one place where every opkg of the interface gets the list beside (LISTA.ListaAlaturata) and gives it back. Only on
+	a worker: incepe() copies ~1 MB, incheie() waits for the disk.
+
+	comanda: with or without the program; [options of opkg first] is what goes right after the program."""
+	def __init__(self, comanda, radacina='/'):
+		self.radacina, self.comanda, self.lista = radacina, list(comanda), None
+		self.scrie = schimba_lista(self.comanda)
+
+	def incepe(self):
+		"""-> the command to run"""
+		termina_ramasa(self.radacina)
+		if not self.scrie or self.radacina == '/' and not _PE_RECEPTOR:
+			return self.comanda
+		comanda, conf = list(self.comanda), []
+		while '-f' in comanda[:-1]:
+			i = comanda.index('-f')
+			conf.append(comanda[i + 1])
+			del comanda[i:i + 2]
+		try:
+			self._noteaza(comanda)
+			self.lista = LISTA.ListaAlaturata('' if self.radacina == '/' else self.radacina, conf or None, _jurnal_lista)
+			locul = next(k for k, a in enumerate(comanda) if a in _SCRIU_LISTA or a.startswith('-'))      # after the program
+			return comanda[:locul] + self.lista.incepe() + comanda[locul:]
+		except Exception as e:
+			print('[HdsPachete] lista opkg alaturata: %s: %s' % (type(e).__name__, e))
+			return self.comanda
+
+	def _noteaza(self, comanda):
+		"""What is asked for, for the message after a power cut (text_intrerupta)"""
+		i = next(k for k, a in enumerate(comanda) if a in _SCRIU_LISTA)
+		pachete = [posixpath.basename(a).split('_', 1)[0] for a in comanda[i + 1:] if not a.startswith('-')]
+		with open(_operatia(self.radacina), 'w') as f:
+			json.dump({'fel': comanda[i], 'pachete': pachete, 'proces': _procesul()}, f)
+			f.flush()
+			os.fsync(f.fileno())
+
+	def incheie(self, cod):
+		"""After opkg, whatever its code; None = stopped. The list of opkg takes the place of the good one, everything on the disk."""
+		lista, self.lista = self.lista, None
+		if not self.scrie:
+			return
+		try:
+			if lista is not None:
+				pe_loc = not lista.liste
+				lista.incheie(cod)
+				invalideaza_strofe()
+				if not pe_loc:
+					return
+			pe_disc(self.radacina)       # opkg wrote in place, as until now
+		except Exception as e:
+			print('[HdsPachete] lista opkg alaturata: %s: %s' % (type(e).__name__, e))
+		finally:
+			_sterge(_operatia(self.radacina))
+
+
+def cu_lista(comanda, ruleaza, radacina='/'):
+	"""ruleaza(command) with the list beside; its result is a code, a (code, ...) or what subprocess.run gives. Only on a worker."""
+	lista, cod = ListaOpkg(comanda, radacina), None
+	try:
+		rez = ruleaza(lista.incepe())
+		cod = rez[0] if isinstance(rez, tuple) else getattr(rez, 'returncode', rez)
+		return rez
+	finally:
+		lista.incheie(cod)
+
+
+def incheie_pe_fir(lista, cod):
+	"""For who learns on the interface thread that its opkg has ended"""
+	if lista is not None:
+		_fire.start_new_thread(lista.incheie, (cod,))
+
+
+def incheie_dupa(lista, proces):
+	"""For who no longer waits for its opkg (subprocess.Popen), which goes on"""
+	def asteapta():
+		while proces.poll() is None:
+			time.sleep(1)
+		lista.incheie(proces.returncode)
+	_fire.start_new_thread(asteapta, ())
+
+
+def _procesul():
+	try:
+		with open('/proc/sys/kernel/random/boot_id') as f:
+			pornire = f.read().strip()
+	except (IOError, OSError):
+		pornire = ''
+	return '%s:%d' % (pornire, os.getpid())
+
+
+def _sterge(cale):
+	try:
+		os.remove(cale)
+	except OSError:
+		pass
+
+
+def lista_ramasa(radacina='/'):
+	"""One os.path.exists: is there a list beside? (also while an opkg works)"""
+	return os.path.exists(_cale(radacina, Configurare().status_file) + LISTA.COADA)
+
+
+def termina_ramasa(radacina='/', spune=True, asteptare=0):
+	"""Before any opkg and at the start, on a worker: what an opkg without its caller has left beside is finished, or thrown away when it was
+	stopped (LISTA.ramasa). `spune`: Extensions says once what was stopped. asteptare: seconds for an opkg that still works."""
+	if not lista_ramasa(radacina):
+		return
+	try:
+		operatie = _operatia(radacina)
+		oprita = LISTA.ramasa('' if radacina == '/' else radacina, citeste_configurarea(radacina).status_file, _jurnal_lista, asteptare)
+		if lista_ramasa(radacina):       # it still works
+			return
+		invalideaza_strofe()
+		if oprita:
+			with open(operatie) as f:
+				d = json.load(f)
+			nume = [n for n in d['pachete'] if nume_valid(n) and n.startswith(PREFIX)]
+			_jurnal_lista('opkg oprit la jumatate (%s %s): ramane lista dinainte' % (d['fel'], ' '.join(d['pachete'])))
+			if spune and nume and d.get('proces') != _procesul():
+				with open(operatie[:-len('operatie')] + 'intrerupta', 'w') as f:
+					json.dump({'fel': d['fel'], 'pachete': nume}, f)
+		_sterge(operatie)
+	except Exception as e:
+		print('[HdsPachete] lista opkg ramasa: %s: %s' % (type(e).__name__, e))
+
+
+def termina_la_pornire(radacina='/', spune=True):
+	"""From the start of the interface"""
+	if lista_ramasa(radacina):
+		_fire.start_new_thread(termina_ramasa, (radacina, spune, 1200))
+
+
+ASTEPTARE_DISC_S = 60
+
+
+def pe_disc(radacina='/', asteptare=ASTEPTARE_DISC_S):
+	"""What the interface wrote reaches the disk too (3 s after "done", a power cut left two .pyc of a new extension empty). Only on a
+	worker: seconds on a slow flash; a network disk that no longer answers would hold sync for ever."""
+	sync = getattr(os, 'sync', None)
+	if sync is None:             # tests on Windows
+		return False
+	gata = _fire.allocate_lock()
+	gata.acquire()
+
+	def scrie():
+		try:
+			sync()
+		finally:
+			gata.release()
+	_fire.start_new_thread(scrie, ())
+	if gata.acquire(True, asteptare):
+		return True
+	print('[HdsPachete] sync nu s-a terminat in %d s (un disc care nu raspunde?)' % asteptare)
+	return False
+
+
+TEXTE_INTRERUPTA = {'remove': N_('%s nu a fost șters.'), 'upgrade': N_('%s nu a fost actualizat.')}
+_INTRERUPTA = {'text': '', 'tv': False}
+
+
+def text_intrerupta(catalog=None, tv=False, radacina='/'):
+	"""What a power cut stopped, for Extensions: once on TV; on the web page until the interface restarts or a new job starts."""
+	cale = _cale(radacina, Configurare().status_file) + '.hds-intrerupta'
+	if os.path.exists(cale):
+		try:
+			with open(cale) as f:
+				d = json.load(f)
+			toate = catalog.pachete if catalog is not None else {}
+			nume = ', '.join(toate[n].titlu if n in toate else nume_scurt(str(n)) for n in d['pachete'][:3])
+			_INTRERUPTA.update(tv=False, text='%s %s' % (_t(TEXTE_INTRERUPTA.get(d.get('fel'), N_('%s nu a fost instalat.'))) % nume,
+				_t(N_('Încearcă din nou.'))))
+		except (ValueError, KeyError, TypeError):
+			pass
+		os.remove(cale)
+	if tv:
+		text = '' if _INTRERUPTA['tv'] else _INTRERUPTA['text']
+		_INTRERUPTA['tv'] = True
+		return text
+	return _INTRERUPTA['text']
+
+
 # ---------------------------------------------------------------- unconfigured packages and disk logs
 
 # states from Status (opkg) of a package unpacked but unconfigured: its post-installation script (postinst)
@@ -2491,8 +3095,348 @@ def e_plugin_ipk(cale, nume=''):
 	return baza.startswith('enigma2-plugin-')
 
 
+from collections import deque
+from itertools import islice
+from threading import Event
+
+# COR2412B: a search stops after TIMP_CAUTARE_IPK seconds and shows what it has found; "Continue" goes on from there, longer, because the
+# user asked for it. The control of the files found is read for at most TIMP_CONTROL_IPK more.
+TIMP_CAUTARE_IPK = 2.0
+TIMP_CONTINUARE_IPK = 5.0
+TIMP_CONTROL_IPK = 2.0
+# a disk that has not answered for this long (it starts, it is damaged) is left to its thread and the others are read meanwhile
+TACERE_IPK = 0.5
+# a folder with more entries than this lets the others pass first
+PORTIE_IPK = 1500
+# big folders without packages put there by the user (recordings, picons, posters, images of receivers, bins of other systems): read after all
+# the others, not left out
+_DOSARE_LA_URMA = re.compile(r'^(movies?|recordings?|timeshift|[a-z]{0,2}picons?.*|posters?|backdrops?|images?|imagebackups?|(open-?)?multiboot.*|'
+	r'system volume information|\$recycle\.bin|found\.\d+|lost\+found)$', re.I)
+
+
+def _semn_disc(cale):
+	"""which disk is at `cale` now: another stick can come under the same name"""
+	try:
+		s = os.stat(cale)
+		return s.st_dev, s.st_ino, os.statvfs(cale).f_blocks if hasattr(os, 'statvfs') else 0
+	except OSError:
+		return ()
+
+
+class _FirIpk(object):
+	"""one thread of a search: where it is and when it last moved"""
+
+	def __init__(self, maxim_nume=3000, cedeaza=False):
+		self.gata = Event()
+		self.loc = None
+		self.la = 0.0
+		self.nume = maxim_nume       # how many names it may still find
+		self.cedeaza = cedeaza
+		self.felie, self.pasi = 0.0, 0
+		self.eroare = None
+
+	def pas(self, termen):
+		"""at every entry: False when the search has to stop. On a thread it also gives the interface its turn (as _cedeaza, but without
+		waiting for the end of a key press: that would use up the whole time of the search)"""
+		self.la = _ceas()
+		self.pasi += 1
+		if self.cedeaza and not self.pasi % 16 and _ceas_felie() - self.felie >= FELIE_LUCRU_S:
+			time.sleep(PAUZA_LUCRU_S)
+			self.felie = _ceas_felie()
+		return self.nume > 0 and (termen is None or self.la < termen)
+
+
+class _LocIpk(object):
+	"""One place of the search: /tmp, a mounted stick or disk, or the rest of /media. It keeps its folders still to be read, each with the
+	number of entries already read, so the search can go on later; nothing stays open on a stick, which could not be taken out.
+	One thread at a time is inside (`ocupat`)."""
+
+	def __init__(self, cheie, nivel):
+		self.cheie = cheie                         # (path shown, path without the link, source and type of its mount)
+		self.cale, self.tinta = cheie[:2]
+		self.nivel = nivel                         # its depth under the root of the search
+		self.sare = []                             # network locations in it
+		self.semn = None
+		self.ocupat = False
+		self.vizite = 0
+		self.inceput = self.refa = True
+		self.de_la_capat()
+
+	def de_la_capat(self):
+		self.coada = deque([(self.cale, self.nivel, 0)])      # (folder, depth, entries already read)
+		self.tarzii = deque()
+		self.gasite = {}                           # {real path: (path, size, date)}
+		self.intalnite = []                        # network locations met and skipped
+		self.vazute = set()                        # the folders of its root, already in the queue
+		self.ascunse = 0
+
+	def rand(self):
+		"""order between places: the roots of all of them, then their first level, and so on; the big folders at the end"""
+		if self.inceput:
+			return 0, 0, self.vizite
+		coada = self.coada or self.tarzii
+		return int(not self.coada), coada[0][1] - self.nivel, self.vizite
+
+	def citeste(self, p, fir, termen):
+		"""reads its next folder"""
+		if self.inceput:
+			self.inceput = False
+			semn = _semn_disc(_cale(p.radacina, self.cale))
+			if self.refa or semn != self.semn:
+				self.de_la_capat()
+				self.semn, self.refa = semn, False
+			else:
+				# the search goes on: what was put in the root meanwhile, from another computer
+				ascunse = self.ascunse
+				self._dosar(p, fir, termen, self.cale, self.nivel, 0, PORTIE_IPK, False)
+				self.ascunse = ascunse
+				return
+		coada = self.coada or self.tarzii
+		tarziu = coada is self.tarzii
+		cale, nivel, citite = coada.popleft()
+		# a bigger part each time: the entries already read have to be passed over again
+		n = self._dosar(p, fir, termen, cale, nivel, citite, max(PORTIE_IPK, citite), tarziu)
+		if n is None:
+			return
+		if n - citite >= PORTIE_IPK:
+			self.tarzii.append((cale, nivel, n))
+		else:
+			coada.appendleft((cale, nivel, n))
+
+	def _dosar(self, p, fir, termen, dosar, nivel, citite, portie, tarziu):
+		"""reads a folder from the entry `citite` on; None at its end, otherwise how many entries were read"""
+		n = citite
+		try:
+			with os.scandir(_cale(p.radacina, dosar)) as intrari:
+				if citite:
+					deque(islice(intrari, citite), maxlen=0)
+				for e in intrari:
+					if not fir.pas(termen) or n - citite >= portie:
+						return n
+					n += 1
+					try:
+						self._intrare(p, fir, e, dosar, nivel, tarziu)
+					except OSError:
+						continue
+		except OSError:
+			pass                                       # it cannot be read, or not to its end (a damaged stick): the search goes on
+		return None
+
+	def _intrare(self, p, fir, e, dosar, nivel, tarziu):
+		if e.name.startswith('.'):
+			self.ascunse += 1
+		# checked by name, before is_dir: a network location is not touched
+		elif self.sare and _sub(dosar + '/' + e.name, self.sare):
+			loc = self.tinta + dosar[len(self.cale):] + '/' + e.name       # the name without the link
+			if loc not in self.intalnite:
+				self.intalnite.append(loc)
+		elif e.is_dir(follow_symlinks=False):
+			cale = dosar + '/' + e.name
+			# another place, or (on a boot stick) the installed system and its copies
+			if cale in p.proprii or p.dosar_sistem(dosar, e.name) or nivel >= p.adancime:
+				return
+			if dosar == self.cale:
+				if cale in self.vazute:
+					return
+				self.vazute.add(cale)
+			(self.tarzii if tarziu or _DOSARE_LA_URMA.match(e.name) else self.coada).append((cale, nivel + 1, 0))
+		elif e.name.lower().endswith('.ipk') and e.is_file(follow_symlinks=False):
+			reala = os.path.realpath(e.path)
+			st = e.stat(follow_symlinks=False)
+			if reala not in self.gasite:
+				fir.nume -= 1
+			self.gasite[reala] = (dosar + '/' + e.name, st.st_size, int(st.st_mtime))
+
+
+class _ParcurgereIpk(object):
+	"""The places of a search and the way through them. It stays after the search, so that "Continue" goes on from where it was."""
+
+	def __init__(self, radacina='/', radacini=RADACINI_FISIERE, adancime=5, retea=None, inainte=None):
+		self.radacina, self.radacini, self.adancime, self.retea = radacina, radacini, adancime, retea
+		# a new search starts from the beginning, but a place that still holds a thread does not get a second one
+		self.locuri = [l for l in inainte.locuri if l.ocupat] if inainte is not None else []
+		for l in self.locuri:
+			l.refa = True
+		self.intalnite = []
+		self.proprii = set()
+		self.sisteme = {}
+		self.zavor = _fire.allocate_lock()
+		self.fir = None
+
+	def aseaza(self):
+		"""The places of now, /tmp (in RAM) first. One that is still here, with the same mount, keeps what it has found and what it still has
+		to read; /tmp is read again every time."""
+		vechi = dict((l.cheie, l) for l in self.locuri)
+		self.locuri, self.intalnite, self.proprii = [], [], set()
+		montari = readMountTable() if self.retea is None else {}
+		if self.retea is None:
+			sare, radacini = locuri_retea(), self.radacini
+		else:
+			sare = []
+			permise = [r for r in self.retea if _sub(r, self.radacini)]
+			# a location included in another (/media/net and /media/net/nas) is traversed only once
+			radacini = [r for r in permise if not any(a != r and _sub(r, [a]) for a in permise)]
+		toate = sorted((x.rstrip('/') or '/' for x in radacini), key=lambda x: x != '/tmp')
+		citite, din_legaturi = [], []
+		for r in toate:
+			# a mount point is not a link: it is not touched here, its disk may not answer
+			tinta = _tinta_radacinii(self.radacina, r, sare + list(montari)) if sare else r
+			if _sub(tinta, sare):
+				# a network location or a link to one (/hdd when /media/hdd is an nfs mount); the name is searched in the parent
+				# folder only when that one is not on the network either
+				if tinta not in self.intalnite and not _sub(posixpath.dirname(tinta), sare) and _numele_exista(self.radacina, tinta):
+					self.intalnite.append(tinta)
+			elif tinta != r and _sub(tinta, toate):
+				# /mnt -> media, /hdd -> media/hdd: read once, with /media, under its true name
+				if tinta not in toate:
+					din_legaturi.append(tinta)
+			elif tinta != r or os.path.isdir(_cale(self.radacina, r)):
+				citite.append((r, tinta))
+
+		def pune(cale, tinta, nivel):
+			if cale in self.proprii:
+				return
+			cheie = (cale, tinta, montari.get(tinta))
+			loc = vechi.get(cheie) or _LocIpk(cheie, 0 if cale in din_legaturi else nivel)
+			loc.sare = [cale + l[len(tinta):] for l in sare if l.startswith(tinta.rstrip('/') + '/')]
+			loc.inceput, loc.vizite = True, 0
+			if cale == '/tmp':
+				loc.refa = True
+			self.locuri.append(loc)
+			self.proprii.add(cale)
+		for r, tinta in citite:
+			pune(r, tinta, 0)
+			# every mounted stick or disk is a place of its own
+			for punct in sorted(montari):
+				parti = punct[len(tinta.rstrip('/')) + 1:].split('/')
+				if punct.startswith(tinta.rstrip('/') + '/') and not _sub(punct, sare) and len(parti) <= self.adancime and \
+						not any(x.startswith('.') for x in parti):
+					pune(r.rstrip('/') + '/' + '/'.join(parti), punct, len(parti))
+		for t in din_legaturi:
+			pune(t, t, 0)
+		if '/media' in self.proprii:
+			# a stick that has only a link in /media (links are not followed there) is read where the system mounted it
+			surse = set(l.cheie[2][0] for l in self.locuri if l.cheie[2])
+			for punct, (sursa, _tip) in sorted(montari.items()):
+				if _sub(punct, ('/run/media',)) and sursa.startswith('/dev/') and sursa not in surse:
+					pune(punct, punct, 1)
+
+	def dosar_sistem(self, parinte, nume):
+		if nume not in ('usr', 'etc', 'var', 'lib', 'lib64', 'bin', 'sbin', 'proc', 'sys', 'dev', 'lost+found'):
+			return False
+		if parinte not in self.sisteme:
+			# Only a recognized Linux tree, not any user folder named lib or usr.
+			real = _cale(self.radacina, parinte)
+			self.sisteme[parinte] = all(os.path.isdir(os.path.join(real, n)) for n in ('usr', 'etc', 'var'))
+		return self.sisteme[parinte]
+
+	def ramase(self):
+		"""the places not read to the end"""
+		return [l.cale for l in self.locuri if l.ocupat or l.inceput or l.coada or l.tarzii]
+
+	def _ia(self, fir, termen, loc=None):
+		"""takes a place for this thread: `loc`, or the one whose turn it is; None when there is none or another thread took over"""
+		with self.zavor:
+			acum = _ceas()
+			if self.fir is not fir or (termen is not None and acum >= termen):
+				return None
+			if loc is None:
+				libere = [l for l in self.locuri if not l.ocupat and (l.inceput or l.coada or l.tarzii)]
+				if not libere:
+					return None
+				loc = min(libere, key=_LocIpk.rand)
+				loc.vizite += 1
+			elif loc.ocupat:
+				return None
+			loc.ocupat = True
+			fir.la, fir.loc = acum, loc
+			return loc
+
+	def _lasa(self, fir):
+		fir.loc.ocupat = False
+		fir.loc = None
+
+	def umbla(self, fir, termen, maxim_dosare=4000):
+		while maxim_dosare > 0 and fir.nume > 0:
+			loc = self._ia(fir, termen)
+			if loc is None:
+				return
+			maxim_dosare -= 1
+			try:
+				loc.citeste(self, fir, termen)
+			finally:
+				self._lasa(fir)
+
+	def locul(self):
+		"""{path: the place it was found in}"""
+		rez = {}
+		for l in self.locuri:
+			for x in l.gasite.copy().values():
+				rez.setdefault(x[0], l)
+		return rez
+
+	def control(self, fir, termen, fisiere, citite):
+		"""reads the control of `fisiere` {(path, size, date): place} into `citite`; the files of a place that does not answer stay for later"""
+		for x, loc in fisiere.items():
+			cheie = x + (self.radacina,)
+			if cheie not in citite and self._ia(fir, termen, loc) is not None:
+				try:
+					citite[cheie] = FisierIpk(x[0], x[1], x[2], radacina=self.radacina)
+				finally:
+					self._lasa(fir)
+
+	def cu_paza(self, lucru, termen, locuri):
+		"""`lucru(fir)`, which works in `locuri`, on a thread, waited for until `termen`. The thread that is inside a place that does not answer
+		stays there alone and another one goes on with the others."""
+		def pe_fir(fir):
+			try:
+				lucru(fir)
+			except Exception as e:
+				fir.eroare = e
+			finally:
+				fir.gata.set()
+		while True:
+			fir = self.fir = _FirIpk(cedeaza=True)
+			_fire.start_new_thread(pe_fir, (fir,))
+			while not fir.gata.wait(.02) and not (fir.loc is not None and _ceas() - fir.la >= TACERE_IPK) and _ceas() < termen + .2:
+				pass
+			if fir.eroare is not None:
+				raise fir.eroare
+			ocupate = [l for l in locuri if l.ocupat]
+			if fir.gata.is_set():
+				# only places held by earlier threads are left: until one of them answers
+				while ocupate and all(l.ocupat for l in ocupate) and _ceas() < termen:
+					time.sleep(.02)
+			if not ocupate or _ceas() >= termen:
+				self.fir = None
+				return
+
+	def rezultat(self, maxim, info=None):
+		"""[(path, size, date)], in order, at most `maxim`"""
+		gasite = {}
+		for l in self.locuri:
+			for reala, x in l.gasite.copy().items():
+				gasite.setdefault(reala, x)
+
+		def ordine(x):
+			# plugins first, then the newest: a stick with a copy of a feed (hundreds of newer python3-* libraries) hid the
+			# person's plugins at the end of the list or past the cut (FAA7MED, GigaBlue UHD TRIO 4K, forum 588 #3880)
+			return not e_plugin_ipk(x[0]), -x[2], x[0]
+		rez = sorted(gasite.values(), key=ordine)
+		taiat = len(rez) > maxim
+		if taiat:
+			# what the user has just put in /tmp is not the one left out
+			rez = sorted(sorted(rez, key=lambda x: not x[0].startswith('/tmp/'))[:maxim], key=ordine)
+		if info is not None:
+			info['mai'] = self.ramase()
+			info['taiat'] = taiat or bool(info['mai'])
+			info['retea'] = sorted(set(l for l in self.intalnite + [x for y in self.locuri for x in y.intalnite] if _sub(l, RADACINI_FISIERE)))
+			info['ascunse'] = sum(l.ascunse for l in self.locuri)
+		return rez
+
+
 def cauta_fisiere_ipk(radacina='/', radacini=RADACINI_FISIERE, adancime=5, maxim=300, maxim_dosare=4000, info=None,
-		maxim_nume=3000, retea=None, timp_maxim=2.0):
+		maxim_nume=3000, retea=None, timp_maxim=TIMP_CAUTARE_IPK):
 	"""[(path, size, date)] of .ipk files from roots, first plugins (enigma2-plugin-*), then the newest. Depth 5 (was 4):
 	/media is level 0 and the stick level 1, so files four folders down on a stick are found (three before). Does not
 	follow links, skips hidden folders and
@@ -2504,104 +3448,19 @@ def cauta_fisiere_ipk(radacina='/', radacini=RADACINI_FISIERE, adancime=5, maxim
 	name /mnt/net). Those encountered end up in info['retea']. With `retea` (list of network locations opened by the
 	user, usually info['retea'] of the previous search) it searches only in them, excluding locations where installation
 	is not possible (RADACINI_FISIERE).
-	`info` (dict), if provided, receives 'taiat': True when more were found than are returned, and 'retea'."""
-	gasite = {}
-	pornit = _ceas()
-	sisteme = {}
-	def expirat():
-		return timp_maxim is not None and _ceas() - pornit >= timp_maxim
-	def dosar_sistem(parinte, nume):
-		if nume not in ('usr', 'etc', 'var', 'lib', 'lib64', 'bin', 'sbin', 'proc', 'sys', 'dev', 'lost+found'):
-			return False
-		if parinte not in sisteme:
-			# Only a recognized Linux tree, not any user folder named lib or usr.
-			sisteme[parinte] = all(os.path.isdir(os.path.join(parinte, n)) for n in ('usr', 'etc', 'var'))
-		return sisteme[parinte]
-	dosare = 0
-	taiat = False
-	intalnite = []
-	if retea is None:
-		sare = locuri_retea()
-	else:
-		sare = []
-		permise = [r for r in retea if _sub(r, radacini)]
-		# a location included in another (/media/net and /media/net/nas) is traversed only once
-		radacini = [r for r in permise if not any(a != r and _sub(r, [a]) for a in permise)]
-	toate = [x.rstrip('/') or '/' for x in radacini]
-	for r in toate:
-		if expirat():
-			taiat = True
-			break
-		sare_aici, tinta = sare, r
-		if sare:
-			tinta = _tinta_radacinii(radacina, r, sare)
-			if _sub(tinta, sare):
-				# a network location or a link to one (/hdd when /media/hdd is an nfs mount); the name is searched in the parent
-				# folder only when that one is not on the network either
-				if tinta not in intalnite and not _sub(posixpath.dirname(tinta), sare) and _numele_exista(radacina, tinta):
-					intalnite.append(tinta)
-				continue
-			if tinta != r:
-				if tinta in toate:
-					continue          # /mnt -> media: /media is traversed anyway, the second pass would be just double work;
-				# network locations under the target are skipped even under the link name (/hdd/nas when /media/hdd/nas is nfs)
-				pre = tinta.rstrip('/')
-				sare_aici = sare + [r + l[len(pre):] for l in sare if l.startswith(pre + '/')]
-		start = _cale(radacina, r)
-		if not os.path.isdir(start):
-			continue
-		coada = [(start, r, 0)]
-		while coada and dosare < maxim_dosare and len(gasite) < maxim_nume and not expirat():
-			dosar, interior, nivel = coada.pop(0)
-			dosare += 1
-			try:
-				intrari = os.scandir(dosar)
-			except OSError:
-				continue
-			for e in intrari:
-				if expirat():
-					taiat = True
-					break
-				try:
-					if e.name.startswith('.'):
-						continue
-					cale = interior.rstrip('/') + '/' + e.name
-					if sare_aici and _sub(cale, sare_aici):
-						loc = tinta.rstrip('/') + cale[len(r):] if tinta != r else cale      # the name without the link
-						if loc not in intalnite:
-							intalnite.append(loc)
-						continue
-					if e.is_dir(follow_symlinks=False):
-						# On a boot stick we do not search for packages in the installed system or its copies.
-						if dosar_sistem(dosar, e.name):
-							continue
-						if nivel + 1 <= adancime:
-							coada.append((e.path, cale, nivel + 1))
-					elif e.name.lower().endswith('.ipk') and e.is_file(follow_symlinks=False):
-						reala = os.path.realpath(e.path)
-						if reala in gasite:
-							continue
-						st = e.stat(follow_symlinks=False)
-						gasite[reala] = (cale, st.st_size, int(st.st_mtime))
-						if len(gasite) >= maxim_nume:
-							taiat = True
-							break
-				except OSError:
-					continue
-			intrari.close()
-		if coada and (dosare >= maxim_dosare or expirat()):
-			taiat = True
-	rez = list(gasite.values())
-	# plugins first, then the newest: a stick with a copy of a feed (hundreds of newer python3-* libraries) hid the
-	# person's plugins at the end of the list or past the cut (FAA7MED, GigaBlue UHD TRIO 4K, forum 588 #3880)
-	rez.sort(key=lambda x: (not e_plugin_ipk(x[0]), -x[2], x[0]))
-	if len(rez) > maxim:
-		taiat = True
-		rez = rez[:maxim]
-	if info is not None:
-		info['taiat'] = taiat
-		info['retea'] = sorted(l for l in intalnite if _sub(l, RADACINI_FISIERE))
-	return rez
+	`info` (dict), if provided, receives 'taiat': True when more were found than are returned or the search did not get to the end,
+	'mai': the places not read to the end, 'retea' and 'ascunse' (how many hidden entries were skipped).
+	In this thread; CautareIpk does the same on its own threads and can go on later."""
+	p = _ParcurgereIpk(radacina, radacini, adancime, retea)
+	p.aseaza()
+	fir = p.fir = _FirIpk(maxim_nume)
+	p.umbla(fir, None if timp_maxim is None else _ceas() + timp_maxim, maxim_dosare)
+	return p.rezultat(maxim, info)
+
+
+def text_mai_cauta():
+	"""the row (TV) and the button (web page) that go on with a search that did not get to the end"""
+	return '%s · %s' % (_t('Caută fișiere'), _t('Continuă'))
 
 
 class CautareIpk(object):
@@ -2612,13 +3471,18 @@ class CautareIpk(object):
 	it does not wait for it to start, and a thread hung on a network does not block the
 	exit from enigma2."""
 
-	def __init__(self, retea=None, radacina='/'):
+	def __init__(self, retea=None, radacina='/', parcurgere=None, timp=TIMP_CAUTARE_IPK):
 		self.retea = retea            # None: stick, disk, memory; otherwise network locations opened by the user
 		self.radacina = radacina
+		self.parcurgere = parcurgere or _ParcurgereIpk(radacina)
+		self.timp = timp
 		self.pornit = _ceas()
 		self.gata = False
 		self.fisiere = []             # [FisierIpk], those that can be read first, then the newest ones
 		self.taiat = False
+		self.mai = False              # it stopped before the end: mai_cauta_ipk goes on
+		self.locuri_ramase = []       # the places not read to the end
+		self.ascunse = 0
 		self.locuri_retea = []        # network locations encountered and skipped (only for search without network)
 		self.eroare = None
 		self.durata = 0.0
@@ -2627,28 +3491,47 @@ class CautareIpk(object):
 		_fire.start_new_thread(self._lucreaza, ())
 		return self
 
+	def text_oprita(self):
+		"""why the list may be incomplete, '' when everything was read"""
+		return _t('Căutarea s-a oprit după %d secunde.') % max(1, int(round(self.durata))) if self.mai else ''
+
+	def _cauta(self, info, citite):
+		"""[(path, size, date)]; the files are read into `citite`"""
+		if self.retea is not None:
+			gasite = cauta_fisiere_ipk(self.radacina, info=info, retea=self.retea, timp_maxim=None)
+			info['mai'] = []
+			for x in gasite:
+				cheie = x + (self.radacina,)
+				if cheie not in citite:
+					citite[cheie] = FisierIpk(x[0], x[1], x[2], retea=True, radacina=self.radacina)
+			return gasite
+		p = self.parcurgere
+		p.aseaza()
+		termen = _ceas() + self.timp
+		p.cu_paza(lambda fir: p.umbla(fir, termen), termen, p.locuri)
+		gasite, locul = p.rezultat(300, info), p.locul()
+		de_citit = dict((x, locul[x[0]]) for x in sorted(gasite, key=lambda x: not x[0].startswith('/tmp/'))
+			if x + (self.radacina,) not in citite and x[0] in locul)
+		if de_citit:
+			termen = _ceas() + TIMP_CONTROL_IPK
+			p.cu_paza(lambda fir: p.control(fir, termen, de_citit, citite), termen, set(de_citit.values()))
+		return gasite
+
 	def _lucreaza(self):
 		try:
 			info = {}
 			fel = self.retea is not None
-			vechi, noi, fisiere = _citite.get(fel) or {}, {}, []
-			for c, m, d in cauta_fisiere_ipk(self.radacina, info=info, retea=self.retea,
-					timp_maxim=2.0 if self.retea is None else None):
-				if self.retea is None and _ceas() - self.pornit >= 4.0:
-					info['taiat'] = True
-					break
-				cheie = (c, m, d, self.radacina)
-				f = vechi.get(cheie)
-				if f is None:
-					f = FisierIpk(c, m, d, retea=fel, radacina=self.radacina)
-				noi[cheie] = f
-				fisiere.append(f)
+			citite = dict(_citite.get(fel) or {})
+			gasite = [x + (self.radacina,) for x in self._cauta(info, citite)]
 			# a single assignment: those found now remain for the next search of the same kind
-			_citite[fel] = noi
-			fisiere.sort(key=lambda f: (not f.citit, not e_plugin_ipk(f.cale, f.nume), -f.data, f.cale))
+			_citite[fel] = noi = dict((x, citite[x]) for x in gasite if x in citite)
+			fisiere = sorted(noi.values(), key=lambda f: (not f.citit, not e_plugin_ipk(f.cale, f.nume), -f.data, f.cale))
 			# At opening, we read only control, without extracting data. Content verification remains at the
 			# user-requested installation (planFisier), also on a separate thread.
-			self.fisiere, self.taiat, self.locuri_retea = fisiere, bool(info.get('taiat')), info.get('retea') or []
+			self.locuri_ramase = info.get('mai') or []
+			self.mai = bool(self.locuri_ramase) or len(noi) < len(gasite)
+			self.fisiere, self.taiat, self.locuri_retea = fisiere, bool(info.get('taiat')) or self.mai, info.get('retea') or []
+			self.ascunse = info.get('ascunse') or 0
 		except Exception as e:
 			self.eroare = '%s: %s' % (e.__class__.__name__, e)
 		self.durata = _ceas() - self.pornit
@@ -2675,7 +3558,21 @@ def cautare_ipk(retea=None, radacina='/'):
 	fel = 'local' if retea is None else 'retea'
 	c = _cautari.get(fel)
 	if c is None or c.gata:
-		c = _cautari[fel] = CautareIpk(retea, radacina).porneste()
+		inainte = c.parcurgere if c is not None and c.radacina == radacina else None
+		c = _cautari[fel] = CautareIpk(retea, radacina, _ParcurgereIpk(radacina, inainte=inainte)).porneste()
+	return c
+
+
+def mai_cauta_ipk(timp=TIMP_CONTINUARE_IPK):
+	"""The last search without network, from where it stopped: what it had found stays, /tmp and the root of every disk are read again. A new
+	one, from the beginning, when there was none or it got to the end; a disk that has changed is read from the beginning too."""
+	c = _cautari.get('local')
+	if c is None:
+		return cautare_ipk()
+	if c.gata:
+		if not c.mai:
+			return cautare_ipk(radacina=c.radacina)
+		c = _cautari['local'] = CautareIpk(None, c.radacina, c.parcurgere, timp).porneste()
 	return c
 
 

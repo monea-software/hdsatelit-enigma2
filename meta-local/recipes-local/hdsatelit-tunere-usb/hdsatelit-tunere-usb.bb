@@ -58,6 +58,8 @@ COMPATIBLE_MACHINE:gtcombo = "${HDS_XBOX_SM1}"
 COMPATIBLE_MACHINE:xcyber = "${HDS_XBOX_SM1}"
 COMPATIBLE_MACHINE:hk1box = "${HDS_XBOX_SM1}"
 COMPATIBLE_MACHINE:mecoolk5 = "${HDS_XBOX_SM1}"
+# CTV1912A: the X96 mini (generic GXL SD image, mainline 7.3.4 with the same modules as =m) gets it in the feed as well
+COMPATIBLE_MACHINE:x96mini = "^x96mini$"
 
 # Only firmware is portable to the private Dinobot DVB stack.
 COMPATIBLE_MACHINE:u57 = "^u57$"
@@ -66,3 +68,7 @@ RDEPENDS:${PN}:u57 = "linux-firmware-dib0700 firmware-mn8847x"
 RDEPENDS:${PN}:u571 = "linux-firmware-dib0700 firmware-mn8847x"
 PR:append:u57 = ".1"
 PR:append:u571 = ".1"
+
+# DTU1812A: og2s4k is in HDS_XBOX_MASINI now and the package also asks kernel-module-tda18250 there; a new PR, so a
+# receiver that got the feed-only r5 of OGS1712A upgrades to it.
+PR:append:og2s4k = ".1"
