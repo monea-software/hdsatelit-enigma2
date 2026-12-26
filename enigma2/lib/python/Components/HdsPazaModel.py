@@ -52,8 +52,8 @@
 # MINI, and the first Viper 4K, the board type from the driver is a constant of the running image driver (hi-dvb.ko:
 # sf8008, sf8008m, viper4k, regardless of the board), and the deviceinfo label does not exist (showiframe does not
 # write it): there, MODEL= from bootargs is the only sign coming from the receiver. It only names the receiver in
-# the message (numeReceptor), chooses the recovery text (octagon) and, only for the names in alta_placa= of the rules
-# (altaPlaca, GRD082), proves another receiver. Without the board type from the driver, but with the processor read, the board driver did not load.
+# the message (numeReceptor) and chooses the recovery text (octagon), it does not decide anything (unmeasured
+# on a device). Without the board type from the driver, but with the processor read, the board driver did not load.
 # (driverLipsa): the message says it like
 # this. Never the serial (/proc/stb/info/sn) or MAC address.
 #
@@ -382,28 +382,11 @@ def modelDtDiferit(reguli, dt):
 	return bool(gasite) and not any(x in cerute for x in gasite)
 
 
-def altaPlaca(reguli, a):
-	"""GRD082: MODEL= written by the loader of the board, when the rules list that name as another receiver (alta_placa=, comma
-	separated); otherwise "". In the HiSilicon family of the SF8008 nothing else tells sister boards apart: the chip, HW= and the table
-	are the same and the box type is the constant of our driver. The key comes only with a written image, never with a package update:
-	without it nobody is refused by this name. "gx1133" in the list = the tuner of the Spider X 4K, seen in /proc/bus/nim_sockets when the
-	image is a NeoBoot guest there. Same rule in the guard of enigma2.sh."""
-	a = a or {}
-	semne = [(a.get("pornire_model") or "").lower()]
-	if a.get("model_id") == "gx1133" or any("GX1133" in t for t in a.get("tunere") or []):
-		semne.append("gx1133")
-	reguli = reguli or {}
-	al_nostru = ("", (reguli.get("machinebuild") or "").lower())  # a list cut in the middle of a name could end with the image's own
-	return next((x for x in re.split(r"[ \t,]+", (reguli.get("alta_placa") or "").lower()) if x not in al_nostru and x in semne), "")
-
-
 def modelDiferit(reguli, a):
 	"""True when the board model indicates a different receiver (model_id key). With model_id= in rules, the required
 	model must be among those read from all sources (a["model_id"]); none read gives the empty value (E208), only others
 	E108. Without model_id=, only DT decides (modelDtDiferit). A model named in DT also enters a["model_id"] (same files,
 	read at least for the length of a["dt"]), so without model_id= the value is never empty: only E108."""
-	if altaPlaca(reguli, a):
-		return True
 	cerut = (reguli or {}).get("model_id")
 	if cerut:
 		return cerut not in (a.get("model_id") or "").split(",")
@@ -1190,8 +1173,7 @@ def amprentaDinStare(st, baza=None):
 	st = st or {}
 	for cheie in ("cip", "hw", "boxtype", "model_id"):
 		if cheie in st:
-			# the guard can also write a name from alta_placa= that is not in MODELE_CUNOSCUTE
-			a[cheie] = (modeleDinTexte(st.get(cheie)) if cheie == "model_id" else "") or _simplu(st.get(cheie))
+			a[cheie] = modeleDinTexte(st.get(cheie)) if cheie == "model_id" else _simplu(st.get(cheie))
 	if "partitii" in st:
 		lista = partitiiDinText(st.get("partitii", ""))
 		a["partitii"] = textPartitii(lista)
@@ -1319,7 +1301,7 @@ def _diferente(reguli, a):
 	if _emmcAfara(reguli, a.get("emmc_kib", "")):
 		d["emmc"] = (asteptat_text(reguli, "emmc"), textEmmc(a.get("emmc_kib", "")))
 	if modelDiferit(reguli, a):
-		d["model_id"] = (modelCerut(reguli), altaPlaca(reguli, a) or a.get("model_id", ""))
+		d["model_id"] = (modelCerut(reguli), a.get("model_id", ""))
 	return d
 
 
@@ -1386,7 +1368,7 @@ def dovadaPornire(reguli, a, cheie):
 		return bool((kp and kp != reguli["kernel_part"]) or (rp and rp != reguli["rootfs_part"]) or
 			(treapta(reguli) == 1 and str(kib).isdigit() and str(kib) != reguli["kernel_kib"]))
 	if cheie == "model_id":
-		return bool(altaPlaca(reguli, a) or modeleDinTexte(a.get("model_id")))
+		return bool(modeleDinTexte(a.get("model_id")))
 	if cheie == "emmc":
 		return str(a.get("emmc_kib", "")).isdigit()
 	return False

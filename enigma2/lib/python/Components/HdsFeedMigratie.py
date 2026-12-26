@@ -107,9 +107,7 @@ def unified_base(root, written, expected):
     minimum = state.get('imagine_minima') or base
     if not isinstance(base, str) or not BASE.fullmatch(base) or not isinstance(minimum, str) or not BASE.fullmatch(minimum):
         return ''
-    # The signed minimum says which written images may move there, on an older line too: an image written with 0.7.x that
-    # came to 0.8.2 had its sources brought back at every search (25.12.2026). Never to an older line than the written one.
-    if _parts(base)[:2] < _parts(written)[:2] or _parts(minimum) > _parts(written):
+    if _parts(base)[:2] != _parts(written)[:2] or _parts(minimum) > _parts(written):
         return ''
     returned = state.get('intoarce_baze') or []
     if not isinstance(returned, list) or written in returned:

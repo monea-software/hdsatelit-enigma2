@@ -4,11 +4,12 @@
 from collections import OrderedDict, deque
 import os
 import re
+import subprocess
 import threading
 import time
 import unicodedata
 
-from Components import HdsDublajAudio as A, HdsDublajPiper as P, HdsSunetVoce as S
+from Components import HdsDublajAudio as A, HdsDublajPiper as P
 
 # "auto" (Eduard 21.12): the best voice for what is read, alegeVocea()
 MOTOARE = ("auto", "google_gratuit", "edge", "paul", "piper", "casa", "gemini", "elevenlabs", "openai", "azure", "google")
@@ -21,6 +22,38 @@ _versiune = 0
 _eroare = ""
 _ocr = None
 _scrieri = {}
+OPRIRE_APLAY_S = 2.0
+
+
+def opresteAplay(proces, asteapta=True):
+	"""VPR1912A: aplay is stopped with SIGTERM, never with SIGKILL first. aplay handles SIGTERM and closes the sound
+	device itself. Killed with SIGKILL while another sound call held the driver lock (a volume change from enigma2), the
+	HiSilicon driver skipped freeing its track ("HI_DRV_AO_Track_Destroy: lock g_AoMutex failed"); after enough of them
+	no track could be made and sound and picture stopped (Viper 4K V20: 18 failures in 12 SIGKILL stops, 0 in 12
+	SIGTERM stops). SIGKILL stays only for an aplay still alive OPRIRE_APLAY_S after SIGTERM. Without asteapta (main
+	thread) the wait runs on a short daemon thread."""
+	if proces is None or proces.poll() is not None:
+		return
+	try:
+		getattr(proces, "terminate", proces.kill)()
+	except OSError:
+		return
+
+	def asteaptaSfarsitul():
+		try:
+			proces.wait(OPRIRE_APLAY_S)
+		except subprocess.TimeoutExpired:
+			try:
+				proces.kill()
+				proces.wait(OPRIRE_APLAY_S)
+			except (OSError, subprocess.TimeoutExpired):
+				pass
+		except OSError:
+			pass
+	if asteapta:
+		asteaptaSfarsitul()
+	else:
+		threading.Thread(target=asteaptaSfarsitul, name="HdsDublajAplay", daemon=True).start()
 
 
 def nume():
@@ -636,14 +669,7 @@ _ascuns_canal = [False]
 
 
 def ascuns():
-	"""turned off on this channel by the person, or "Show the subtitle on the screen" = No, because the voice reads it: not while
-	/ecran is open, its picture comes without this voice (SBD2512A)"""
-	return activ() and (_ascuns_canal[0] or (not setari().vizibil.value and not _seUitaPrinEcran()))
-
-
-def _seUitaPrinEcran():
-	from Components.HdsStandbyTv import seUitaPrinEcran
-	return seUitaPrinEcran()
+	return activ() and (_ascuns_canal[0] or not setari().vizibil.value)
 
 
 def peCanalAscuns():
@@ -656,12 +682,8 @@ def ascundePeCanal(pe):
 		return
 	inainte = ascuns()
 	_ascuns_canal[0] = bool(pe)
-	if ascuns() != inainte:
-		puneAscunderea()
-
-
-def puneAscunderea():
-	"""the reader and "hide", given to the widget again: a change on this channel, /ecran opened or closed (HdsWebControl/ecran_web.py)"""
+	if ascuns() == inainte:
+		return
 	try:
 		from enigma import eSubtitleWidget
 		if hasattr(eSubtitleWidget, "setSpeechHandler"):
@@ -879,8 +901,6 @@ class Motor:
 		if citea or asteptau or cerute:
 			_jurnal("%s: %s, %d waiting and %d voices asked for dropped, %d being made" % (motiv, "cue cut" if citea else
 				"no cue was read", asteptau, len(cerute), in_lucru))
-		if self.canal is None:
-			S.voce.inchide()		# the sound output is free for the new channel
 
 	def goleste(self):
 		with self.cond:
@@ -1045,10 +1065,11 @@ class Motor:
 				self.coada.pop(self.cerere, None)
 		self.generatie += 1
 		self.timer.stop()
-		redare = self.redare
+		proces = self.redare.proces if self.redare else None
 		self.canal = self.cerere = self.redare = None
 		self.stare = ""
-		S.voce.taie(redare)
+		if proces:
+			opresteAplay(proces, asteapta=False)
 		if self.atenuat:
 			self.aude_pana = time.monotonic() + 0.5
 		if not pastreaza_atenuarea:
@@ -1075,24 +1096,32 @@ class Motor:
 		return True
 
 	def reda(self, gen, pcm, start, factor=1.0, volum=100):
-		"""CONT2: aplay stays open from one sentence to the next and gets no signal (HdsSunetVoce)"""
-		auzita = False
+		proc = None
 		try:
 			if factor > 1.0 or volum != 100:
 				try:
 					pcm = A.grabeste(pcm, factor, volum)
 				except Exception:
 					pass
-			if gen != self.generatie:
-				return
-			start.proces = S.voce.deschide()
-			if start.proces and start.wait(2):
-				auzita = S.voce.reda(pcm, start, 22, lambda: gen == self.generatie)
-		except Exception as e:
-			_jurnal("sound output: %s" % e.__class__.__name__)
-		finally:
+			proc = subprocess.Popen(["aplay", "-q", "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", "48000"],
+				stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
 			if gen == self.generatie:
-				start.rezultat = "gata" if auzita else "eroare"
+				start.proces = proc
+				if not start.wait(2):
+					start.rezultat = "eroare"
+			if gen != self.generatie or not start.is_set():
+				return
+			proc.communicate(input=pcm, timeout=22)
+			if proc.returncode:
+				raise IOError("alsa")
+			if gen == self.generatie:
+				start.rezultat = "gata"
+		except Exception:
+			if gen == self.generatie:
+				start.rezultat = "eroare"
+		finally:
+			if proc and proc.poll() is None:
+				opresteAplay(proc)
 
 	def _sfarsit(self, stare=""):
 		"""the current cue is over (played, failed or no voice in time): the next one starts at once"""
