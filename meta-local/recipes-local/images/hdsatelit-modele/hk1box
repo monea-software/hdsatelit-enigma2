@@ -1,0 +1,19 @@
+# Profil SM1 HK1 BOX S905X3 (AML1312A, 13.12.2026): cutie TV Android, fara tuner, porneste NUMAI de pe card SD sau stick
+# USB (masina hk1box, override gtcombo, clasa gtcombo-sdimage). eMMC-ul ramane al Androidului: kernel_part si rootfs_part
+# sunt nume care nu exista pe cutie (hdscard1/hdscard2), deci garda vede mereu „pornit de pe mediu extern” si niciun
+# scriitor de imagine nu gaseste partitia. Device tree-ul nostru are compatibilul hk1,hk1box (sm1_s905x3_hk1box.dts).
+format=1
+distro=hdsatelit
+model=HK1 BOX S905X3
+machine=hk1box
+machinebuild=hk1box
+chip=sm1
+boxtype=hk1box
+model_id=hk1box
+hw=-
+partitions=-
+kernel_part=hdscard1
+kernel_kib=65536
+rootfs_part=hdscard2
+confirmat=nu
+familie=amlogic-sm1

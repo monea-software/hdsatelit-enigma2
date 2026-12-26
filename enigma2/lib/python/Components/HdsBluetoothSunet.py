@@ -89,9 +89,11 @@ def _bluetoothctl(args, timeout=8, agent=False):
 
 
 def _comanda(argv, timeout=60):
+	def ruleaza(argv):
+		return subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
+	from Components.HdsPachete import cu_lista
 	try:
-		p = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-			timeout=timeout)
+		p = cu_lista(argv, ruleaza) if argv[0] == "opkg" else ruleaza(argv)         # COR2412A
 	except (OSError, subprocess.TimeoutExpired) as e:
 		return 1, str(e)
 	return p.returncode, p.stdout.decode("utf-8", "replace")

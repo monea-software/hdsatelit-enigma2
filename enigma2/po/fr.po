@@ -4437,6 +4437,58 @@ msgstr "Aucun support disponible n'a de place pour les données du centre multim
 msgid "nim_linked"
 msgstr "relié au tuner {0}"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "Les flèches atteignent les boutons de couleur"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "Oui : BAS sur la dernière ligne passe aux boutons de couleur en bas ; GAUCHE et DROITE choisissent le bouton, OK l'active, HAUT revient à la liste. Pour les télécommandes sans touches de couleur. Non : BAS fonctionne comme avant."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "Sans touches de couleur : BAS jusqu'aux boutons du bas, puis OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "Souris (la flèche à l'écran)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "Clic de souris"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "Toutes les commandes"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "Autre touche"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "Chiffres"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "%s maintenu : toutes les commandes"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "Marqueur précédent"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "Marqueur suivant"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "Masquer ou afficher"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "Croix"
+
 #~ msgid "(ZAP)"
 #~ msgstr "(ZAP)"
 
@@ -22327,6 +22379,16 @@ msgstr "La mémoire libre du récepteur ne suffit pas pour le navigateur."
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 msgid "Navigatorul nu a pornit."
 msgstr "Le navigateur n'a pas démarré."
+
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "Maintenez %s pour quitter"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "Le navigateur n'a pas pu démarrer."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "Lecture / Pause, maintenu : Stop"
 
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 #, python-format
@@ -41521,8 +41583,17 @@ msgid "Îmbunătățit"
 msgstr "Amélioré"
 
 #: lib/python/Screens/HdsJurnalVersiuni.py
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr "Haut/Bas : entrée suivante · Gauche/Droite : page · OK ou EXIT : fermer"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK ou %s : fermer"
+
+#: lib/python/Screens/HdsJurnalVersiuni.py
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "Haut/Bas : entrée suivante · Gauche/Droite : page"
+
+#: lib/python/Screens/HdsJurnalVersiuni.py
+msgid "Versiunile mai vechi"
+msgstr "Versions plus anciennes"
 
 #: lib/python/Components/HdsOcrSubtitrari.py
 msgid "%d prea târziu"
@@ -104811,3 +104882,11 @@ msgstr "La pause du direct s'est arrêtée : la clé ou le disque est presque pl
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "La restauration de la copie n’a pas pu être terminée. Tu peux la relancer depuis « Copie des réglages »."
+
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "Les sous-titres dans la langue du menu démarrent tout seuls"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "Pour les films et séries, quand le son est dans une autre langue. Si vous coupez les sous-titres ou choisissez une autre langue, ce choix reste pour les films suivants. Sur les chaînes, rien ne démarre tout seul."
