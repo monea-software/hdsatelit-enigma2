@@ -291,9 +291,6 @@ RDEPENDS:${PN}:append:gbue4k = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} mt760
 RDEPENDS:${PN}:append:gbx34k = " ${HDS_DF_SERIAL}"
 RDEPENDS:${PN}:append:gbquad4k = " ${HDS_DF_SERIAL}"
 RDEPENDS:${PN}:append:gbue4k = " ${HDS_DF_SERIAL}"
-# MOD2212A (23.12.2026): the USB tuners of the Pro; their modules are =m in the defconfig of these two as well (same patches)
-RDEPENDS:${PN}:append:gbquad4k = " ${HDS_DF_XBOX_TDAM} ${HDS_DF_ATSC_955Q}"
-RDEPENDS:${PN}:append:gbue4k = " ${HDS_DF_XBOX_TDAM} ${HDS_DF_ATSC_955Q}"
 # Solo 3.9.6: module confirmate =m in defconfig, fara drivere pentru 4.x.
 RDEPENDS:${PN}:append:vusolo = " kernel-module-rt2800usb linux-firmware-ralink kernel-module-rtl8187 ${HDS_DF_SERIAL}"
 

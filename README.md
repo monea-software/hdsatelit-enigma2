@@ -168,7 +168,9 @@ contact@hdsatelit.com
 
 | Key | Machine | Tag | Image | Layer |
 |---|---|---|---|---|
+| `8100s` | `8100s` | `v0.8.2-bre2ze4k` | `90f38edf1eb7` | `6282c6fada45` |
 | `ax51` | `ax51` | `v0.8.2-strat-6282c6fada45` | `90f38edf1eb7` | `6282c6fada45` |
+| `bre2ze4k` | `bre2ze4k` | `v0.8.2-bre2ze4k` | `90f38edf1eb7` | `6282c6fada45` |
 | `dagsmv200` | `dagsmv200` | `v0.8.1-strat-e5a992c01241` | `f378e3981e2e` | `e5a992c01241` |
 | `dinobot4kmini` | `dinobot4kmini` | `v0.8.2-u53` | `9f291fee2986` | `06197866e049` |
 | `dm500hd` | `dm500hd` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
@@ -182,6 +184,7 @@ contact@hdsatelit.com
 | `dm920` | `dm920` | `v0.8.2-strat-f3c3282ba853` | `90f38edf1eb7` | `f3c3282ba853` |
 | `dreamone` | `dreamone` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `dreamtwo` | `dreamtwo` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
+| `e4hdultra` | `e4hdultra` | `v0.8.2-bre2ze4k` | `90f38edf1eb7` | `6282c6fada45` |
 | `enigma2-plugin-systemplugins-serviceapp` | `enigma2-plugin-systemplugins-serviceapp` | `v0.8.2-serviceapp-vuduo2` | `c90c7a7051ce` | `8b287fbd2782` |
 | `et1x000` | `et1x000` | `v0.8.1-strat-21c4f8bb8394` | `f378e3981e2e` | `21c4f8bb8394` |
 | `gb7252` | `gb7252` | `v0.8.2-gbquad4k` | `90f38edf1eb7` | `770d8820949b` |
@@ -202,7 +205,7 @@ contact@hdsatelit.com
 | `h9combo` | `h9combo` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
 | `h9combose` | `h9combose` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `h9se` | `h9se` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
-| `hd51` | `hd51` | `v0.8.2-strat-6282c6fada45` | `90f38edf1eb7` | `6282c6fada45` |
+| `hd51` | `hd51` | `v0.8.2-bre2ze4k` | `90f38edf1eb7` | `6282c6fada45` |
 | `hds-ceas-pornire` | `hds-ceas-pornire` | `v0.8.2-strat-504e12a1bfa3` | `c6c7ac3d74ab` | `504e12a1bfa3` |
 | `hk1rboxr1` | `hk1rboxr1` | `v0.8.2-hk1rboxr1` | `3aec6f7ce6f8` | `36fbf28e7f28` |
 | `multibox` | `multibox` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
@@ -263,7 +266,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
-| `meta-local` | `94fbaec254f0b10e087533bb9f8f1005f47efd2d` |
+| `meta-local` | `2855a0e7962943588342941320df2049cb7f088c` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
