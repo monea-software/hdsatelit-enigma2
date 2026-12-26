@@ -231,14 +231,16 @@ contact@hdsatelit.com
 | `vuduo4kse` | `vuduo4kse` | `v0.8.2-sf8008` | `c90c7a7051ce` | `6fef39070d3c` |
 | `vusolo` | `vusolo` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `vusolo-nand` | `vusolo-nand` | `v0.8.1-strat-a042d4300cff` | `f378e3981e2e` | `a042d4300cff` |
-| `vusolo2` | `vusolo2` | `v0.8.1-strat-d6276012a99c` | `f378e3981e2e` | `d6276012a99c` |
+| `vusolo2` | `vusolo2` | `v0.8.2-vusolo2-usb` | `90f38edf1eb7` | `0638daba231b` |
+| `vusolo2-usb` | `vusolo2-usb` | `v0.8.2-vusolo2-usb` | `90f38edf1eb7` | `0638daba231b` |
 | `vusolo4k` | `vusolo4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `vusolose` | `vusolose` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `vusolose-usb` | `vusolose-usb` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `vuultimo4k` | `vuultimo4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `vuuno4k` | `vuuno4k` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `vuuno4kse` | `vuuno4kse` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
-| `vuzero` | `vuzero` | `v0.8.1-strat-d6276012a99c` | `f378e3981e2e` | `d6276012a99c` |
+| `vuzero` | `vuzero` | `v0.8.2-vusolo2-usb` | `90f38edf1eb7` | `0638daba231b` |
+| `vuzero-usb` | `vuzero-usb` | `v0.8.2-vusolo2-usb` | `90f38edf1eb7` | `0638daba231b` |
 | `vuzero4k` | `vuzero4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `xcyber` | `xcyber` | `v0.8.2-xcyber` | `c90c7a7051ce` | `e04f8b54ed55` |
 | `zgemmah17combo` | `zgemmah17combo` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
@@ -258,7 +260,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
-| `meta-local` | `e7304c1bbd23a11b39e6c45dffde903d88623e43` |
+| `meta-local` | `1696ef0a0f2db565679b8970f9af4baa3b58758d` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
