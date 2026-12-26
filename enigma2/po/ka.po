@@ -15566,6 +15566,16 @@ msgid "Navigatorul nu a pornit."
 msgstr "ბრაუზერი არ ჩაირთო."
 
 #, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "გასასვლელად დააჭირეთ და გეჭიროთ %s"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "ბრაუზერი ვერ ჩაირთო."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "დაკვრა / პაუზა, დაჭერით: სტოპი"
+
+#, python-format
 msgid "Navigatorul nu a pornit în %d de secunde."
 msgstr "ბრაუზერი არ ჩაირთო %d წამში."
 
@@ -29928,8 +29938,15 @@ msgstr "გასწორდა"
 msgid "Îmbunătățit"
 msgstr "გაუმჯობესდა"
 
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr "ზევით/ქვევით: შემდეგი ჩანაწერი · მარცხნივ/მარჯვნივ: გვერდი · OK ან EXIT: დახურვა"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK ან %s: დახურვა"
+
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "ზევით/ქვევით: შემდეგი ჩანაწერი · მარცხნივ/მარჯვნივ: გვერდი"
+
+msgid "Versiunile mai vechi"
+msgstr "უფრო ძველი ვერსიები"
 
 msgid "%d prea târziu"
 msgstr "%d ძალიან გვიან"
@@ -74022,3 +74039,61 @@ msgstr "Timeshift შეჩერდა: USB მეხსიერება ა�
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "ასლის აღდგენა ვერ დასრულდა. შეგიძლია თავიდან დაიწყო მენიუდან „პარამეტრების ასლი“."
+
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "ისრებით ფერად ღილაკებამდე"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "დიახ: ბოლო სტრიქონზე ქვემოთ ღილაკი გადადის ქვედა ფერად ღილაკებზე; მარცხნივ და მარჯვნივ ირჩევს ღილაკს, OK აჭერს მას, ზემოთ ბრუნდება სიაში. პულტებისთვის ფერადი ღილაკების გარეშე. არა: ქვემოთ ღილაკი მუშაობს ისე, როგორც ადრე."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "თუ პულტს ფერადი ღილაკები არ აქვს: ქვემოთ ეკრანის ქვედა ღილაკებამდე, შემდეგ OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "მაუსი (ისარი ეკრანზე)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "მაუსის დაწკაპუნება"
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "სუბტიტრები მენიუს ენაზე თავისით ირთვება"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "ფილმებსა და სერიალებში, როცა ხმა სხვა ენაზეა. თუ სუბტიტრებს გამორთავთ ან სხვა ენას აირჩევთ, ასე დარჩება შემდეგ ფილმებშიც. არხებზე თავისით არაფერი ირთვება."
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "ყველა ბრძანება"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "სხვა ღილაკი"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "ციფრები"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "დააჭირეთ და გეჭიროთ %s: ყველა ბრძანება"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "წინა ნიშნული"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "შემდეგი ნიშნული"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "დამალვა ან ჩვენება"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "ჯვარი"

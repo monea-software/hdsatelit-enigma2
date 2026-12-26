@@ -2,6 +2,9 @@
 #include <lib/gui/evideo.h>
 #include <lib/gui/ewidgetdesktop.h>
 #include <lib/base/hdsdm920.h>
+#if HAVE_LIBSDL
+#include <lib/gdi/hdsdrm.h>
+#endif
 #include <cerrno>
 #include <cstring>
 #ifdef HAVE_DREAMBOX_MESON
@@ -344,6 +347,29 @@ void eVideoWidget::updatePosition(int disable)
 	}
 
 //	eDebug("m_user_rect %d %d -> %d %d", m_user_rect.left(), m_user_rect.top(), m_user_rect.width(), m_user_rect.height());
+
+#if HAVE_LIBSDL
+	if (m_decoder == 0 && eHdsDrm::ecran().activ())
+	{
+		/* RBX2212A: a box whose picture is a plane of the kernel (lib/gdi/hdsdrm.h), without /proc/stb: the rectangle, to the point; the whole
+		   screen again when the window closes, both together with the menu page that shows it */
+		eHdsDrm &e = eHdsDrm::ecran();
+		if (disable)
+			e.fereastra(nullptr);
+		else
+		{
+			videoWindowOwners[m_decoder] = this;
+			const int fbw = m_fb_size.width() > 0 ? m_fb_size.width() : 720, fbh = m_fb_size.height() > 0 ? m_fb_size.height() : 576;
+			const eHdsDrm::Dreptunghi r = { pos.left() * e.latime() / fbw, pos.top() * e.inaltime() / fbh,
+				pos.width() * e.latime() / fbw, pos.height() * e.inaltime() / fbh };
+			eDebug("[eVideoWidget] window %d,%d %dx%d", r.x, r.y, r.w, r.h);
+			e.fereastra(&r);
+		}
+		m_state = disable ? m_state & ~8 : m_state | 8;
+		m_position_retry_count = 0;
+		return;
+	}
+#endif
 
 	if (!disable)
 	{

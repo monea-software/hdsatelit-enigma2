@@ -262,6 +262,8 @@ hds_lib_python_Components_install_PYTHON = \
 	lib/python/Components/HdsAsistentaPaza.py lib/python/Components/HdsMouseEcran.py \
 	lib/python/Components/HdsAsistentaRusia.py \
 	lib/python/Components/HdsMouseFileCommander.py lib/python/Components/HdsMouseUsb.py \
+	lib/python/Components/HdsSagetiButoane.py lib/python/Components/HdsMouseTelecomanda.py \
+	lib/python/Components/HdsComenziEcran.py \
 	lib/python/Components/HdsBaraMouse.py lib/python/Components/HdsTastaturaNumere.py \
 	lib/python/Components/HdsDerulare.py lib/python/Components/HdsDerularePoze.py lib/python/Components/HdsLaCanal.py \
 	lib/python/Components/HdsVodBiblioteca.py \

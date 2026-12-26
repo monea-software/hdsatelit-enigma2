@@ -4370,6 +4370,58 @@ msgstr "Millään käytettävissä olevalla tallennusvälineellä ei ole tilaa m
 msgid "nim_linked"
 msgstr "kytketty: {0}"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "Nuolilla värillisiin painikkeisiin"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "Joo: viimeisellä rivillä ALAS siirtää alareunan värillisiin painikkeisiin; VASEN ja OIKEA valitsevat painikkeen, OK painaa sitä, YLÖS palaa luetteloon. Kaukosäätimille, joissa ei ole värinäppäimiä. Ei: ALAS toimii kuten ennen."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "Ei värinäppäimiä: ALAS alareunan painikkeisiin asti, sitten OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "Hiiri (nuoli näytöllä)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "Hiiren napsautus"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "Kaikki komennot"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "Muu näppäin"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "Numerot"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "Pidä %s painettuna: kaikki komennot"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "Edellinen merkki"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "Seuraava merkki"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "Piilota tai näytä"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "Risti"
+
 #~ msgid ""
 #~ "\n"
 #~ "\n"
@@ -27473,6 +27525,16 @@ msgstr "Selain ei käynnistynyt %d sekunnissa."
 msgid "Navigatorul nu a pornit."
 msgstr "Selain ei käynnistynyt."
 
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "Poistu pitämällä %s painettuna"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "Selain ei voinut käynnistyä."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "Toisto / Tauko, pidettynä: Pysäytys"
+
 msgid "Navigatorul nu este deschis pe televizor."
 msgstr "Selain ei ole auki televisiossa."
 
@@ -42804,9 +42866,15 @@ msgstr "Ylös/Alas: vieritys · OK tai SININEN: raakateksti · EXIT: takaisin"
 #~ msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · EXIT: închide"
 #~ msgstr "Ylös/Alas: seuraava merkintä · Vasen/Oikea: sivu · EXIT: sulje"
 
-msgid ""
-"Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr "Ylös/Alas: seuraava kohta · Vasen/Oikea: sivu · OK tai EXIT: sulje"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK tai %s: sulje"
+
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "Ylös/Alas: seuraava kohta · Vasen/Oikea: sivu"
+
+msgid "Versiunile mai vechi"
+msgstr "Vanhemmat versiot"
 
 msgid "Sus/Jos: tot textul"
 msgstr "Ylös/Alas: koko teksti"
@@ -101854,3 +101922,11 @@ msgstr "Lähetyksen tauotus pysähtyi: USB-muistitikku tai levy on lähes täynn
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Kopion palautusta ei voitu viedä loppuun. Voit käynnistää sen uudelleen kohdasta ”Asetusten kopio”."
+
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "Valikon kielinen tekstitys käynnistyy itsestään"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "Elokuvissa ja sarjoissa, kun ääni on toisella kielellä. Jos poistat tekstityksen tai valitset toisen kielen, valinta säilyy seuraavissa elokuvissa. Kanavilla mikään ei käynnisty itsestään."

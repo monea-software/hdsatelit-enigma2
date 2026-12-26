@@ -126,10 +126,24 @@ static void mixerHisi(const char *etapa)
 #include <linux/dvb/video.h>
 #endif
 
-#ifdef HAVE_DREAMBOX_MESON
+#if defined(HAVE_DREAMBOX_MESON) || HAVE_HDS_PCDEC
 #include <dlfcn.h>
 #include <string.h>
 #include <lib/dvb/hdsdreammeson.h>
+#if HAVE_HDS_PCDEC
+#include <lib/gdi/hdsdrm.h>
+/* RBX2212A: a box with a mainline kernel (HK1 RBOX R1) has no /proc/stb/avs and no audio decoder of a receiver: the volume did nothing. All its
+   sound goes to the ALSA device "default", which /etc/asound.conf (from the layer) puts through a softvol control of the HDMI card. */
+static bool cutie() { return eHdsDrm::ecran().activ(); }
+#define HDS_ALSA_PLACA "hw:HDMI"
+#define HDS_ALSA_VOLUM "HD Satelit"
+#define HDS_ALSA_PCM "default"
+#else
+static bool cutie() { return true; }
+#define HDS_ALSA_PLACA hdsdreammeson::ALSA_PLACA
+#define HDS_ALSA_VOLUM hdsdreammeson::ALSA_VOLUM
+#define HDS_ALSA_PCM "dreamhdmi"
+#endif
 
 /* Dreambox One and Two (configure.ac: HAVE_DREAMBOX_MESON): audio is written by the dreamaudiod service to ALSA and
    multiplied by the "Master" softvol control of card 0 (0 = silence, 255 = 0 dB, 0.2 dB per step); audio0 and
@@ -218,13 +232,13 @@ class AlsaVolum
 		if (m_open(&mixer, 0) < 0 || !mixer)
 			return -1;
 		int rez = -1;
-		if (m_attach(mixer, hdsdreammeson::ALSA_PLACA) >= 0 && m_register(mixer, 0, 0) >= 0 && m_load(mixer) >= 0)
+		if (m_attach(mixer, HDS_ALSA_PLACA) >= 0 && m_register(mixer, 0, 0) >= 0 && m_load(mixer) >= 0)
 		{
 			rez = 0;
 			for (void *e = m_primul(mixer); e; e = m_urmatorul(e))
 			{
 				const char *n = m_nume(e);
-				if (!n || strcmp(n, hdsdreammeson::ALSA_VOLUM) || !m_are_volum(e))
+				if (!n || strcmp(n, HDS_ALSA_VOLUM) || !m_are_volum(e))
 					continue;
 				int tinta = mut ? 0 : nivel;
 				long mic = 0, mare = 0;
@@ -252,6 +266,8 @@ public:
 	/* level 0..100 and mute in "Master"; true when they have arrived */
 	bool pune(int nivel, bool mut)
 	{
+		if (!cutie())
+			return true; /* the PC program: its volume is elsewhere */
 		if (!incarca())
 			return false;
 		int rez = puneAcum(nivel, mut);
@@ -259,12 +275,12 @@ public:
 		{
 			/* control is handled by softvol at its PCM opening: once, without writing anything */
 			void *pcm = 0;
-			if (m_pcm_open(&pcm, "dreamhdmi", 0 /* SND_PCM_STREAM_PLAYBACK */, 1 /* SND_PCM_NONBLOCK */) >= 0 && pcm)
+			if (m_pcm_open(&pcm, HDS_ALSA_PCM, 0 /* SND_PCM_STREAM_PLAYBACK */, 1 /* SND_PCM_NONBLOCK */) >= 0 && pcm)
 				m_pcm_close(pcm);
 			rez = puneAcum(nivel, mut);
 		}
 		if (rez != 1)
-			eDebug("[eDVBVolumecontrol] ALSA %s: volumul %d%s nu a ajuns (%s)", hdsdreammeson::ALSA_VOLUM, nivel,
+			eDebug("[eDVBVolumecontrol] ALSA %s: volumul %d%s nu a ajuns (%s)", HDS_ALSA_VOLUM, nivel,
 				mut ? " (mut)" : "", rez == 0 ? "controlul lipseste" : "eroare");
 		return rez == 1;
 	}
@@ -285,7 +301,7 @@ eDVBVolumecontrol* eDVBVolumecontrol::getInstance()
 
 eDVBVolumecontrol::eDVBVolumecontrol() : muted(false), pistaPlaciiTacuta(false)
 {
-#ifdef HAVE_DREAMBOX_MESON
+#if defined(HAVE_DREAMBOX_MESON) || HAVE_HDS_PCDEC
 	leftVol = rightVol = 100;
 	alsaInAsteptare = true;
 #endif
@@ -374,7 +390,7 @@ void eDVBVolumecontrol::setVolume(int left, int right)
 #if HAVE_DVB_API_VERSION < 3
 	eDebug("Setvolume: %d %d (lin)", mixer.volume_left, mixer.volume_right);
 #endif
-#ifdef HAVE_DREAMBOX_MESON
+#if defined(HAVE_DREAMBOX_MESON) || HAVE_HDS_PCDEC
 	alsaInAsteptare = !alsaVolum.pune(leftVol * moviePercent / 100, muted);
 #endif
 
@@ -437,7 +453,7 @@ void eDVBVolumecontrol::volumeMute()
 #endif
 	closeMixer(fd);
 	muted = true;
-#ifdef HAVE_DREAMBOX_MESON
+#if defined(HAVE_DREAMBOX_MESON) || HAVE_HDS_PCDEC
 	alsaInAsteptare = !alsaVolum.pune(leftVol * moviePercent / 100, true);
 #endif
 
@@ -455,7 +471,7 @@ void eDVBVolumecontrol::volumeUnMute()
 #endif
 	closeMixer(fd);
 	muted = false;
-#ifdef HAVE_DREAMBOX_MESON
+#if defined(HAVE_DREAMBOX_MESON) || HAVE_HDS_PCDEC
 	alsaInAsteptare = !alsaVolum.pune(leftVol * moviePercent / 100, false);
 #endif
 
@@ -491,7 +507,7 @@ void eDVBVolumecontrol::volumeToggleMute()
 		volumeMute();
 }
 
-#ifdef HAVE_DREAMBOX_MESON
+#if defined(HAVE_DREAMBOX_MESON) || HAVE_HDS_PCDEC
 /* lib/dvb/decoder.cpp, after audio start on Dreambox One/Two: the volume that did not reach "Master" (at receiver
    boot the control does not exist yet) is set now, once */
 void eDVBVolumecontrol::reaplicaAlsa()

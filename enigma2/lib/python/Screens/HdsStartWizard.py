@@ -1079,8 +1079,10 @@ class HdsStartWizard(Screen, ConfigListScreen):
 
     def textBoxInfo(self):
         """"Receiver / Chipset / System" panel, in the chosen language; video: HDR10 and 4K only where they exist."""
+        # RBX2212A: a box with one fixed output (HK1 RBOX R1, VideoOutput.fixedScreenMode) decodes H.264 in its chip, not H.265
+        fix = getattr(VideoOutputModule, "fixedScreenMode", None)
         video = " | ".join((["HDR10"] if getattr(self, "_are_hdr", False) else []) +
-            ["H.265 4K" if self.are4K() else "H.265"])
+            ["H.264" if fix is not None and fix() else "H.265 4K" if self.are4K() else "H.265"])
         return self.tr("box_info", about.getReceiverName(), about.getChipset(), video)
 
     def tr(self, key, *args):
@@ -1326,6 +1328,16 @@ class HdsStartWizard(Screen, ConfigListScreen):
         """read-only row for 2 page: a choice with a single value, the chosen one (LEFT / RIGHT changes nothing)"""
         return ConfigSelection(choices=[(cfg.value, cfg.getText())])
 
+    @staticmethod
+    def indiciuButoane():
+        """TST2312A: a remote without coloured keys: how to reach GREEN with the arrows"""
+        try:
+            from Components.HdsSagetiButoane import indiciu
+            rand = indiciu()
+        except ImportError:
+            rand = ""
+        return "\n" + rand if rand else ""
+
     def setStep(self, step):
         """writes `step` page (STEP_CONFIG or STEP_PREZENTARE) in the chosen language"""
         self.currentStep = step
@@ -1334,7 +1346,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
         # not in Arabic: the title is drawn from the right, over it
         self["StepCounter"].setText(_("Prezentare opțională") if step == self.STEP_PREZENTARE and self.selected_lang != "ar_AE" else "")
         self["StepTitle"].setText(self.tr(pagina + "title"))
-        self["StepDesc"].setText(self.tr(pagina + "desc"))
+        self["StepDesc"].setText(self.tr(pagina + "desc") + self.indiciuButoane())
         self["HelpTitle"].setText(self.tr(pagina + "help_title"))
         self["HelpDesc"].setText(self.tr(pagina + "help_desc"))
         self["BoxInfo"].setText(self.textBoxInfo())

@@ -4452,6 +4452,58 @@ msgstr "Egyetlen elérhető adathordozón sincs hely a médiaközpont adatainak.
 msgid "nim_linked"
 msgstr "{0} tunerhez kötve"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "A nyilakkal elérhetők a színes gombok"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "Igen: az utolsó sorban a LE az alsó színes gombokra lép; a BALRA és a JOBBRA kiválasztja a gombot, az OK megnyomja, a FEL visszatér a listába. Színes gombok nélküli távirányítókhoz. Nem: a LE úgy működik, mint eddig."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "Nincsenek színes gombok a távirányítón: LE az alsó gombokig, majd OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "Egér (a nyíl a képernyőn)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "Egérkattintás"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "Minden parancs"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "Másik gomb"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "Számjegyek"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "Nyomva tartott %s: minden parancs"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "Előző jelölő"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "Következő jelölő"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "Elrejtés vagy megjelenítés"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "Kereszt"
+
 #
 #~ msgid "(ZAP)"
 #~ msgstr "(UGRÁS)"
@@ -22403,6 +22455,16 @@ msgstr "A vevő szabad memóriája nem elég a böngészőhöz."
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 msgid "Navigatorul nu a pornit."
 msgstr "A böngésző nem indult el."
+
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "Kilépéshez tartsa nyomva: %s"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "A böngésző nem tudott elindulni."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "Lejátszás / Szünet, nyomva tartva: Stop"
 
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 #, python-format
@@ -41597,8 +41659,17 @@ msgid "Îmbunătățit"
 msgstr "Továbbfejlesztve"
 
 #: lib/python/Screens/HdsJurnalVersiuni.py
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr "Fel/Le: következő bejegyzés · Balra/Jobbra: oldal · OK vagy EXIT: bezárás"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK vagy %s: bezárás"
+
+#: lib/python/Screens/HdsJurnalVersiuni.py
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "Fel/Le: következő bejegyzés · Balra/Jobbra: oldal"
+
+#: lib/python/Screens/HdsJurnalVersiuni.py
+msgid "Versiunile mai vechi"
+msgstr "Régebbi verziók"
 
 #: lib/python/Components/HdsOcrSubtitrari.py
 msgid "%d prea târziu"
@@ -102229,3 +102300,11 @@ msgstr "Az élő adás szüneteltetése leállt: a pendrive vagy a lemez majdnem
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "A másolat visszaállítása nem fejeződött be. Újra elindíthatod a „Beállítások másolata” menüből."
+
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "A menü nyelvén lévő felirat magától elindul"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "Filmeknél és sorozatoknál, ha a hang más nyelvű. Ha kikapcsolja a feliratot vagy más nyelvet választ, a következő filmeknél is így marad. Csatornáknál semmi sem indul el magától."

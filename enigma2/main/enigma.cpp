@@ -303,6 +303,10 @@ int main(int argc, char **argv)
 
 	dsk.setDC(my_dc);
 	dsk_lcd.setDC(my_lcd_dc);
+	/* RBX2212A: a box whose menu is written straight to the screen (lib/gdi/sdl.cpp) has the drawing surface of the size of the screen from the
+	   start; at 720x576 every frame before the skin was enlarged by the processor (thick letters, a jerky wheel) */
+	if (getenv("HDS_ECRAN_FB") && my_dc->resolutionX() > 720)
+		dsk.resize(eSize(my_dc->resolutionX(), my_dc->resolutionY()));
 
 	ePtr<gPixmap> m_pm;
 	loadPNG(m_pm, eEnv::resolve("${datadir}/enigma2/skin_default/pal.png").c_str());

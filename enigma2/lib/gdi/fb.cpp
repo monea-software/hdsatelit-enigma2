@@ -88,8 +88,20 @@ fbClass *fbClass::getInstance()
 	return instance;
 }
 
+void (*fbClass::laPredare)(bool cedat);
+int fbClass::cadreStrain;
+
+fbClass::fbClass(int descriptor, unsigned int w, unsigned int h, unsigned int pas)
+	:fd(descriptor), xRes(w), yRes(h), stride(pas), bpp(32), available(0), reportedMemory(0), screeninfo(), oldscreen(), cmap(), locked(0),
+	m_direct(true), m_manual_blit(0), m_number_of_pages(1), m_phys_mem(0), m_dream_on(0), m_ion_virt(0), m_ion_phys(0), m_ion_size(0), m_ion_fd(-1),
+	m_ion_given(0), lfb(0)
+{
+	instance=this;
+}
+
 fbClass::fbClass(const char *fb)
 {
+	m_direct=false;
 	m_manual_blit=-1;
 	m_dream_on=0;
 	m_ion_virt=0;
@@ -561,6 +573,13 @@ int fbClass::lock()
 {
 	if (locked)
 		return -1;
+	if (m_direct)
+	{
+		locked = 1;
+		if (laPredare)
+			laPredare(true);
+		return fd;
+	}
 	if (m_manual_blit == 1)
 	{
 		locked = 2;
@@ -575,6 +594,13 @@ void fbClass::unlock()
 {
 	if (!locked)
 		return;
+	if (m_direct)
+	{
+		locked = 0;
+		if (laPredare)
+			laPredare(false);
+		return;
+	}
 	if (locked == 2)  // re-enable manualBlit
 		enableManualBlit();
 	locked=0;

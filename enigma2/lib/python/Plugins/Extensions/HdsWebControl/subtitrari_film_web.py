@@ -99,7 +99,7 @@ def stare(F=None, L=None, sesiune=None):
 			continue
 		e = {"id": id_subtitrare(t), "numar": numar, "fisier": numar >= PRIMUL_FISIER, "format": F.eticheta(t),
 			"limba": _numeLimba(L, t[4] if len(t) > 4 else ""), "nume": t[6] if len(t) > 6 else "",
-			"surzi": bool(len(t) > 5 and t[5]), "forced": False, "pornita": L.aceeasiSubtitrare(t, pornita)}
+			"surzi": bool(len(t) > 5 and t[5] and t[5] != 2), "forced": bool(len(t) > 5 and t[5] == 2), "pornita": L.aceeasiSubtitrare(t, pornita)}
 		x = fisiere.get(numar)
 		if x is not None:
 			e["forced"] = x["forced"]

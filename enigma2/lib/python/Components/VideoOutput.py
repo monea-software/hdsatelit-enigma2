@@ -587,6 +587,20 @@ def defaultMode(options, preferred):
 	return (tv or options)[0]
 
 
+def fixedScreenMode():
+	"""RBX2212A: boxes that draw straight on the frame buffer (HDS_ECRAN_FB: HK1 RBOX R1) have no driver list and one output, set by the
+	kernel at start, at 60 Hz; the lists show it, not the simulated ones ("1080p 50 Hz" was shown while the box gave 1024x768). -> [mode],
+	or [] on the others."""
+	if not os.environ.get("HDS_ECRAN_FB"):
+		return []
+	try:
+		with open("/sys/class/graphics/fb0/virtual_size") as f:
+			w = int(f.read().split(",")[0])
+	except (OSError, ValueError):
+		return []
+	return ["2160p" if w >= 3840 else "1080p" if w >= 1920 else "720p"]
+
+
 class VideoOutput:
 	# setting name -> (config attribute, driver file with the current value, driver file with the choices)
 	SETTINGS = (
@@ -609,7 +623,7 @@ class VideoOutput:
 		self.colors = None         # HdmiColors, set by InitVideoOutput
 		self.simulation = not self.choices["videomode"]
 		if self.simulation:
-			self.choices["videomode"] = SIMULATED_MODES[:]
+			self.choices["videomode"] = fixedScreenMode() or SIMULATED_MODES[:]
 		# Vu+ Duo 4K Lite (Components/HdsPlacaVuplus.py): the driver lists wrong modes, the board has a fixed list, and
 		# a new mode is written again after a pause (writeMode)
 		try:
@@ -650,7 +664,7 @@ class VideoOutput:
 		self.rateChoices = {}
 		for rate, name in RATE_FILES:
 			if self.simulation:
-				self.rateChoices[rate] = SIMULATED_MODES[:]
+				self.rateChoices[rate] = self.choices["videomode"][:]
 			elif os.path.exists(self.root + name):
 				self.rateChoices[rate] = self.choices["videomode"][:] if self.duo4kLite else \
 					(self.readChoices(name + "_choices") or self.choices["videomode"])

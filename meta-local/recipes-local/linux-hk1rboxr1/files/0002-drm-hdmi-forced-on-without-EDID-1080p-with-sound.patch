@@ -1,0 +1,128 @@
+From: Monea Eduard <contact@hdsatelit.com>
+Date: Wed, 23 Dec 2026 17:30:00 +0200
+Subject: [PATCH] drm: HDMI forced on without EDID: 1920x1080 at 60 Hz, HDMI with
+ sound; EDID read again when the TV comes back
+
+A TV that sleeps or shows another input when the box starts (also behind an HDMI
+switch or an amplifier) gives no EDID. With video=...@60e the box then sent
+1024x768 as DVI, without sound, until the next start: the mode made for video= has
+a GTF pixel clock (172.78 MHz) that the RK3328 PHY refuses, and the EDID of a forced
+connector was read again only when the hot plug line fell, when no TV answers.
+For an HDMI output forced on add 1920x1080 at 60 Hz with the timing of TVs (CTA-861
+VIC 16) and take the sink for an HDMI one with sound; nothing changes when the hot plug line falls; when
+it rises the EDID is read again, a few times. For HDMI-A the kernel takes the D of
+video=...@60D as "on", not "digital", so both are accepted.
+
+Upstream-Status: Inappropriate [HD Satelit policy for a TV box]
+Signed-off-by: Monea Eduard <contact@hdsatelit.com>
+---
+diff --git a/drivers/gpu/drm/bridge/synopsys/dw-hdmi.c b/drivers/gpu/drm/bridge/synopsys/dw-hdmi.c
+index 748ed62..cbb92f7 100644
+--- a/drivers/gpu/drm/bridge/synopsys/dw-hdmi.c
++++ b/drivers/gpu/drm/bridge/synopsys/dw-hdmi.c
+@@ -2464,6 +2464,15 @@ static const struct drm_edid *dw_hdmi_edid_read(struct dw_hdmi *hdmi,
+ 	drm_edid = drm_edid_read_ddc(connector, hdmi->ddc);
+ 	if (!drm_edid) {
+ 		dev_dbg(hdmi->dev, "failed to get edid\n");
++		/*
++		 * HD Satelit: forced on and no EDID (the TV sleeps or shows another
++		 * input): HDMI with sound, not DVI without it.
++		 */
++		if (connector->force == DRM_FORCE_ON ||
++		    connector->force == DRM_FORCE_ON_DIGITAL) {
++			hdmi->sink_is_hdmi = true;
++			hdmi->sink_has_audio = true;
++		}
+ 		return NULL;
+ 	}
+ 
+@@ -3079,6 +3088,44 @@ void dw_hdmi_setup_rx_sense(struct dw_hdmi *hdmi, bool hpd, bool rx_sense)
+ }
+ EXPORT_SYMBOL_GPL(dw_hdmi_setup_rx_sense);
+ 
++/*
++ * HD Satelit: an output forced on stays on whatever the TV says, so the helpers
++ * see no change when the TV comes back and never read its EDID. Read it here when
++ * the hot plug line rises; a switch or an amplifier may let the EDID through later
++ * than the line, so a few times. When the line falls nothing changes.
++ */
++static bool dw_hdmi_forced_hpd(struct dw_hdmi *hdmi, bool plugged)
++{
++	struct drm_connector *connector = &hdmi->connector;
++	struct drm_device *dev = connector->dev;
++	int i;
++
++	if (!dev || (connector->force != DRM_FORCE_ON &&
++		     connector->force != DRM_FORCE_ON_DIGITAL))
++		return false;
++	if (!plugged)
++		return true;
++
++	for (i = 0; i < 5; i++) {
++		if (i)
++			msleep(400);
++		if (hdmi->phy.ops->read_hpd(hdmi, hdmi->phy.data) !=
++		    connector_status_connected)
++			break;
++		mutex_lock(&dev->mode_config.mutex);
++		connector->funcs->fill_modes(connector,
++					     dev->mode_config.max_width,
++					     dev->mode_config.max_height);
++		mutex_unlock(&dev->mode_config.mutex);
++		if (connector->edid_blob_ptr)
++			break;
++	}
++	dev_info(hdmi->dev, "TV connected again, EDID %s\n",
++		 connector->edid_blob_ptr ? "read" : "missing");
++	drm_kms_helper_hotplug_event(dev);
++	return true;
++}
++
+ static irqreturn_t dw_hdmi_irq(int irq, void *dev_id)
+ {
+ 	struct dw_hdmi *hdmi = dev_id;
+@@ -3135,7 +3182,8 @@ static irqreturn_t dw_hdmi_irq(int irq, void *dev_id)
+ 			status == connector_status_connected ?
+ 			"plugin" : "plugout");
+ 
+-		if (hdmi->bridge.dev) {
++		if (hdmi->bridge.dev &&
++		    !dw_hdmi_forced_hpd(hdmi, status == connector_status_connected)) {
+ 			drm_helper_hpd_irq_event(hdmi->bridge.dev);
+ 			drm_bridge_hpd_notify(&hdmi->bridge, status);
+ 		}
+diff --git a/drivers/gpu/drm/drm_probe_helper.c b/drivers/gpu/drm/drm_probe_helper.c
+index 09b12c3..815c6f3 100644
+--- a/drivers/gpu/drm/drm_probe_helper.c
++++ b/drivers/gpu/drm/drm_probe_helper.c
+@@ -650,7 +650,29 @@ retry:
+ 
+ 	if (count == 0 && (connector->status == connector_status_connected ||
+ 			   connector->status == connector_status_unknown)) {
+-		count = drm_add_modes_noedid(connector, 1024, 768);
++		/*
++		 * HD Satelit: an HDMI output forced on (video=HDMI-A-1:...@60e) whose
++		 * TV sleeps or shows another input has no EDID; 1920x1080 at 60 Hz
++		 * with the timing of TVs (CTA-861 VIC 16) instead of 1024x768 (the GTF
++		 * mode made for video= is refused by HDMI PHYs that know only the
++		 * standard clocks).
++		 */
++		if (connector->connector_type == DRM_MODE_CONNECTOR_HDMIA &&
++		    (connector->force == DRM_FORCE_ON ||
++		     connector->force == DRM_FORCE_ON_DIGITAL)) {
++			struct drm_display_mode *mode;
++
++			count = drm_add_modes_noedid(connector, 1280, 1024);
++			mode = drm_display_mode_from_cea_vic(dev, 16);
++			if (mode) {
++				mode->type |= DRM_MODE_TYPE_DRIVER |
++					      DRM_MODE_TYPE_PREFERRED;
++				drm_mode_probed_add(connector, mode);
++				count++;
++			}
++		} else {
++			count = drm_add_modes_noedid(connector, 1024, 768);
++		}
+ 
+ 		/*
+ 		 * Section 4.2.2.6 (EDID Corruption Detection) of the DP 1.4a

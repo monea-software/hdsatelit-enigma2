@@ -4453,6 +4453,58 @@ msgstr "Er is geen ruimte voor de gegevens van het mediacentrum op een beschikba
 msgid "nim_linked"
 msgstr "gekoppeld aan {0}"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "Pijltoetsen bereiken de gekleurde knoppen"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "Ja: OMLAAG op de laatste regel gaat naar de gekleurde knoppen onderaan; met LINKS en RECHTS kies je de knop, OK drukt erop, OMHOOG gaat terug naar de lijst. Voor afstandsbedieningen zonder gekleurde toetsen. Nee: OMLAAG werkt zoals voorheen."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "Geen gekleurde toetsen: OMLAAG tot de knoppen onderaan, daarna OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "Muis (de pijl op het scherm)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "Muisklik"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "Alle opdrachten"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "Andere toets"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "Cijfers"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "Houd %s ingedrukt: alle opdrachten"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "Vorige markering"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "Volgende markering"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "Verbergen of tonen"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "Kruisje"
+
 #
 #~ msgid "(ZAP)"
 #~ msgstr "(ZAP)"
@@ -22398,6 +22450,16 @@ msgstr "Het vrije geheugen van de ontvanger is niet genoeg voor de browser."
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 msgid "Navigatorul nu a pornit."
 msgstr "De browser is niet gestart."
+
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "Houd %s ingedrukt om af te sluiten"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "De browser kon niet starten."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "Afspelen / Pauze, ingedrukt: Stop"
 
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 #, python-format
@@ -41718,8 +41780,17 @@ msgid "Îmbunătățit"
 msgstr "Verbeterd"
 
 #: lib/python/Screens/HdsJurnalVersiuni.py
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr "Omhoog/Omlaag: volgende item · Links/Rechts: pagina · OK of EXIT: sluiten"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK of %s: sluiten"
+
+#: lib/python/Screens/HdsJurnalVersiuni.py
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "Omhoog/Omlaag: volgende item · Links/Rechts: pagina"
+
+#: lib/python/Screens/HdsJurnalVersiuni.py
+msgid "Versiunile mai vechi"
+msgstr "Oudere versies"
 
 #: lib/python/Components/HdsOcrSubtitrari.py
 msgid "%d prea târziu"
@@ -105011,3 +105082,11 @@ msgstr "Het pauzeren van de uitzending is gestopt: de stick of schijf is bijna v
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Het herstellen van de kopie kon niet worden voltooid. Je kunt het opnieuw starten via „Kopie van de instellingen”."
+
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "Ondertiteling in de menutaal start vanzelf"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "Bij films en series, als het geluid in een andere taal is. Zet je de ondertiteling uit of kies je een andere taal, dan blijft dat zo bij de volgende films. Bij zenders start niets vanzelf."

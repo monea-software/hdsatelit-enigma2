@@ -4452,6 +4452,58 @@ msgstr "Kullanılabilir hiçbir depolama ortamında medya merkezi verileri için
 msgid "nim_linked"
 msgstr "tuner {0} ile bağlı"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "Oklarla renkli düğmelere ulaşılır"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "Evet: son satırda AŞAĞI, alttaki renkli düğmelere geçer; SOL ve SAĞ düğmeyi seçer, OK düğmeye basar, YUKARI listeye döner. Renkli tuşları olmayan kumandalar için. Hayır: AŞAĞI eskisi gibi çalışır."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "Renkli tuş yoksa: alttaki düğmelere kadar AŞAĞI, sonra OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "Fare (ekrandaki ok)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "Fare tıklaması"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "Tüm komutlar"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "Başka tuş"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "Rakamlar"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "%s tuşunu basılı tutun: tüm komutlar"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "Önceki işaret"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "Sonraki işaret"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "Gizle veya göster"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "Çarpı"
+
 #
 #~ msgid "(ZAP)"
 #~ msgstr "(ZAP)"
@@ -22368,6 +22420,16 @@ msgstr "Alıcının boş belleği tarayıcı için yetmiyor."
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 msgid "Navigatorul nu a pornit."
 msgstr "Tarayıcı başlamadı."
+
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "Çıkmak için %s tuşunu basılı tutun"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "Tarayıcı başlatılamadı."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "Oynat / Duraklat, basılı: Durdur"
 
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 #, python-format
@@ -41784,8 +41846,17 @@ msgid "Îmbunătățit"
 msgstr "İyileştirildi"
 
 #: lib/python/Screens/HdsJurnalVersiuni.py
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr "Yukarı/Aşağı: sonraki kayıt · Sol/Sağ: sayfa · OK veya EXIT: kapat"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK veya %s: kapat"
+
+#: lib/python/Screens/HdsJurnalVersiuni.py
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "Yukarı/Aşağı: sonraki kayıt · Sol/Sağ: sayfa"
+
+#: lib/python/Screens/HdsJurnalVersiuni.py
+msgid "Versiunile mai vechi"
+msgstr "Daha eski sürümler"
 
 #: lib/python/Components/HdsOcrSubtitrari.py
 msgid "%d prea târziu"
@@ -103867,3 +103938,11 @@ msgstr "Yayın duraklatma durdu: USB bellek veya disk neredeyse dolu. Eski kayı
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Kopyanın geri yüklenmesi tamamlanamadı. “Ayarların kopyası” menüsünden yeniden başlatabilirsin."
+
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "Menü dilindeki altyazı kendiliğinden başlar"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "Film ve dizilerde, ses başka bir dildeyken. Altyazıyı kapatır veya başka bir dil seçerseniz sonraki filmlerde de öyle kalır. Kanallarda hiçbir şey kendiliğinden başlamaz."

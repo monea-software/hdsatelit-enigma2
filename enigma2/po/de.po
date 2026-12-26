@@ -4453,6 +4453,58 @@ msgstr "Auf keinem verfügbaren Speichermedium ist Platz für die Daten des Medi
 msgid "nim_linked"
 msgstr "verbunden mit Tuner {0}"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "Mit den Pfeiltasten zu den Farbtasten"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "Ja: UNTEN in der letzten Zeile führt zu den farbigen Schaltflächen am unteren Rand; mit LINKS und RECHTS wählst du die Schaltfläche, OK drückt sie, OBEN führt zurück in die Liste. Für Fernbedienungen ohne Farbtasten. Nein: UNTEN funktioniert wie bisher."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "Keine Farbtasten: mit UNTEN bis zu den Schaltflächen unten, dann OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "Maus (Zeiger auf dem Bildschirm)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "Mausklick"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "Alle Befehle"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "Andere Taste"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "Ziffern"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "%s gedrückt halten: alle Befehle"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "Vorherige Markierung"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "Nächste Markierung"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "Ausblenden oder anzeigen"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "Kreuz"
+
 #
 #~ msgid "(ZAP)"
 #~ msgstr "(ZAP)"
@@ -22405,6 +22457,16 @@ msgstr "Der freie Speicher des Receivers reicht für den Browser nicht aus."
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 msgid "Navigatorul nu a pornit."
 msgstr "Der Browser ist nicht gestartet."
+
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "%s gedrückt halten zum Beenden"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "Der Browser konnte nicht starten."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "Wiedergabe / Pause, gehalten: Stopp"
 
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 #, python-format
@@ -41706,8 +41768,17 @@ msgid "Îmbunătățit"
 msgstr "Verbessert"
 
 #: lib/python/Screens/HdsJurnalVersiuni.py
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr "Auf/Ab: nächster Eintrag · Links/Rechts: Seite · OK oder EXIT: schließen"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK oder %s: schließen"
+
+#: lib/python/Screens/HdsJurnalVersiuni.py
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "Auf/Ab: nächster Eintrag · Links/Rechts: Seite"
+
+#: lib/python/Screens/HdsJurnalVersiuni.py
+msgid "Versiunile mai vechi"
+msgstr "Ältere Versionen"
 
 #: lib/python/Components/HdsOcrSubtitrari.py
 msgid "%d prea târziu"
@@ -104247,3 +104318,11 @@ msgstr "Timeshift wurde gestoppt: Der Stick oder die Festplatte ist fast voll. L
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Die Wiederherstellung der Kopie konnte nicht abgeschlossen werden. Du kannst sie unter „Kopie der Einstellungen“ erneut starten."
+
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "Untertitel in der Menüsprache starten von selbst"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "Bei Filmen und Serien, wenn der Ton in einer anderen Sprache ist. Schaltest du die Untertitel aus oder wählst eine andere Sprache, bleibt es auch bei den nächsten Filmen so. Bei Sendern startet nichts von selbst."

@@ -4550,6 +4550,58 @@ msgstr "لا توجد مساحة كافية لبيانات مركز الوسائ
 msgid "nim_linked"
 msgstr "مرتبط بالموالف {0}"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "الأسهم تصل إلى الأزرار الملوّنة"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "نعم: زر أسفل في السطر الأخير ينتقل إلى الأزرار الملوّنة في الأسفل؛ اليسار واليمين يختاران الزر، وOK يضغطه، وأعلى يعود إلى القائمة. لأجهزة التحكم التي ليس فيها أزرار ملوّنة. لا: يعمل زر أسفل كما كان."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "بلا أزرار ملوّنة: اضغط أسفل حتى تصل إلى الأزرار في أسفل الشاشة، ثم OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "الفأرة (السهم على الشاشة)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "نقرة الفأرة"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "كل الأوامر"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "زر آخر"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "الأرقام"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "اضغط مطولًا على %s: كل الأوامر"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "العلامة السابقة"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "العلامة التالية"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "إخفاء أو إظهار"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "إكس"
+
 #~ msgid "(ZAP)"
 #~ msgstr "(تنقل)"
 
@@ -31202,6 +31254,16 @@ msgid "Navigatorul nu a pornit."
 msgstr "لم يبدأ المتصفح."
 
 #, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "اضغط مطولاً على %s للخروج"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "تعذر بدء المتصفح."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "تشغيل / إيقاف مؤقت، ضغط مطول: إيقاف"
+
+#, python-format
 msgid "Navigatorul nu a pornit în %d de secunde."
 msgstr "لم يبدأ المتصفح خلال %d ثانية."
 
@@ -46326,8 +46388,15 @@ msgstr "تظهر باسم: %s"
 msgid "Poți alege cel mult %d capturi."
 msgstr "يمكنك اختيار لقطات شاشة بحد أقصى: %d."
 
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr "أعلى/أسفل: البند التالي · يسار/يمين: الصفحة · OK أو EXIT: إغلاق"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK أو %s: إغلاق"
+
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "أعلى/أسفل: البند التالي · يسار/يمين: الصفحة"
+
+msgid "Versiunile mai vechi"
+msgstr "الإصدارات الأقدم"
 
 #, python-format
 msgid "Versiunea instalată: %s"
@@ -93522,3 +93591,11 @@ msgstr "انتهى الإيقاف المؤقت للبث: ذاكرة USB أو ا�
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "تعذر إكمال استعادة النسخة. يمكنك بدؤها من جديد من «النسخة الاحتياطية للإعدادات»."
+
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "تبدأ الترجمة بلغة القائمة من تلقاء نفسها"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "في الأفلام والمسلسلات عندما يكون الصوت بلغة أخرى. إذا أوقفت الترجمة أو اخترت لغة أخرى يبقى الأمر كذلك في الأفلام التالية. في القنوات لا يبدأ شيء من تلقاء نفسه."

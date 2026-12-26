@@ -4373,6 +4373,58 @@ msgstr "Der is gjin romte foar de gegevens fan it mediasintrum op in beskikber o
 msgid "nim_linked"
 msgstr "keppele oan {0}"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "Pylktoetsen berikke de kleurde knoppen"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "Ja: OMLEECH op de lêste rigel giet nei de kleurde knoppen ûnderoan; mei LOFTS en RJOCHTS kiest do de knop, OK drukt derop, OMHEECH giet werom nei de list. Foar ôfstânsbetsjinningen sûnder kleurde toetsen. Nee: OMLEECH wurket lykas earder."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "Gjin kleurde toetsen: OMLEECH oant de knoppen ûnderoan, dan OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "Mûs (de pylk op it skerm)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "Mûsklik"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "Alle opdrachten"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "Oare toets"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "Sifers"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "Hâld %s yndrukt: alle opdrachten"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "Foarige markearring"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "Folgjende markearring"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "Ferbergje of sjen litte"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "Krúske"
+
 #~ msgid ""
 #~ "\n"
 #~ "\n"
@@ -27626,6 +27678,16 @@ msgstr "De browser is net binnen %d sekonden start."
 msgid "Navigatorul nu a pornit."
 msgstr "De browser is net start."
 
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "Hâld %s yndrukt om ôf te sluten"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "De browser koe net starte."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "Ofspylje / Skoft, yndrukt: Stop"
+
 msgid "Navigatorul nu este deschis pe televizor."
 msgstr "De browser is net iepen op de tv."
 
@@ -43043,10 +43105,15 @@ msgstr "Omheech/Omleech: rôlje · OK of BLAUW: rûge tekst · EXIT: werom"
 #~ msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · EXIT: închide"
 #~ msgstr "Omheech/Omleech: folgjende item · Lofts/Rjochts: side · EXIT: slute"
 
-msgid ""
-"Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr ""
-"Omheech/Omleech: folgjende item · Links/Rjochts: side · OK of EXIT: slute"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK of %s: slute"
+
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "Omheech/Omleech: folgjende item · Links/Rjochts: side"
+
+msgid "Versiunile mai vechi"
+msgstr "Aldere ferzjes"
 
 msgid "Sus/Jos: tot textul"
 msgstr "Op/Del: hiele tekst"
@@ -98548,3 +98615,11 @@ msgstr "De pauze fan de útstjoering is stoppe: de USB-stick of skiif is hast fo
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "It weromsetten fan de kopy koe net ôfmakke wurde. Do kinst it op 'e nij starte fan „Kopy fan de ynstellingen” út."
+
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "Undertiteling yn de menutaal start fansels"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "By films en searjes, as it lûd yn in oare taal is. Sette jo de undertiteling út of kieze jo in oare taal, dan bliuwt dat sa by de folgjende films. By stjoerders start neat fansels."

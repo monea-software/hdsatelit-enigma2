@@ -82,6 +82,7 @@ def ruleaza(infobar):
 			("capabilitati", "HdsEtapa:submeniuri", _capabilitati),
 			("pornire", "HdsEtapa:pornire", _pasiPornire),
 			("module", "HdsEtapa:pornire", _module),
+			("comenzi", "HdsEtapa:submeniuri", lambda: _comenzi(infobar)),
 			("submeniuri", "HdsEtapa:submeniuri", lambda: _submeniuri(infobar)),
 			("extensii", "HdsEtapa:extensii", _extensiiGata),
 		)
@@ -175,6 +176,12 @@ def _submeniuri(infobar):
 
 
 REZERVA_EXTENSII_S = 10
+
+
+def _comenzi(infobar):
+	"""TEL2312A: the window with the commands of the screen, on the TV boxes (Components/HdsComenziEcran.py): 0.5 s at the first press on the HK1 RBOX R1."""
+	from Components import HdsComenziEcran
+	return HdsComenziEcran.laPornire(infobar)
 
 
 def _pasiPornire():

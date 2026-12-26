@@ -4371,6 +4371,58 @@ msgstr "Ekkert pláss er fyrir gögn fjölmiðlamiðstöðvarinnar á neinum til
 msgid "nim_linked"
 msgstr "tengt við {0}"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "Örvarnar ná til lituðu hnappanna"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "Já: NIÐUR á síðustu línu fer á lituðu hnappana neðst; VINSTRI og HÆGRI velja hnappinn, OK ýtir á hann, UPP fer aftur í listann. Fyrir fjarstýringar án litaðra hnappa. Nei: NIÐUR virkar eins og áður."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "Engir litaðir hnappar: NIÐUR að hnöppunum neðst, síðan OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "Mús (örin á skjánum)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "Músarsmellur"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "Allar skipanir"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "Annar hnappur"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "Tölustafir"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "Haltu %s inni: allar skipanir"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "Fyrra merki"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "Næsta merki"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "Fela eða sýna"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "Kross"
+
 #~ msgid ""
 #~ "\n"
 #~ "\n"
@@ -27339,6 +27391,16 @@ msgstr "Vafrinn ræsti ekki innan %d sekúndna."
 msgid "Navigatorul nu a pornit."
 msgstr "Vafrinn ræsti ekki."
 
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "Haltu %s inni til að hætta"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "Vafrinn gat ekki ræst."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "Spila / Hlé, haldið inni: Stöðva"
+
 msgid "Navigatorul nu este deschis pe televizor."
 msgstr "Vafrinn er ekki opinn í sjónvarpinu."
 
@@ -42568,9 +42630,15 @@ msgstr "Upp/Niður: skruna · OK eða BLÁR: hrár texti · EXIT: til baka"
 #~ msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · EXIT: închide"
 #~ msgstr "Upp/Niður: næsta færsla · Vinstri/Hægri: síða · EXIT: loka"
 
-msgid ""
-"Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr "Upp/Niður: næsta færsla · Vinstri/Hægri: síða · OK eða EXIT: loka"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK eða %s: loka"
+
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "Upp/Niður: næsta færsla · Vinstri/Hægri: síða"
+
+msgid "Versiunile mai vechi"
+msgstr "Eldri útgáfur"
 
 msgid "Sus/Jos: tot textul"
 msgstr "Upp/Niður: allur textinn"
@@ -102283,3 +102351,11 @@ msgstr "Hlé á útsendingu stöðvaðist: USB-lykillinn eða diskurinn er næst
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Ekki tókst að ljúka endurheimt afritsins. Þú getur ræst hana aftur úr „Afrit af stillingum“."
+
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "Texti á tungumáli valmyndarinnar byrjar sjálfkrafa"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "Í kvikmyndum og þáttum þegar hljóðið er á öðru tungumáli. Ef þú slekkur á textanum eða velur annað tungumál helst það þannig í næstu myndum. Á rásum byrjar ekkert sjálfkrafa."

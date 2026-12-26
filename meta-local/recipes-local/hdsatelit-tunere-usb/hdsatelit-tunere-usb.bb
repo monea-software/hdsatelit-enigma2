@@ -58,6 +58,8 @@ COMPATIBLE_MACHINE:gtcombo = "${HDS_XBOX_SM1}"
 COMPATIBLE_MACHINE:xcyber = "${HDS_XBOX_SM1}"
 COMPATIBLE_MACHINE:hk1box = "${HDS_XBOX_SM1}"
 COMPATIBLE_MACHINE:mecoolk5 = "${HDS_XBOX_SM1}"
+# MOD2212A (23.12.2026): HK1 RBOX R1, mainline 6.18: every module below is already in the image (kernel-modules), the firmware comes with this package.
+COMPATIBLE_MACHINE:hk1rboxr1 = "^hk1rboxr1$"
 
 # Only firmware is portable to the private Dinobot DVB stack.
 COMPATIBLE_MACHINE:u57 = "^u57$"

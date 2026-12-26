@@ -122,7 +122,7 @@ if test "$BOXTYPE" = "hdspc" || test "$BOXTYPE" = "hk1rboxr1"; then
 	if test "$with_libsdl" != "yes" || test "$with_gstreamer" != "yes"; then
 		AC_MSG_ERROR([--with-boxtype=$BOXTYPE needs --with-libsdl=yes and --with-gstreamer=yes])
 	fi
-	PKG_CHECK_MODULES(GSTPC, [gstreamer-app-1.0 gstreamer-video-1.0])
+	PKG_CHECK_MODULES(GSTPC, [gstreamer-app-1.0 gstreamer-video-1.0 gstreamer-allocators-1.0 gstreamer-pbutils-1.0])
 	GSTREAMER_CFLAGS="$GSTREAMER_CFLAGS $GSTPC_CFLAGS"
 	GSTREAMER_LIBS="$GSTREAMER_LIBS $GSTPC_LIBS"
 	AC_DEFINE([HAVE_HDS_PCDEC],[1],[Define to 1 on the x86-64 PC image: decoding in software through GStreamer, picture in the SDL window])
