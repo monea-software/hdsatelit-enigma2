@@ -187,7 +187,7 @@ contact@hdsatelit.com
 | `gb72604` | `gb72604` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `gbmv200` | `gbmv200` | `v0.8.2-gbtrio4k-r2` | `9f291fee2986` | `ad9d9f4d4980` |
 | `gbquad4kpro` | `gbquad4kpro` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `gbtrio4k` | `gbtrio4k` | `v0.8.2-gbtrio4k-r2` | `9f291fee2986` | `ad9d9f4d4980` |
+| `gbtrio4k` | `gbtrio4k` | `v0.8.2-gbtrio4k` | `aab6d9be0841` | `c5421963893a` |
 | `gbx34k` | `gbx34k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `gi11000` | `gi11000` | `v0.8.1-strat-21c4f8bb8394` | `f378e3981e2e` | `21c4f8bb8394` |
 | `gis8120` | `gis8120` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
@@ -257,7 +257,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `3417fa8606f9ac722827c851dd5968e49beab3df` |
-| `meta-local` | `07d85ae84650982d2205dbfac481b8d718003ee6` |
+| `meta-local` | `88698f8b2c0565239035d16559b2d9e6f9b36092` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
