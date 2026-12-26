@@ -169,6 +169,8 @@ contact@hdsatelit.com
 | Key | Machine | Tag | Image | Layer |
 |---|---|---|---|---|
 | `8100s` | `8100s` | `v0.8.2-bre2ze4k` | `90f38edf1eb7` | `6282c6fada45` |
+| `atevio7500` | `atevio7500` | `v0.8.2-atevio7500-usb` | `90f38edf1eb7` | `62c36d1802d2` |
+| `atevio7500-usb` | `atevio7500-usb` | `v0.8.2-atevio7500-usb` | `90f38edf1eb7` | `62c36d1802d2` |
 | `ax51` | `ax51` | `v0.8.2-strat-6282c6fada45` | `90f38edf1eb7` | `6282c6fada45` |
 | `bre2ze4k` | `bre2ze4k` | `v0.8.2-bre2ze4k` | `90f38edf1eb7` | `6282c6fada45` |
 | `dagsmv200` | `dagsmv200` | `v0.8.1-strat-e5a992c01241` | `f378e3981e2e` | `e5a992c01241` |
@@ -267,7 +269,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
-| `meta-local` | `e7304c1bbd23a11b39e6c45dffde903d88623e43` |
+| `meta-local` | `ef5e6d3369138384d94574b4a82dbd5ef10bcd82` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
