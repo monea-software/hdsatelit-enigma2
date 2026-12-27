@@ -824,6 +824,10 @@ def _activeaza():
 		print("[HdsLimbaRestaurare] catalogul pastrat asteapta: %s" % e)
 	aleasa = _aleasa()
 	language.getLanguageList()
+	if _asteaptaAlegerea():
+		# First start: until GREEN the menus are in the language on the wizard's row (country or user). Nothing is saved yet, so
+		# the saved language is the factory English, which appeared after a minute under a wizard in the user's language.
+		return
 	if aleasa in language.lang and language.getActiveLanguage() != aleasa:
 		language.activateLanguage(aleasa)
 
