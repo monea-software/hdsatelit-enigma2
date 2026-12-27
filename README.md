@@ -206,9 +206,9 @@ contact@hdsatelit.com
 | `h7` | `h7` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `h8` | `h8` | `v0.8.2-viper4kv20-r2` | `9f291fee2986` | `b69c082661d7` |
 | `h8se` | `h8se` | `v0.8.2-zgemmah8se-r2` | `9f291fee2986` | `1058141e4b1b` |
-| `h9combo` | `h9combo` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
-| `h9combose` | `h9combose` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
-| `h9se` | `h9se` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
+| `h9combo` | `h9combo` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
+| `h9combose` | `h9combose` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
+| `h9se` | `h9se` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
 | `hd51` | `hd51` | `v0.8.2-bre2ze4k` | `90f38edf1eb7` | `6282c6fada45` |
 | `hds-ceas-pornire` | `hds-ceas-pornire` | `v0.8.2-strat-504e12a1bfa3` | `c6c7ac3d74ab` | `504e12a1bfa3` |
 | `hk1rboxr1` | `hk1rboxr1` | `v0.8.2-hk1rboxr1` | `3aec6f7ce6f8` | `36fbf28e7f28` |
@@ -219,7 +219,7 @@ contact@hdsatelit.com
 | `novaler4k` | `novaler4k` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
 | `novaler4kpro` | `novaler4kpro` | `v0.8.2-novaler4kpro-r2` | `1ddd1a3f7375` | `1dc7efe29df5` |
 | `novaler4kse` | `novaler4kse` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
-| `protek4kx2` | `protek4kx2` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
+| `protek4kx2` | `protek4kx2` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
 | `pulse4k` | `pulse4k` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `pulse4kmini` | `pulse4kmini` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
 | `sf8008` | `sf8008` | `v0.8.2-strat-51544cb2eb13` | `aab6d9be0841` | `51544cb2eb13` |
@@ -228,7 +228,7 @@ contact@hdsatelit.com
 | `starnet-twin4000` | `starnet-twin4000` | `v0.8.2-starnet-twin4000-r2` | `c90c7a7051ce` | `6925a2fc1489` |
 | `starnet_twin4000` | `starnet_twin4000` | `v0.8.2-starnet-twin4000-r2` | `c90c7a7051ce` | `6925a2fc1489` |
 | `u53` | `u53` | `v0.8.2-u53` | `9f291fee2986` | `06197866e049` |
-| `u57` | `u57` | `v0.8.2-viper4kv30` | `9f291fee2986` | `9f03c99bb820` |
+| `u57` | `u57` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
 | `u571` | `u571` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
 | `ustym4kpro` | `ustym4kpro` | `v0.8.2-strat-51544cb2eb13` | `aab6d9be0841` | `51544cb2eb13` |
 | `ustym4ks2ottx` | `ustym4ks2ottx` | `v0.8.2-ustym4ks2ottx` | `aab6d9be0841` | `bc150b2806f8` |
@@ -259,9 +259,9 @@ contact@hdsatelit.com
 | `zgemmah7` | `zgemmah7` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `zgemmah82hplus` | `zgemmah82hplus` | `v0.8.2-viper4kv20-r2` | `9f291fee2986` | `b69c082661d7` |
 | `zgemmah8se` | `zgemmah8se` | `v0.8.2-zgemmah8se-r2` | `9f291fee2986` | `1058141e4b1b` |
-| `zgemmah92hse` | `zgemmah92hse` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
-| `zgemmah9combo` | `zgemmah9combo` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
-| `zgemmah9twinse` | `zgemmah9twinse` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `zgemmah92hse` | `zgemmah92hse` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
+| `zgemmah9combo` | `zgemmah9combo` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
+| `zgemmah9twinse` | `zgemmah9twinse` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
 
 <!-- HDS-MODELE:sfarsit -->
 
@@ -272,7 +272,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `7f3589add2f1825c2aa4b1044fefc60c3480b2fd` |
-| `meta-local` | `fc7234fd2c68f7933c6ca62f2d2e24084d79ac59` |
+| `meta-local` | `076fb2d060d382ba78437a67ec78b4c1cf2c8a11` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
