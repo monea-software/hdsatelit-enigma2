@@ -4451,58 +4451,6 @@ msgstr "Não há espaço para os dados do centro multimédia em nenhum suporte d
 msgid "nim_linked"
 msgstr "ligado ao tuner {0}"
 
-#: data/setup.xml
-msgid "Săgețile ajung la butoanele colorate"
-msgstr "As setas chegam aos botões coloridos"
-
-#: data/setup.xml
-msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
-msgstr "Sim: PARA BAIXO na última linha passa para os botões coloridos em baixo; ESQUERDA e DIREITA escolhem o botão, OK carrega nele, PARA CIMA volta à lista. Para comandos sem teclas coloridas. Não: PARA BAIXO funciona como antes."
-
-#: lib/python/Components/HdsSagetiButoane.py
-msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
-msgstr "Sem teclas coloridas: PARA BAIXO até aos botões em baixo, depois OK."
-
-#: lib/python/Components/HdsControlere.py
-msgid "Mouse (săgeata de pe ecran)"
-msgstr "Rato (a seta no ecrã)"
-
-#: lib/python/Components/HdsControlere.py
-msgid "Clic de mouse"
-msgstr "Clique do rato"
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Toate comenzile"
-msgstr "Todos os comandos"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Altă tastă"
-msgstr "Outra tecla"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cifre"
-msgstr "Números"
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Ține %s apăsat: toate comenzile"
-msgstr "Mantenha %s premido: todos os comandos"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul anterior"
-msgstr "Marcador anterior"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul următor"
-msgstr "Marcador seguinte"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Ascunde sau arată"
-msgstr "Ocultar ou mostrar"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cruce"
-msgstr "Cruz"
-
 #
 #~ msgid "(ZAP)"
 #~ msgstr "(ZAP)"
@@ -22374,16 +22322,6 @@ msgstr "A memória livre do recetor não chega para o navegador."
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 msgid "Navigatorul nu a pornit."
 msgstr "O navegador não arrancou."
-
-#, python-format
-msgid "Ține %s apăsat ca să ieși"
-msgstr "Mantenha %s premido para sair"
-
-msgid "Navigatorul nu a putut porni."
-msgstr "O navegador não conseguiu iniciar."
-
-msgid "Redare / Pauză, ținut: Stop"
-msgstr "Reproduzir / Pausa, premido: Parar"
 
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 #, python-format
@@ -48055,17 +47993,8 @@ msgid "Îmbunătățit"
 msgstr "Melhorado"
 
 #: lib/python/Screens/HdsJurnalVersiuni.py
-#, python-format
-msgid "OK sau %s: închide"
-msgstr "OK ou %s: fechar"
-
-#: lib/python/Screens/HdsJurnalVersiuni.py
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
-msgstr "Cima/Baixo: entrada seguinte · Esquerda/Direita: página"
-
-#: lib/python/Screens/HdsJurnalVersiuni.py
-msgid "Versiunile mai vechi"
-msgstr "Versões mais antigas"
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
+msgstr "Cima/Baixo: entrada seguinte · Esquerda/Direita: página · OK ou EXIT: fechar"
 
 #: lib/python/Components/HdsOcrSubtitrari.py
 msgid "%d prea târziu"
@@ -99509,11 +99438,3 @@ msgstr "A pausa da emissão parou: a pen ou o disco está quase cheio. Apaga gra
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Não foi possível concluir o restauro da cópia. Podes iniciá-lo de novo em «Cópia das definições»."
-
-#: data/setup.xml
-msgid "Subtitrarea în limba meniului pornește singură"
-msgstr "As legendas no idioma do menu começam sozinhas"
-
-#: data/setup.xml
-msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
-msgstr "Nos filmes e séries, quando o som está noutro idioma. Se desligar as legendas ou escolher outro idioma, fica assim também nos filmes seguintes. Nos canais nada começa sozinho."
