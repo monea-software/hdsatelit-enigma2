@@ -381,10 +381,14 @@ class _Snapshot(list):
 
 
 _prima = {}
+# pregateste(complet=NOI): the versions from the top of "What's new" (sectiuni()[0]) whole, and none of the older ones
+NOI = 'noi'
 
 
-def _pagina(cale, limba, curent, complet):
-	"""Read verified blocks on a worker. Retain only the first page in one language."""
+def _pagina(cale, limba, curent, complet, vazut=None):
+	"""Read verified blocks on a worker. Retain only the first page in one language.
+	complet: False = the first 24 entries, NOI = the versions not seen yet (vazut, the build remembered by the screen) whole,
+	True = everything. lista.partial says that there are more versions than these."""
 	import hashlib
 	semn = _amprenta(cale)
 	index = cale + '.idx'
@@ -406,7 +410,12 @@ def _pagina(cale, limba, curent, complet):
 	lista.limba = limba
 	with open(cale, 'rb') as f:
 		total = 0
-		for v in _instalate(meta, curent):
+		instalate = _instalate(meta, curent)
+		cate = len(versiuni_noi(meta, vazut, curent) or instalate[:1]) if complet == NOI else len(instalate)
+		for i, v in enumerate(instalate):
+			if i >= cate:
+				lista.partial = True
+				break
 			xs = []
 			for start, length, digest in v['parts']:
 				if not complet and total >= 24:
@@ -431,17 +440,18 @@ def _pagina(cale, limba, curent, complet):
 	return lista
 
 
-def pregateste(publica, cale=None, timer=None, limba=None, curent=None, complet=False):
+def pregateste(publica, cale=None, timer=None, limba=None, curent=None, complet=False, vazut=None):
 	"""Started on UI; I/O, parsing and filtering on worker, publica(list, error)
 	only from eTimer on UI. Returned object is kept and closed on abandonment.
 	No synchronous fallback path when worker cannot be started.
+	complet and vazut: see _pagina; an install without the index gives all the versions, whatever is asked.
 	"""
 	from Components.HdsDateFundal import Citire
 	def citeste():
 		cale_reala = os.path.abspath(cale or _cale_implicita())
 		if limba:
 			try:
-				pagina = _pagina(cale_reala, limba, curent, complet)
+				pagina = _pagina(cale_reala, limba, curent, complet, vazut)
 				if pagina is not None:
 					return pagina
 			except (OSError, ValueError, TypeError, KeyError, IndexError):

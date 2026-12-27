@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">HD Satelit Mirror</string>
+    <string name="searching">Looking for the receiver in your home…</string>
+    <string name="none_found">No HD Satelit receiver found. It must be switched on, in the same network as the television.</string>
+    <string name="which">Which receiver?</string>
+    <string name="search_again">Search again</string>
+    <string name="type_address">Type the address</string>
+    <string name="address_hint">for example 192.168.0.20</string>
+    <string name="nobody_there">No Enigma2 receiver answers at %s.</string>
+    <string name="asks_password">The receiver %s asks for a password</string>
+    <string name="locked">Asks for a password</string>
+    <string name="user">User</string>
+    <string name="password">Password</string>
+    <string name="another_receiver">Another receiver</string>
+    <string name="about">About</string>
+    <string name="about_text">Alpha version, for tests.</string>
+    <string name="license_text">Free software, under the GNU GPL, version 2 only. As a special exception, the copyright holders allow it to be linked with the libraries below and the result to be distributed. The GPL applies to everything else in it.</string>
+    <string name="libraries">Libraries, unchanged:</string>
+    <string name="source_code">Source code:</string>
+    <string name="new_version">New version: %s</string>
+    <string name="open_on_phone">This television has no browser. Open this address on a phone or a computer:\n\n%s</string>
+    <string name="no_webview">This television has no Android System WebView, or it is being updated now.</string>
+    <string name="leave_name">Exit</string>
+    <string name="screen_hint">Hold OK for buttons · Hold Back to leave</string>
+    <string name="leave">Leave</string>
+    <string name="stay">Stay</string>
+    <string name="receiver_full">The receiver already sends its picture to other devices and cannot send it to one more. Close it on one of them; here it starts by itself.</string>
+    <string name="signal_lost">The receiver has no signal right now and is looking for it; with a motor on the dish this can take a minute or two. The picture starts by itself.</string>
+    <string name="no_answer">%s does not answer. Looking for it…</string>
+    <string name="try_again">Try again</string>
+    <string name="back">Back</string>
+    <string name="no_sound_decoder">This television cannot decode the sound of this channel (%s).</string>
+    <string name="other_image">There is a receiver here with another image. This application works with HD Satelit: stb.hdsatelit.com</string>
+    <string name="no_answer_which">%s does not answer. Another receiver?</string>
+    <string name="lost">The receiver does not answer now. If it restarts, its screen opens here by itself.</string>
+    <string name="update_first">Update the receiver from its menu: Software update. Its screen then opens here by itself.</string>
+    <string name="leave_app">Leave HD Satelit Mirror?</string>
+</resources>

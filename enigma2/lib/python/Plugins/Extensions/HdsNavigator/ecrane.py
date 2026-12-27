@@ -225,6 +225,19 @@ class TastaturaParola(VirtualKeyBoard):
 
 # ---------------------------------------------------------------- navigator window
 
+def numeleIesirii():
+	"""The keys that go back, as named on what the user holds: ["EXIT"], ["Înapoi", "B"]."""
+	try:
+		from Components.HdsControlere import taste_iesire
+		return taste_iesire() or ["EXIT"]
+	except Exception:
+		return ["EXIT"]
+
+
+def textIesire():
+	return _("Ține %s apăsat ca să ieși") % " / ".join(numeleIesirii())
+
+
 class HdsNavigatorEcran(Screen, L.Ascultator):
 	"""mode: L.MOD_OBISNUIT (address or home page) or L.MOD_CAM (search for CAM interface; `port` chooses it
 	among several)."""
@@ -257,7 +270,8 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 		self["titlu"] = StaticText(titlu)
 		self["pas"] = StaticText("")
 		self["nota"] = StaticText("")
-		self["jos"] = StaticText(_("EXIT: renunță"))
+		self["jos"] = StaticText(textIesire())
+		self._reincearca = False
 		self["umplere"] = Label("")
 		self["actiuni"] = ActionMap(["OkCancelActions"], {
 			"ok": self.ok,
@@ -495,8 +509,12 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 		if self.inchis:
 			return
 		self.gata = True
-		self._pas(_("Navigatorul este pe ecran."), -1, _("EXIT: închide"))
+		self._pas(_("Navigatorul este pe ecran."), -1, textIesire())
 		self["jos"].setText("")
+
+	def laInchidereSigura(self):
+		if not self.inchis:
+			self._pas(_("Se închide navigatorul..."), -1)
 
 	def laEcranInapoi(self):
 		# after fbClass.unlock() enigma2 redraws the entire screen: this window covers it all
@@ -844,13 +862,25 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 			self.session.openWithCallback(lambda *a: self.close(), HdsNavigatorRezerva, text, local)
 			return
 		self._pas(text, -1)
-		self["jos"].setText(_("OK sau EXIT: închide"))
+		self._reincearca = self.mod != L.MOD_CAM and motiv not in ("lipsa", "se-instaleaza", "asistenta")
+		if self._reincearca:
+			self["jos"].setText("OK: %s   ·   %s: %s" % (_("Reîncearcă"), numeleIesirii()[0], _("Închide")))
+		else:
+			self["jos"].setText(_("OK sau EXIT: închide"))
 
 	# ------------------------------------------------ keys and closing
 
 	def ok(self):
-		if self.eroare is not None:
+		if self.eroare is None:
+			return
+		if not self._reincearca:
 			self.close()
+			return
+		self.eroare = None
+		self._reincearca = False
+		self.gata = False
+		self["jos"].setText(textIesire())
+		self._incepe()
 
 	def renunta(self):
 		if self.nav is not None and self.nav.stare != L.OPRIT:
