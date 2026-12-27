@@ -1,34 +1,52 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Once a day, a short notice on the Vu+ 4K receivers that cannot go to HD Satelit 0.8.2 from the menu: it is there, and it is installed once from a USB stick.
+"""Once a day, a short notice on the receivers written with 0.8.0 whose feed cannot take them further: a newer image of their model is there, and it is installed once from a USB stick.
 
-Only for the written images and the models of modele.json. There the update is refused by the receiver itself (a driver or a library of the written image would
-have to change), and the whole image is not written from the menu on Vu+ 4K (HdsPazaModel.SCRIERE_VUPLUS), so HdsImagineOnline says nothing. The other models get
-its window, which installs the whole image after a Yes: they are not here. Never over a recording, a menu or in standby; Back closes it, and it closes by itself
-after 30 seconds. The channel goes on. The new image does not have this package, so the notice ends with it."""
-import json
+The order of the feed 0.8.0 leads to 0.8.1, which does not have these models, so Software update says "up to date", and the window of HdsImagineOnline does not come by itself on the
+same base. But the receiver knows: its own daily check has read the signed list of images on a thread of its own and has kept the offer in memory. Only that offer is read here, so
+nothing is searched, downloaded or computed on the thread of the interface, a model whose image is not out yet says nothing, and one that can go from the menu says nothing either.
+The notice comes only when no key was pressed for a minute, on the bare channel: never over a recording, a menu or in standby. Back closes it, and it closes by itself after 30
+seconds. The new image does not have this package, so the notice ends with it."""
 import os
 import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MARK = Path('/etc/enigma2/hds-anunt082.zi')
-FIRST_S, LATER_S = 15, 600
+# the check of the receiver comes 5 minutes after the start; then every 10 minutes, and every 15 seconds only while a notice waits for a quiet moment
+START_S, SOON_S, LATER_S, QUIET_S = 360, 15, 600, 60
 timer = None
 notice = None
 session = None
-address = None
 
 
-def due(day, last, idle, recording):
-	"""A new day on the clock of the receiver (never before the release: a clock that is not set yet says 1970 or the day of the build)"""
-	return bool(idle and not recording and day >= '2026-12-24' and last != day)
+def offer():
+	"""The whole image, newer than the running 0.8.0, that the receiver has already found for itself, or None"""
+	from Components import HdsImagineOnline as I
+	io = I.imagine_online
+	o = io.oferta if io.rezultat == I.OFERTA and not io.ocupat() else None
+	return o if o and o.get('fel') == 'imagine' and o.get('acum') == '0.8.0' and not o.get('treapta') else None
 
 
-def page(image, model, eligible):
-	"""The address of the model's page when this receiver needs the stick, None otherwise"""
-	return eligible.get(image.get('baza'), {}).get(model) if image.get('versiune') == '0.8.0' else None
+def recording():
+	coming = session.nav.RecordTimer.getNextRecordingTime()
+	return bool(session.nav.getRecordings()) or 0 < coming <= time.time() + 90
+
+
+def quiet():
+	"""The bare channel, nothing that works in the background, no key for a minute"""
+	from Components import HdsActualizari as A
+	from Screens import Standby
+	from Screens.InfoBar import InfoBar
+	return not Standby.inStandby and session.in_exec and session.current_dialog is InfoBar.instance and A.fara_taste_de() >= QUIET_S and not recording() and not A.opkg_ocupat()
+
+
+def text(o):
+	from Components.Language import language
+	messages = dict(row.split(' ', 1) for row in (HERE / 'texte.txt').read_text(encoding='utf-8').splitlines() if row)
+	page = 'https://stb.hdsatelit.com/receptoare/%s/' % o['imagine']['adresa'].split('/')[2]
+	return messages.get(language.getLanguage().split('_')[0], messages['en']).replace('0.8.2', o['versiune']) + '\n' + page
 
 
 def closed(*args):
@@ -36,44 +54,24 @@ def closed(*args):
 	notice = None
 
 
-def wait(seconds):
-	timer.start(seconds * 1000, True)
-
-
 def check():
-	global notice, address
-	from Screens import Standby
-	from Screens.InfoBar import InfoBar
-	from Screens.MessageBox import MessageBox
-	from Components.Language import language
-	from Components import HdsActualizari as A
-	again = FIRST_S
+	global notice
+	again = LATER_S
 	try:
-		now = time.time()
-		day = time.strftime('%Y-%m-%d', time.localtime(now))
-		nav = session.nav
-		coming = nav.RecordTimer.getNextRecordingTime()
-		recording = bool(nav.getRecordings()) or 0 < coming <= now + 90
 		if notice is not None:
-			if recording and session.current_dialog is notice:
+			again = SOON_S
+			if recording() and session.current_dialog is notice:
 				notice.close()
 			return
-		last = MARK.read_text().strip() if MARK.exists() else ''
-		if last == day:
-			again = LATER_S
+		o = offer()
+		day = time.strftime('%Y-%m-%d', time.localtime())
+		if o is None or MARK.exists() and MARK.read_text().strip() == day:
 			return
-		idle = not Standby.inStandby and session.current_dialog is InfoBar.instance and session.in_exec
-		if not due(day, last, idle, recording) or A.opkg_ocupat():
+		again = SOON_S
+		if day < '2026-12-24' or not quiet():          # a clock that is not set yet says 1970 or the day of the build
 			return
-		if address is None:
-			model = dict(row.split('=', 1) for row in Path('/etc/hdsatelit-model').read_text().splitlines() if '=' in row).get('machinebuild', '').strip()
-			address = page(A.imaginea(), model, json.loads((HERE / 'modele.json').read_text())) or ''
-		if not address:
-			again = 0
-			return
-		messages = dict(row.split(' ', 1) for row in (HERE / 'texte.txt').read_text(encoding='utf-8').splitlines() if row)
-		text = messages.get(language.getLanguage().split('_')[0], messages['en']) + '\n' + address
-		notice = session.openWithCallback(closed, MessageBox, text, type=MessageBox.TYPE_INFO, timeout=30)
+		from Screens.MessageBox import MessageBox
+		notice = session.openWithCallback(closed, MessageBox, text(o), type=MessageBox.TYPE_INFO, timeout=30)
 		new = MARK.with_suffix('.zi.tmp')
 		new.write_text(day + '\n')
 		os.replace(str(new), str(MARK))
@@ -81,8 +79,7 @@ def check():
 		again = LATER_S
 		print('[HdsAnunt082] %s: %s' % (type(exc).__name__, exc))
 	finally:
-		if again:
-			wait(again)
+		timer.start(again * 1000, True)
 
 
 def start(reason, **kwargs):
@@ -92,7 +89,7 @@ def start(reason, **kwargs):
 		session = kwargs['session']
 		timer = eTimer()
 		timer.callback.append(check)
-		wait(FIRST_S)
+		timer.start(START_S * 1000, True)
 
 
 def Plugins(**kwargs):
