@@ -51,13 +51,11 @@ From here on, the page is about the source code: what is in this repository and 
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
-| `android-mirror/` | HD Satelit Mirror, the app for Android TV and Google TV: its source and how to build it ([README](android-mirror/README.md)) |
 
-The branch `main` has the newest published code of the image and, in `meta-local/`, the build layers of all the published
-models together, each file at its newest version. The git tree of the `enigma2/` folder is `ae933949c5a94d22e9b3ef654ce1ae668f9ad2f8`,
-the same as the one that was built (`git rev-parse HEAD:enigma2`). Every published build has its own tag, with exactly
-the files it was made from. The table [Published models and variants](#published-models-and-variants),
-at the end of this page, says which tag belongs to which model: to build a model exactly as it was published, start from its tag and from the README there.
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `623de93723a0ac5492315622a0a1778b102dabfd`,
+the same as the one that was built (`git rev-parse HEAD:enigma2`).
+Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
+at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
 
 ## Building
 
@@ -154,7 +152,7 @@ The HD Satelit components `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hds
 (decision of 23.10.2026). The recipes of version 0.8.2 still say `LICENSE = "CLOSED"`; this is corrected in the
 next version. Likewise, the note in [enigma2/README.md](enigma2/README.md) that the HDSatelit skin is "declared closed
 for now" no longer applies: the skin, in `skin/` and in `enigma2/HDSatelit/`, is under the GPLv2.
-The closed files brought in by `ssv6051-firmware` and `hk1rboxr1-ddr` belong to the chip manufacturers. They are not under the
+The closed files brought in by `hk1rboxr1-ddr` belong to the chip manufacturers. They are not under the
 GPLv2: they are used as they are, without source code.
 
 "Enigma" and "Dreambox" are trademarks of Dream Property GmbH. HD Satelit is an independent project, not affiliated
@@ -170,11 +168,11 @@ contact@hdsatelit.com
 
 | Key | Machine | Tag | Image | Layer |
 |---|---|---|---|---|
-| `8100s` | `8100s` | `v0.8.2-bre2ze4k` | `90f38edf1eb7` | `6282c6fada45` |
+| `8100s` | `8100s` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
 | `atevio7500` | `atevio7500` | `v0.8.2-atevio7500-usb` | `90f38edf1eb7` | `62c36d1802d2` |
 | `atevio7500-usb` | `atevio7500-usb` | `v0.8.2-atevio7500-usb` | `90f38edf1eb7` | `62c36d1802d2` |
-| `ax51` | `ax51` | `v0.8.2-strat-6282c6fada45` | `90f38edf1eb7` | `6282c6fada45` |
-| `bre2ze4k` | `bre2ze4k` | `v0.8.2-bre2ze4k` | `90f38edf1eb7` | `6282c6fada45` |
+| `ax51` | `ax51` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
+| `bre2ze4k` | `bre2ze4k` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
 | `dagsmv200` | `dagsmv200` | `v0.8.2-dagsmv200` | `aab6d9be0841` | `a931953073fb` |
 | `dinobot4kmini` | `dinobot4kmini` | `v0.8.2-u53` | `9f291fee2986` | `06197866e049` |
 | `dm500hd` | `dm500hd` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
@@ -189,7 +187,7 @@ contact@hdsatelit.com
 | `dreamone` | `dreamone` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `dreamtwo` | `dreamtwo` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `dual` | `dual` | `v0.8.2-dagsmv200` | `aab6d9be0841` | `a931953073fb` |
-| `e4hdultra` | `e4hdultra` | `v0.8.2-bre2ze4k` | `90f38edf1eb7` | `6282c6fada45` |
+| `e4hdultra` | `e4hdultra` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
 | `enigma2-plugin-systemplugins-serviceapp` | `enigma2-plugin-systemplugins-serviceapp` | `v0.8.2-serviceapp-vuduo2` | `c90c7a7051ce` | `8b287fbd2782` |
 | `et1x000` | `et1x000` | `v0.8.2-gi11000` | `90f38edf1eb7` | `34546d6c3dc9` |
 | `gb7252` | `gb7252` | `v0.8.2-gbquad4k` | `90f38edf1eb7` | `770d8820949b` |
@@ -211,16 +209,16 @@ contact@hdsatelit.com
 | `h9combo` | `h9combo` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
 | `h9combose` | `h9combose` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
 | `h9se` | `h9se` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
-| `hd51` | `hd51` | `v0.8.2-bre2ze4k` | `90f38edf1eb7` | `6282c6fada45` |
+| `hd51` | `hd51` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
 | `hds-ceas-pornire` | `hds-ceas-pornire` | `v0.8.2-strat-504e12a1bfa3` | `c6c7ac3d74ab` | `504e12a1bfa3` |
 | `hitube4k` | `hitube4k` | `v0.8.2-hitube4k` | `9f291fee2986` | `c54b96892114` |
 | `hk1rboxr1` | `hk1rboxr1` | `v0.8.2-hk1rboxr1` | `3aec6f7ce6f8` | `36fbf28e7f28` |
-| `inihde` | `inihde` | `v0.8.2-mbmini` | `90f38edf1eb7` | `6282c6fada45` |
-| `mbmini` | `mbmini` | `v0.8.2-mbmini` | `90f38edf1eb7` | `6282c6fada45` |
+| `inihde` | `inihde` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
+| `mbmini` | `mbmini` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
 | `multibox` | `multibox` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
 | `multiboxpro` | `multiboxpro` | `v0.8.2-novaler4kpro-r2` | `1ddd1a3f7375` | `1dc7efe29df5` |
 | `multiboxse` | `multiboxse` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
-| `mutant51` | `mutant51` | `v0.8.2-strat-6282c6fada45` | `90f38edf1eb7` | `6282c6fada45` |
+| `mutant51` | `mutant51` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
 | `novaler4k` | `novaler4k` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
 | `novaler4kpro` | `novaler4kpro` | `v0.8.2-novaler4kpro-r2` | `1ddd1a3f7375` | `1dc7efe29df5` |
 | `novaler4kse` | `novaler4kse` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
@@ -277,8 +275,8 @@ contact@hdsatelit.com
 
 | Directory | Git tree |
 |---|---|
-| `enigma2` | `ae933949c5a94d22e9b3ef654ce1ae668f9ad2f8` |
-| `meta-local` | `df191aad14602c732ba58a767e691d496693b22f` |
+| `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
+| `meta-local` | `2855a0e7962943588342941320df2049cb7f088c` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

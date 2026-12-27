@@ -52,8 +52,8 @@
 # MINI, and the first Viper 4K, the board type from the driver is a constant of the running image driver (hi-dvb.ko:
 # sf8008, sf8008m, viper4k, regardless of the board), and the deviceinfo label does not exist (showiframe does not
 # write it): there, MODEL= from bootargs is the only sign coming from the receiver. It only names the receiver in
-# the message (numeReceptor), chooses the recovery text (octagon) and, only for the names in alta_placa= of the rules
-# (altaPlaca, GRD082), proves another receiver. Without the board type from the driver, but with the processor read, the board driver did not load.
+# the message (numeReceptor) and chooses the recovery text (octagon), it does not decide anything (unmeasured
+# on a device). Without the board type from the driver, but with the processor read, the board driver did not load.
 # (driverLipsa): the message says it like
 # this. Never the serial (/proc/stb/info/sn) or MAC address.
 #
@@ -382,28 +382,11 @@ def modelDtDiferit(reguli, dt):
 	return bool(gasite) and not any(x in cerute for x in gasite)
 
 
-def altaPlaca(reguli, a):
-	"""GRD082: MODEL= written by the loader of the board, when the rules list that name as another receiver (alta_placa=, comma
-	separated); otherwise "". In the HiSilicon family of the SF8008 nothing else tells sister boards apart: the chip, HW= and the table
-	are the same and the box type is the constant of our driver. The key comes only with a written image, never with a package update:
-	without it nobody is refused by this name. "gx1133" in the list = the tuner of the Spider X 4K, seen in /proc/bus/nim_sockets when the
-	image is a NeoBoot guest there. Same rule in the guard of enigma2.sh."""
-	a = a or {}
-	semne = [(a.get("pornire_model") or "").lower()]
-	if a.get("model_id") == "gx1133" or any("GX1133" in t for t in a.get("tunere") or []):
-		semne.append("gx1133")
-	reguli = reguli or {}
-	al_nostru = ("", (reguli.get("machinebuild") or "").lower())  # a list cut in the middle of a name could end with the image's own
-	return next((x for x in re.split(r"[ \t,]+", (reguli.get("alta_placa") or "").lower()) if x not in al_nostru and x in semne), "")
-
-
 def modelDiferit(reguli, a):
 	"""True when the board model indicates a different receiver (model_id key). With model_id= in rules, the required
 	model must be among those read from all sources (a["model_id"]); none read gives the empty value (E208), only others
 	E108. Without model_id=, only DT decides (modelDtDiferit). A model named in DT also enters a["model_id"] (same files,
 	read at least for the length of a["dt"]), so without model_id= the value is never empty: only E108."""
-	if altaPlaca(reguli, a):
-		return True
 	cerut = (reguli or {}).get("model_id")
 	if cerut:
 		return cerut not in (a.get("model_id") or "").split(",")
@@ -1190,8 +1173,7 @@ def amprentaDinStare(st, baza=None):
 	st = st or {}
 	for cheie in ("cip", "hw", "boxtype", "model_id"):
 		if cheie in st:
-			# the guard can also write a name from alta_placa= that is not in MODELE_CUNOSCUTE
-			a[cheie] = (modeleDinTexte(st.get(cheie)) if cheie == "model_id" else "") or _simplu(st.get(cheie))
+			a[cheie] = modeleDinTexte(st.get(cheie)) if cheie == "model_id" else _simplu(st.get(cheie))
 	if "partitii" in st:
 		lista = partitiiDinText(st.get("partitii", ""))
 		a["partitii"] = textPartitii(lista)
@@ -1319,7 +1301,7 @@ def _diferente(reguli, a):
 	if _emmcAfara(reguli, a.get("emmc_kib", "")):
 		d["emmc"] = (asteptat_text(reguli, "emmc"), textEmmc(a.get("emmc_kib", "")))
 	if modelDiferit(reguli, a):
-		d["model_id"] = (modelCerut(reguli), altaPlaca(reguli, a) or a.get("model_id", ""))
+		d["model_id"] = (modelCerut(reguli), a.get("model_id", ""))
 	return d
 
 
@@ -1386,7 +1368,7 @@ def dovadaPornire(reguli, a, cheie):
 		return bool((kp and kp != reguli["kernel_part"]) or (rp and rp != reguli["rootfs_part"]) or
 			(treapta(reguli) == 1 and str(kib).isdigit() and str(kib) != reguli["kernel_kib"]))
 	if cheie == "model_id":
-		return bool(altaPlaca(reguli, a) or modeleDinTexte(a.get("model_id")))
+		return bool(modeleDinTexte(a.get("model_id")))
 	if cheie == "emmc":
 		return str(a.get("emmc_kib", "")).isdigit()
 	return False
@@ -1876,78 +1858,6 @@ def verificaPachet(text_marcaj, radacina=None, a=None):
 	return PACHET_BUN, "", marcaj
 
 
-# Installation only. A shared board identifier is not evidence of shared drivers.
-_DRIVERE_COMUNE = frozenset(("viper4kv20", "viper4kv30", "protek4kx2", "hitube4kplus", "hitube4kpro"))
-
-
-def modeleInstalare(marcaj, radacina=None):
-	"""Call only after PACHET_BUN. Keep both identities for the last check, independently of display names."""
-	acum = citesteReguli(radacina) or {}
-	x, y = marcaj.get("machinebuild"), acum.get("machinebuild")
-	if not x or not y or x == y or (x in _DRIVERE_COMUNE and y in _DRIVERE_COMUNE):
-		return None
-	return x, y, marcaj.get("model") or x, acum.get("model") or y
-
-
-# Also needed by the small Python update on receivers with older message catalogs.
-_MODEL_ARHIVA = {
-	"ar": "الأرشيف مخصص لـ %s. الصورة قيد التشغيل مخصصة لـ %s.",
-	"bg": "Архивът е за %s. Стартираният образ е за %s.",
-	"ca": "L’arxiu és per a %s. La imatge en execució és per a %s.",
-	"cs": "Archiv je pro %s. Spuštěný obraz je pro %s.",
-	"da": "Arkivet er til %s. Det aktive system er til %s.",
-	"de": "Das Archiv ist für %s. Das laufende Image ist für %s.",
-	"el": "Το αρχείο είναι για %s. Η εικόνα που εκτελείται είναι για %s.",
-	"en": "The archive is for %s. The running image is for %s.",
-	"es": "El archivo es para %s. La imagen en uso es para %s.",
-	"et": "Arhiiv on mudelile %s. Töötav süsteemitõmmis on mudelile %s.",
-	"fi": "Arkisto on mallille %s. Käynnissä oleva järjestelmäkuva on mallille %s.",
-	"fr": "L’archive est prévue pour %s. L’image en cours est prévue pour %s.",
-	"fy": "It argyf is foar %s. It aktive systeem is foar %s.",
-	"hr": "Arhiva je za %s. Pokrenuti image je za %s.",
-	"hu": "Az archívum a(z) %s modellhez készült. A futó rendszer a(z) %s modellhez készült.",
-	"is": "Safnskráin er fyrir %s. Kerfið sem er í gangi er fyrir %s.",
-	"it": "L’archivio è per %s. L’immagine in uso è per %s.",
-	"ka": "არქივი განკუთვნილია მოდელისთვის %s. გაშვებული სისტემა განკუთვნილია მოდელისთვის %s.",
-	"lt": "Archyvas skirtas modeliui %s. Veikiantis sistemos atvaizdas skirtas modeliui %s.",
-	"lv": "Arhīvs ir paredzēts modelim %s. Aktīvais sistēmas attēls ir paredzēts modelim %s.",
-	"nl": "Het archief is voor %s. De actieve image is voor %s.",
-	"no": "Arkivet er for %s. Systemet som kjører, er for %s.",
-	"pl": "Archiwum jest przeznaczone dla %s. Uruchomiony obraz jest przeznaczony dla %s.",
-	"pt": "O arquivo é para %s. A imagem em execução é para %s.",
-	"ru": "Архив предназначен для %s. Запущенный образ предназначен для %s.",
-	"sk": "Archív je pre %s. Spustený obraz je pre %s.",
-	"sl": "Arhiv je za %s. Zagnana slika sistema je za %s.",
-	"sq": "Arkivi është për %s. Imazhi në përdorim është për %s.",
-	"sr": "Arhiva je za %s. Pokrenuti image je za %s.",
-	"sv": "Arkivet är för %s. Systemet som körs är för %s.",
-	"tr": "Arşiv %s modeli içindir. Çalışan imaj %s modeli içindir.",
-	"uk": "Архів призначено для %s. Запущений образ призначено для %s.",
-	"ur": "آرکائیو %s کے لیے ہے۔ چلنے والا فرم ویئر %s کے لیے ہے۔",
-	"uz": "Arxiv %s uchun. Ishlayotgan tizim tasviri %s uchun.",
-	"zh": "此压缩包适用于 %s。当前运行的镜像适用于 %s。",
-}
-
-
-def textModeleInstalare(modele):
-	if not modele:
-		return ""
-	try:
-		from Components.Language import limbaInterfata
-		limba = limbaInterfata()[:2].lower()
-	except ImportError:
-		limba = "en"
-	if limba == "ro":
-		text = _("Arhiva este pentru %s. Imaginea pornită este pentru %s.")
-	else:
-		text = _MODEL_ARHIVA.get(limba, _MODEL_ARHIVA["en"])
-	x, y, arhiva, acum = modele
-	if arhiva == acum:
-		arhiva, acum = x, y
-	return text % (arhiva, acum)
-
-
-
 def verificaPachetLoc(text_marcaj, radacina=None, a=None):
 	"""verificaPachet for a package written in the place currently running (New image from stick, New image from internet).
 	On Broadcom on eMMC started from a multiboot place (a["multiboot"]) the kernel and root are those of the started place
@@ -2050,61 +1960,6 @@ def scriereVuplusPermisa(text_marcaj, cmdline, radacina=None):
 		return not m.get("backup_boot")
 	except (ValueError, OSError, TypeError, KeyError):
 		return False
-
-
-def refuzLocScriere(tinta, radacina=None):
-	"""Compare the writer's actual plan with the visible root. Missing evidence never adds a veto."""
-	def necunoscut():
-		print("[HdsPazaModel] mountinfo: root location unknown, keeping existing installation checks")
-
-	rad = radacina or radacinaImplicita()
-	dest = (tinta or {}).get("radacina") or ""
-	bloc = r"/dev/(?:mmcblk\d+p\d+|sd[a-z]+\d+|mtdblock\d+)"
-	ubi = r"ubi\d+:[\w.-]+"
-	if not re.fullmatch(bloc, dest) and not re.fullmatch(ubi, dest):
-		return necunoscut()
-	try:
-		montare = None
-		with open(_cale(rad, "proc/self/mountinfo"), errors="replace") as f:
-			for line in f:
-				st, _sep, dr = line.partition(" - ")
-				a, b = st.split(), dr.split()
-				if len(a) >= 5 and a[4] == "/" and b[:1] != ["rootfs"]:
-					montare = (a[2], a[3], b[0], b[1]) if len(b) >= 3 else None
-		if not montare:
-			return necunoscut()
-		numar, sub, tip, dev = montare
-		if not re.fullmatch(r"\d+:\d+", numar) or not sub.startswith("/") or "\ufffd" in sub:
-			return necunoscut()
-		if rad == "/" and hasattr(os, "major"):
-			d = os.stat("/").st_dev
-			if numar != "%d:%d" % (os.major(d), os.minor(d)):
-				return necunoscut()
-		if tip == "ubifs":
-			if not re.fullmatch(ubi, dev) or (dest.startswith("ubi") and dev != dest):
-				return necunoscut()
-		elif tip in ("ext2", "ext3", "ext4", "jffs2"):
-			# The kernel can name the source /dev/root or retain an alias after switch_root.
-			if not re.fullmatch(bloc, dev):
-				with open(_cale(rad, "proc/partitions")) as f:
-					nume = ["/dev/" + c[3] for c in map(str.split, f) if len(c) == 4 and c[0] + ":" + c[1] == numar]
-				if len(nume) != 1 or not re.fullmatch(bloc, nume[0]):
-					return necunoscut()
-				dev = nume[0]
-			if rad == "/" and hasattr(os, "major"):
-				import stat
-				node = os.stat(dev)
-				if not stat.S_ISBLK(node.st_mode) or node.st_rdev != d:
-					return necunoscut()
-		else:
-			return necunoscut()
-	except (OSError, ValueError):
-		return necunoscut()
-	sub = re.sub(r"\\(040|011|012|134)", lambda m: chr(int(m.group(1), 8)), sub)
-	activ = dev + sub.rstrip("/")
-	cerut = (dest + "/" + (tinta.get("subdosar") or "").lstrip("/")).rstrip("/")
-	if activ != cerut:
-		return "\n".join((_("Instalarea este oprită"), _("Locul: %s") % activ + " (" + _("pornit acum") + ")", _("Locul ales: %s") % cerut))
 
 
 def radacinaVuplusConfirmata(tinta, radacina=None):

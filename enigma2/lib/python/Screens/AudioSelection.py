@@ -468,9 +468,7 @@ class AudioSelection(Screen, ConfigListScreen):
 					cod_limba = limbaSubtitrare(x, referinta)
 					if cod_limba:
 						language = _numeLimba(cod_limba) or language
-					if len(x) > 5 and x[5] == 2:
-						language = "%s, %s" % (language, _("numai replicile în altă limbă"))
-					elif len(x) > 5 and x[5]:
+					if len(x) > 5 and x[5]:
 						language = _("%s, pentru surzi") % language
 
 					if x[0] == 0:
@@ -813,10 +811,6 @@ class AudioSelection(Screen, ConfigListScreen):
 				self.focus = FOCUS_CONFIG
 			else:
 				self["streams"].selectPrevious()
-
-	def hdsJosOcupat(self):
-		"""Components/HdsSagetiButoane.py: from the last setting DOWN goes to the tracks, not to the coloured buttons"""
-		return self.focus == FOCUS_CONFIG
 
 	def keyDown(self):
 		if self.focus == FOCUS_CONFIG:
