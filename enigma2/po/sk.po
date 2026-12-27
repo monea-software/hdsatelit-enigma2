@@ -4325,58 +4325,6 @@ msgstr "Na žiadnom dostupnom úložisku nie je miesto pre údaje mediálneho ce
 msgid "nim_linked"
 msgstr "prepojený s {0}"
 
-#: data/setup.xml
-msgid "Săgețile ajung la butoanele colorate"
-msgstr "Šípky sa dostanú na farebné tlačidlá"
-
-#: data/setup.xml
-msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
-msgstr "Áno: DOLE na poslednom riadku prejde na farebné tlačidlá dole; VĽAVO a VPRAVO vyberú tlačidlo, OK ho stlačí, HORE sa vráti do zoznamu. Pre ovládače bez farebných tlačidiel. Nie: DOLE funguje ako predtým."
-
-#: lib/python/Components/HdsSagetiButoane.py
-msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
-msgstr "Bez farebných tlačidiel na ovládači: DOLE až na tlačidlá dole, potom OK."
-
-#: lib/python/Components/HdsControlere.py
-msgid "Mouse (săgeata de pe ecran)"
-msgstr "Myš (šípka na obrazovke)"
-
-#: lib/python/Components/HdsControlere.py
-msgid "Clic de mouse"
-msgstr "Kliknutie myšou"
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Toate comenzile"
-msgstr "Všetky príkazy"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Altă tastă"
-msgstr "Iné tlačidlo"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cifre"
-msgstr "Číslice"
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Ține %s apăsat: toate comenzile"
-msgstr "Podržte %s: všetky príkazy"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul anterior"
-msgstr "Predchádzajúca značka"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul următor"
-msgstr "Ďalšia značka"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Ascunde sau arată"
-msgstr "Skryť alebo zobraziť"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cruce"
-msgstr "Krížik"
-
 #~ msgid ""
 #~ "\n"
 #~ "\n"
@@ -27221,16 +27169,6 @@ msgstr "Prehliadač sa nespustil do %d sekúnd."
 msgid "Navigatorul nu a pornit."
 msgstr "Prehliadač sa nespustil."
 
-#, python-format
-msgid "Ține %s apăsat ca să ieși"
-msgstr "Podržte %s na ukončenie"
-
-msgid "Navigatorul nu a putut porni."
-msgstr "Prehliadač sa nemohol spustiť."
-
-msgid "Redare / Pauză, ținut: Stop"
-msgstr "Prehrať / Pauza, podržaním: Stop"
-
 msgid "Navigatorul nu este deschis pe televizor."
 msgstr "Prehliadač nie je otvorený na televízore."
 
@@ -42313,15 +42251,10 @@ msgstr "Hore/Dole: posúvanie · OK alebo MODRÉ: surový text · EXIT: späť"
 #~ msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · EXIT: închide"
 #~ msgstr "Hore/Dole: ďalší záznam · Vľavo/Vpravo: stránka · EXIT: zavrieť"
 
-#, python-format
-msgid "OK sau %s: închide"
-msgstr "OK alebo %s: zatvoriť"
-
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
-msgstr "Hore/Dole: ďalší záznam · Vľavo/Vpravo: stránka"
-
-msgid "Versiunile mai vechi"
-msgstr "Staršie verzie"
+msgid ""
+"Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
+msgstr ""
+"Hore/Dole: ďalší záznam · Vľavo/Vpravo: stránka · OK alebo EXIT: zatvoriť"
 
 msgid "Sus/Jos: tot textul"
 msgstr "Hore/Dole: celý text"
@@ -100305,11 +100238,3 @@ msgstr "Pauza vysielania sa zastavila: USB kľúč alebo disk je takmer plný. V
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Obnovenie kópie sa nepodarilo dokončiť. Môžeš ho znova spustiť v ponuke „Kópia nastavení“."
-
-#: data/setup.xml
-msgid "Subtitrarea în limba meniului pornește singură"
-msgstr "Titulky v jazyku ponuky sa zapnú samy"
-
-#: data/setup.xml
-msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
-msgstr "Pri filmoch a seriáloch, keď je zvuk v inom jazyku. Ak titulky vypnete alebo zvolíte iný jazyk, ostane to tak aj pri ďalších filmoch. Pri kanáloch sa nič nezapne samo."

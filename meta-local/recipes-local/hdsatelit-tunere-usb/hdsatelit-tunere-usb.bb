@@ -52,14 +52,17 @@ HDS_XBOX_MN_DEP = "kernel-module-mn88472${@'-%s (>= %s)' % (d.getVar('HDS_XBOX_M
 # BAZ2612B (26.12.2026): on these four the corrected MN88472 stands outside the lists of the feed (drivere_placii: a signed driver, only over a version already installed), so a receiver
 # written with 0.7.4, that never had the module, could not take hdsatelit-base from the menu. It is recommended there, not required: the image still has it (RRECOMMENDS below, the build
 # makes a version that is new enough), and nothing about the protected driver changes.
+# VAL2612B (27.12.2026): Vu+ Duo 4K Lite too, since the feed 0.8.1 has it (BAZ2612B/completare-081-2.json).
 HDS_XBOX_MN_BASE:sf8008 = ""
 HDS_XBOX_MN_BASE:vuduo4kse = ""
 HDS_XBOX_MN_BASE:vuuno4kse = ""
 HDS_XBOX_MN_BASE:vuzero4k = ""
+HDS_XBOX_MN_BASE:vuduo4klite = ""
 PR:append:sf8008 = ".1"
 PR:append:vuduo4kse = ".1"
 PR:append:vuuno4kse = ".1"
 PR:append:vuzero4k = ".1"
+PR:append:vuduo4klite = ".1"
 
 # FAA1712C (17.12.2026): the Amlogic SM1 boxes get the package in the FEED (the feed gate asks it on every receiver), without
 # joining HDS_XBOX_MASINI (that would change their kernel config and image). Their 5.15 kernels build all the modules below.
