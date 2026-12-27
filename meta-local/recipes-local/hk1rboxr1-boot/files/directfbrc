@@ -2,7 +2,3 @@
 # DRM system, which is not built, and then takes the first module it finds in the folder, whatever that is.
 system=fbdev
 no-banner
-# only for programs that still open a DirectFB window (the interface writes /dev/fb0 itself, HDS_ECRAN_FB): no arrow without a mouse, and the
-# signals stay with the program (the signal thread of DirectFB crashed enigma2 at every stop)
-no-cursor
-no-sighandler

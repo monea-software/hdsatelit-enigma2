@@ -3,12 +3,9 @@
 """Unary Riva calls over TLS. One stream per connection, no gRPC runtime."""
 
 import json
-import os
-import shutil
 import socket
 import ssl
 import struct
-import subprocess
 import threading
 import time
 
@@ -271,11 +268,7 @@ def sintetizeaza(key, text, lang, timeout=3):
 LIMBI_CITIRE = tuple(sorted(_VOICES))
 _citire = {"lucreaza": False, "pana": 0.0}
 _zavor = threading.Lock()
-
-
-def _wav(pcm):
-	return struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + len(pcm), b"WAVE", b"fmt ", 16, 1, 1, 16000, 32000, 2, 16,
-		b"data", len(pcm)) + pcm
+_voce = []		# the sound output of this voice (16 kHz), made at its first sentence
 
 
 def _spune(text, lang):
@@ -284,19 +277,11 @@ def _spune(text, lang):
 	for key in keys:
 		code, pcm = sintetizeaza(key, text, lang, 4)
 		if code == 200 and pcm:
-			player = shutil.which("aplay")
-			if not player:
-				return
-			path = "/tmp/hds-nvidia-citire.wav"
-			with open(path, "wb") as f:
-				f.write(_wav(pcm))
-			try:
-				subprocess.call([player, "-q", path], timeout=30)
-			finally:
-				try:
-					os.remove(path)
-				except OSError:
-					pass
+			from Components.HdsSunetVoce import Iesire
+			if not _voce:
+				_voce.append(Iesire(16000))
+			if _voce[0].deschide():
+				_voce[0].reda(pcm, object(), 60)
 			return
 		if code in (429, 503):
 			_citire["pana"] = time.monotonic() + 60
