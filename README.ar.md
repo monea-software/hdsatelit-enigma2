@@ -18,7 +18,7 @@ HD Satelit هي صورة Enigma2 مجانية، أي البرنامج الذي �
 | Windows | ألفا ([HD Satelit للكمبيوتر](https://stb.hdsatelit.com/en/pc/)) |
 | Linux | ألفا ([HD Satelit للكمبيوتر](https://stb.hdsatelit.com/en/pc/)) |
 | HD Satelit OS، النظام المستقل لأجهزة الكمبيوتر | قيد الإعداد |
-| أجهزة التلفزيون | قيد الإعداد; حاليًا يمكن لتلفزيون ذكي عليه تطبيق IPTV تشغيل قنوات جهازك ([طريقة العمل](https://stb.hdsatelit.com/en/ajutor/12-telefonul-si-interfata-web/playlisturi-pentru-playerele-din-casa/)) |
+| أجهزة التلفزيون (Android TV وGoogle TV) | [HD Satelit Mirror](https://stb.hdsatelit.com/en/televizor/)، ألفا؛ نظام HD Satelit الكامل لأجهزة التلفزيون، قيد الإعداد |
 
 بيتا: تعمل والاختبار مستمر، لذلك قد تصادف بعض الأخطاء. ألفا: للمختبرين فقط، لأن الاختبار ما زال في بدايته. قيد الإعداد:
 لا يوجد شيء للتنزيل حتى الآن.

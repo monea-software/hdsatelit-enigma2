@@ -16,7 +16,7 @@ calculatoare. HD Satelit e făcut de Monea Software.
 | Windows | alfa ([HD Satelit pentru PC](https://stb.hdsatelit.com/pc/)) |
 | Linux | alfa ([HD Satelit pentru PC](https://stb.hdsatelit.com/pc/)) |
 | HD Satelit OS, sistemul de sine stătător pentru calculatoare | în lucru |
-| Televizoare | în lucru; deocamdată, un televizor smart cu o aplicație IPTV poate reda canalele receptorului tău ([cum se face](https://stb.hdsatelit.com/ajutor/12-telefonul-si-interfata-web/playlisturi-pentru-playerele-din-casa/)) |
+| Televizoare (Android TV, Google TV) | [HD Satelit Mirror](https://stb.hdsatelit.com/televizor/), alfa; HD Satelit complet pentru televizoare, în lucru |
 
 Beta: merge și testele continuă, deci pot fi încă greșeli. Alfa: numai pentru testeri, fiindcă testele sunt la început.
 În lucru: nu e încă nimic de descărcat.

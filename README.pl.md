@@ -16,7 +16,7 @@ odtwarzaczach multimedialnych i komputerach. Twórcą HD Satelit jest Monea Soft
 | Windows | alfa ([HD Satelit na PC](https://stb.hdsatelit.com/en/pc/)) |
 | Linux | alfa ([HD Satelit na PC](https://stb.hdsatelit.com/en/pc/)) |
 | HD Satelit OS, samodzielny system na komputery | w przygotowaniu |
-| Telewizory | w przygotowaniu; na razie smart TV z aplikacją IPTV może odtwarzać kanały Twojego odbiornika ([jak to zrobić](https://stb.hdsatelit.com/en/ajutor/12-telefonul-si-interfata-web/playlisturi-pentru-playerele-din-casa/)) |
+| Telewizory (Android TV, Google TV) | [HD Satelit Mirror](https://stb.hdsatelit.com/en/televizor/), alfa; pełny HD Satelit na telewizory, w przygotowaniu |
 
 Beta: działa, a testy trwają, więc mogą się jeszcze trafić błędy. Alfa: tylko dla testerów, bo testy dopiero się
 zaczynają. W przygotowaniu: nie ma jeszcze nic do pobrania.

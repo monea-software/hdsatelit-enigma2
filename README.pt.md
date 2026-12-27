@@ -16,7 +16,7 @@ multimédia e computadores. O HD Satelit é desenvolvido pela Monea Software.
 | Windows | alfa ([HD Satelit para PC](https://stb.hdsatelit.com/en/pc/)) |
 | Linux | alfa ([HD Satelit para PC](https://stb.hdsatelit.com/en/pc/)) |
 | HD Satelit OS, o sistema autónomo para computadores | em desenvolvimento |
-| Televisores | em desenvolvimento; por agora, uma smart TV com uma aplicação IPTV pode reproduzir os canais do seu recetor ([como se faz](https://stb.hdsatelit.com/en/ajutor/12-telefonul-si-interfata-web/playlisturi-pentru-playerele-din-casa/)) |
+| Televisores (Android TV, Google TV) | [HD Satelit Mirror](https://stb.hdsatelit.com/en/televizor/), alfa; HD Satelit completo para televisores, em desenvolvimento |
 
 Beta: funciona e os testes continuam, por isso ainda pode encontrar erros. Alfa: só para testadores, porque os testes
 estão no início. Em desenvolvimento: ainda não há nada para transferir.

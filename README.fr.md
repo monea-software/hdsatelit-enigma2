@@ -17,7 +17,7 @@ développé par Monea Software.
 | Windows | alpha ([HD Satelit pour PC](https://stb.hdsatelit.com/en/pc/)) |
 | Linux | alpha ([HD Satelit pour PC](https://stb.hdsatelit.com/en/pc/)) |
 | HD Satelit OS, le système autonome pour ordinateurs | en préparation |
-| Téléviseurs | en préparation; pour l'instant, une smart TV avec une application IPTV peut lire les chaînes de votre récepteur ([comment faire](https://stb.hdsatelit.com/en/ajutor/12-telefonul-si-interfata-web/playlisturi-pentru-playerele-din-casa/)) |
+| Téléviseurs (Android TV, Google TV) | [HD Satelit Mirror](https://stb.hdsatelit.com/en/televizor/), alpha ; HD Satelit complet pour téléviseurs, en préparation |
 
 Bêta : cela fonctionne et les tests continuent, il peut donc rester des erreurs. Alpha : réservé aux testeurs, car les
 tests viennent de commencer. En préparation : il n'y a encore rien à télécharger.

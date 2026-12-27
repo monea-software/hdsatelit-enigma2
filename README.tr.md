@@ -16,7 +16,7 @@ HD Satelit'i Monea Software geliştiriyor.
 | Windows | alfa ([PC için HD Satelit](https://stb.hdsatelit.com/en/pc/)) |
 | Linux | alfa ([PC için HD Satelit](https://stb.hdsatelit.com/en/pc/)) |
 | HD Satelit OS, bilgisayarlar için bağımsız sistem | hazırlanıyor |
-| Televizyonlar | hazırlanıyor; şimdilik, IPTV uygulaması olan bir akıllı TV alıcınızın kanallarını oynatabilir ([nasıl yapılır](https://stb.hdsatelit.com/en/ajutor/12-telefonul-si-interfata-web/playlisturi-pentru-playerele-din-casa/)) |
+| Televizyonlar (Android TV, Google TV) | [HD Satelit Mirror](https://stb.hdsatelit.com/en/televizor/), alfa; televizyonlar için tam HD Satelit, hazırlanıyor |
 
 Beta: çalışıyor ve testler sürüyor, bu yüzden hâlâ hatalarla karşılaşabilirsiniz. Alfa: yalnızca test kullanıcıları için,
 çünkü testler yeni başladı. Hazırlanıyor: henüz indirilecek bir şey yok.

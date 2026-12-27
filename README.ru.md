@@ -16,7 +16,7 @@ HD Satelit распространяется бесплатно. Это обра�
 | Windows | альфа ([HD Satelit для ПК](https://stb.hdsatelit.com/en/pc/)) |
 | Linux | альфа ([HD Satelit для ПК](https://stb.hdsatelit.com/en/pc/)) |
 | HD Satelit OS, самостоятельная система для компьютеров | в работе |
-| Телевизоры | в работе; пока что smart TV с приложением IPTV может показывать каналы вашего ресивера ([как это сделать](https://stb.hdsatelit.com/en/ajutor/12-telefonul-si-interfata-web/playlisturi-pentru-playerele-din-casa/)) |
+| Телевизоры (Android TV, Google TV) | [HD Satelit Mirror](https://stb.hdsatelit.com/en/televizor/), альфа; полный HD Satelit для телевизоров, в работе |
 
 Бета: работает, тестирование продолжается, поэтому ошибки ещё возможны. Альфа: только для тестировщиков, тестирование
 только начинается. В работе: скачать пока нечего.

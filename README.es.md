@@ -16,7 +16,7 @@ interfaz funciona también en reproductores multimedia y ordenadores. HD Satelit
 | Windows | alfa ([HD Satelit para PC](https://stb.hdsatelit.com/en/pc/)) |
 | Linux | alfa ([HD Satelit para PC](https://stb.hdsatelit.com/en/pc/)) |
 | HD Satelit OS, el sistema independiente para ordenadores | en desarrollo |
-| Televisores | en desarrollo; por ahora, una smart TV con una aplicación IPTV puede reproducir los canales de tu receptor ([cómo se hace](https://stb.hdsatelit.com/en/ajutor/12-telefonul-si-interfata-web/playlisturi-pentru-playerele-din-casa/)) |
+| Televisores (Android TV, Google TV) | [HD Satelit Mirror](https://stb.hdsatelit.com/en/televizor/), alfa; HD Satelit completo para televisores, en desarrollo |
 
 Beta: funciona y las pruebas continúan, así que todavía puedes encontrar errores. Alfa: solo para probadores, porque las
 pruebas acaban de empezar. En desarrollo: todavía no hay nada que descargar.

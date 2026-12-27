@@ -16,7 +16,7 @@ is made by Monea Software.
 | Windows | alpha ([HD Satelit for PC](https://stb.hdsatelit.com/en/pc/)) |
 | Linux | alpha ([HD Satelit for PC](https://stb.hdsatelit.com/en/pc/)) |
 | HD Satelit OS, the standalone system for computers | in progress |
-| TVs | in progress; for now, a smart TV with an IPTV app can play the channels of your receiver ([how to do it](https://stb.hdsatelit.com/en/ajutor/12-telefonul-si-interfata-web/playlisturi-pentru-playerele-din-casa/)) |
+| TVs (Android TV, Google TV) | [HD Satelit Mirror](https://stb.hdsatelit.com/en/televizor/), alpha; the full HD Satelit for TVs, in progress |
 
 Beta: it runs and testing goes on, so you may still find mistakes. Alpha: for testers only, because testing is just
 beginning. In progress: there is nothing to download yet.
