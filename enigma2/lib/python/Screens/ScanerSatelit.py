@@ -1233,9 +1233,17 @@ def pregateste(fel, valori, nim=None):
                     text=text + text_golire(valori) + _text_motor(motor, op['pozitie']))
     if fel == 'operator':
         criteriu = criteriu_operator(op)
+        if criteriu['mod'] == 'necunoscut':
+            # CAN2212A (24.12.2026): 17 of the 25 TV operators (Digi, Focus Sat, Orange, Polsat Box, Canal+ Polska, Sky, HD+, Tivusat...) have
+            # nothing in the catalog that tells their channels apart. With the filter the scan refused such a request before the first tune
+            # (scan.cpp, hdsPreiaOperator): "search failed", 0 channels, also from the setup wizard. As in 0.8.0: everything that the network
+            # of the operator announces, from its transponder on.
+            text = _('Căutare după operator: %s, pe %s. Se pornește de la transponderul %s, restul vin din ce anunță '
+                     'operatorul în semnal.') % (op['nume'], text_pozitie(op['pozitie']), _descriere_tp(tp))
+            return dict(baza, transpondere=[tp], flags=retea, text=text + _text_motor(motor, op['pozitie']))
         text = _('Căutare după operator: %s, pe %s. Se păstrează numai canalele cu apartenență confirmată din '
                  'tabele. Canalele existente din afara selecției rămân neschimbate.') % (op['nume'], text_pozitie(op['pozitie']))
-        if not criteriu['complet'] or criteriu['mod'] == 'necunoscut':
+        if not criteriu['complet']:
             text += ' ' + _('Datele operatorului sunt incomplete; rezultatul va fi marcat ca incomplet.')
         return dict(baza, transpondere=[tp], flags=retea | STEAG_OPERATOR, hds_operator=criteriu,
                     text=text + _text_motor(motor, op['pozitie']))
