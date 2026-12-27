@@ -1,0 +1,19 @@
+﻿HD Satelit
+
+Cât timp fișierul acesta se numește PORNIRE.TXT, cutia pornește singură de pe card sau de pe stick, după prima pornire.
+Fără card și fără stick, cutia pornește Androidul, ca înainte.
+
+Vrei înapoi pornirea din fabrică?
+1. Pe calculator, schimbă numele acestui fișier în FABRICA.TXT.
+2. Pune cardul (sau stickul) în cutie și pornește-o. Cutia își pune la loc pornirea din fabrică și intră în Android.
+3. Scoate cardul. Atât.
+
+------------------------------------------------------------------
+
+As long as this file is called PORNIRE.TXT, the box starts by itself from the card or stick, after the first start.
+Without the card and without the stick, the box starts Android, as before.
+
+Do you want the factory start back?
+1. On the computer, rename this file to FABRICA.TXT.
+2. Put the card (or stick) in the box and switch it on. The box puts its factory start back and goes to Android.
+3. Take the card out. That is all.

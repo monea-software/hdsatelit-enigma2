@@ -111,6 +111,9 @@ hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON = \
 	lib/python/Plugins/Extensions/HdsWebControl/sloturi_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/tv_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/osd_strat.py \
+	lib/python/Plugins/Extensions/HdsWebControl/osd_flux.py \
+	lib/python/Plugins/Extensions/HdsWebControl/ecran_web.py \
+	lib/python/Plugins/Extensions/HdsWebControl/ecran_mirror_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/acces_extern.py \
 	lib/python/Plugins/Extensions/HdsWebControl/aparate_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/betatester_web.py \
@@ -167,6 +170,8 @@ hds_lib_python_Plugins_Extensions_HdsWebControl_install_DATA = \
 	lib/python/Plugins/Extensions/HdsWebControl/mpegts-licenta.txt \
 	lib/python/Plugins/Extensions/HdsWebControl/player.js \
 	lib/python/Plugins/Extensions/HdsWebControl/mouse-ecran.js \
+	lib/python/Plugins/Extensions/HdsWebControl/ecran.js \
+	lib/python/Plugins/Extensions/HdsWebControl/ecran-texte.jsonl \
 	lib/python/Plugins/Extensions/HdsWebControl/hds-player.js \
 	lib/python/Plugins/Extensions/HdsWebControl/hds-worker.js \
 	lib/python/Plugins/Extensions/HdsWebControl/hds-sunet.js

@@ -217,6 +217,10 @@ def candidate(info, verdict):
     """Software video after a hardware refusal, within the tested memory limits."""
     if verdict is None or getattr(verdict, 'fel', '') not in ('lipsa', 'video', 'componenta', 'negociere'):
         return None
+    # RBX2212A: HK1 RBOX R1 (HDS_ECRAN_FB) has no DVB decoder device to take these pictures, and what its processor can follow is already
+    # played without asking (lib/dvb/hdsdrmsink.cpp): only the message is shown
+    if os.environ.get('HDS_ECRAN_FB'):
+        return None
     text = getattr(verdict, 'tehnic', '') or ''
     codec = 'AVS3' if re.search(r'video/x-(?:gst-fourcc-)?avs3\b', text, re.I) else 'H.266 (VVC)' if re.search(r'video/x-h266\b', text, re.I) else 'AV1' if re.search(r'video/x-av1\b', text, re.I) else 'Theora' if re.search(r'video/x-theora\b', text, re.I) else None
     mime = re.search(r'\bvideo/[a-zA-Z0-9_.+-]+', text)

@@ -1,0 +1,3 @@
+# The compatibility driver can rename the built-in IR input before udev sees it.
+ACTION=="add", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="meson-ir", RUN+="/usr/sbin/hds-cutie-telecomanda %p"
+ACTION=="add", SUBSYSTEM=="input", KERNEL=="event*", DEVPATH=="*/*.meson-ir/rc/rc*/input*/event*", ATTRS{name}=="XC remote control", RUN+="/usr/sbin/hds-cutie-telecomanda %p"
