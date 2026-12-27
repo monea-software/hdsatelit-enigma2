@@ -38,5 +38,5 @@ Stránky pre tieto súbory sú v angličtine.
 
 ## Pre vývojárov
 
-Что находится в этом репозитории, как собирается образ и какая у него лицензия (GNU GPL, версия 2), написано на
-[странице на английском](README.md#for-developers). Контакт: contact@hdsatelit.com
+Čo sa nachádza v tomto repozitáry, ako sa vytvára obraz a aká je u neho licencia (GNU GPL, verzia 2), je napísané po
+[anglicky](README.md#for-developers). Kontakt: contact@hdsatelit.com
