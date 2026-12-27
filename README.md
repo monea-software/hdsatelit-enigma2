@@ -52,7 +52,7 @@ From here on, the page is about the source code: what is in this repository and 
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `99548bdff9f4097304e272a75254eb500e511d1e`,
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `7f3589add2f1825c2aa4b1044fefc60c3480b2fd`,
 the same as the one that was built (`git rev-parse HEAD:enigma2`).
 Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
 at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
@@ -112,7 +112,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-22 19:58:41 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2026-12-24 23:41:49 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`
@@ -152,7 +152,7 @@ The HD Satelit components `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hds
 (decision of 23.10.2026). The recipes of version 0.8.2 still say `LICENSE = "CLOSED"`; this is corrected in the
 next version. Likewise, the note in [enigma2/README.md](enigma2/README.md) that the HDSatelit skin is "declared closed
 for now" no longer applies: the skin, in `skin/` and in `enigma2/HDSatelit/`, is under the GPLv2.
-The closed files brought in by `ssv6051-firmware` and `hk1rboxr1-ddr` belong to the chip manufacturers. They are not under the
+The closed files brought in by `hk1rboxr1-ddr` belong to the chip manufacturers. They are not under the
 GPLv2: they are used as they are, without source code.
 
 "Enigma" and "Dreambox" are trademarks of Dream Property GmbH. HD Satelit is an independent project, not affiliated
@@ -228,13 +228,13 @@ contact@hdsatelit.com
 | `starnet-twin4000` | `starnet-twin4000` | `v0.8.2-starnet-twin4000-r2` | `c90c7a7051ce` | `6925a2fc1489` |
 | `starnet_twin4000` | `starnet_twin4000` | `v0.8.2-starnet-twin4000-r2` | `c90c7a7051ce` | `6925a2fc1489` |
 | `u53` | `u53` | `v0.8.2-u53` | `9f291fee2986` | `06197866e049` |
-| `u57` | `u57` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
+| `u57` | `u57` | `v0.8.2-viper4kv30` | `9f291fee2986` | `9f03c99bb820` |
 | `u571` | `u571` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
 | `ustym4kpro` | `ustym4kpro` | `v0.8.2-strat-51544cb2eb13` | `aab6d9be0841` | `51544cb2eb13` |
 | `ustym4ks2ottx` | `ustym4ks2ottx` | `v0.8.2-ustym4ks2ottx` | `aab6d9be0841` | `bc150b2806f8` |
 | `viper4k` | `viper4k` | `v0.8.2-viper4k` | `aab6d9be0841` | `019910b61160` |
 | `viper4kv20` | `viper4kv20` | `v0.8.2-viper4kv20-r2` | `9f291fee2986` | `b69c082661d7` |
-| `viper4kv30` | `viper4kv30` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
+| `viper4kv30` | `viper4kv30` | `v0.8.2-viper4kv30` | `9f291fee2986` | `9f03c99bb820` |
 | `viper4kv40` | `viper4kv40` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
 | `vuduo2` | `vuduo2` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `vuduo4k` | `vuduo4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
@@ -271,8 +271,8 @@ contact@hdsatelit.com
 
 | Directory | Git tree |
 |---|---|
-| `enigma2` | `99548bdff9f4097304e272a75254eb500e511d1e` |
-| `meta-local` | `df733d4cc6844349d3ad5d7b58e469640eecdfc7` |
+| `enigma2` | `7f3589add2f1825c2aa4b1044fefc60c3480b2fd` |
+| `meta-local` | `fc7234fd2c68f7933c6ca62f2d2e24084d79ac59` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

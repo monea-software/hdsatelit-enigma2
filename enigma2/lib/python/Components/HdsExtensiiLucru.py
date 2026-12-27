@@ -5040,8 +5040,9 @@ MIZOU_FISIERE = {
 
 
 def _mizouCerut(plan):
-	return plan.get('fel') != 'sterge' and (MIZOU_PACHET in (plan.get('pachete') or []) or
-		any(t.get('nume') == MIZOU_PACHET for t in plan.get('tinte') or []))
+	# CNF2312B: only the version whose missing files are known; any other one of the author installs like every package
+	return plan.get('fel') != 'sterge' and any(t.get('nume') == MIZOU_PACHET and t.get('la') == MIZOU_VERSIUNE
+		for t in plan.get('tinte') or [])
 
 
 def _mizouSuma(date):
@@ -5287,7 +5288,19 @@ class IntegritateMizou(object):
 		if self._versiune() == MIZOU_VERSIUNE:
 			self._sursa()
 		self._pregatesteArhiva()
-		# Recovery of an interrupted attempt precedes any other opkg command.
+		try:
+			self._refaIntrerupta()
+		except (ValueError, KeyError, TypeError) as e:
+			# CNF2312B: a cut copy says nothing any more; refused here, the extension could never be installed again
+			scrieJurnal('copia setarilor Mizou de la instalarea intrerupta: %s' % e, True)
+		self.config = self._configuratia()
+		for rel, (dateConfig, mod) in self.config.items():
+			self._scrie(MIZOU_STOC+'/config/'+rel, dateConfig)
+		self._jurnalConfig(False)
+		self.pregatita = True
+
+	def _refaIntrerupta(self):
+		"""The settings an interrupted attempt lost go back; one changed since then stays as it is."""
 		jurnal = self.cale(MIZOU_STOC+'/config.json')
 		if os.path.lexists(jurnal):
 			salvate = json.loads(_mizouCiteste(jurnal))
@@ -5302,13 +5315,6 @@ class IntegritateMizou(object):
 					raise ValueError('copie Mizou alterata')
 				if not os.path.lexists(self.cale(rel)):
 					self._scrie(rel, dateConfig, meta['mod'], exclusiv=True)
-				elif (_mizouCiteste(self.cale(rel)), stat.S_IMODE(os.stat(self.cale(rel)).st_mode)) != (dateConfig, meta['mod']):
-					raise ValueError('configuratie concurenta; copia Mizou pastrata')
-		self.config = self._configuratia()
-		for rel, (dateConfig, mod) in self.config.items():
-			self._scrie(MIZOU_STOC+'/config/'+rel, dateConfig)
-		self._jurnalConfig(False)
-		self.pregatita = True
 
 	def _jurnalConfig(self, incheiat):
 		date = {'incheiat': incheiat, 'fisiere': {rel: {'suma': _mizouSuma(v[0]), 'mod': v[1]}
@@ -5925,8 +5931,39 @@ class ManifesteInstalate(RecuperareRegistru):
 			finally:
 				os.close(fd)
 
+	def _scrieListe(self, schimbari):
+		"""_atomic for every (path, new, old). CNF2312B: the first operation on a new image changes almost all the ~1.000 lists, and each
+		waited twice for the disk (TMS1: 1.800 such waits, 11 s on SF8008). All the new ones reach the disk at once, before any rename."""
+		if not schimbari:
+			return
+		tmp = []
+		try:
+			for cale, date, _anterior in schimbari:
+				fd, t = tempfile.mkstemp(prefix='.hds-registru-', dir=os.path.dirname(cale))
+				tmp.append(t)
+				with os.fdopen(fd, 'wb') as f:
+					f.write(date)
+				os.chmod(t, stat.S_IMODE(os.stat(cale).st_mode))
+			if hasattr(os, 'sync'):
+				os.sync()
+			for t, (cale, _date, anterior) in zip(tmp, schimbari):
+				if self._citeste(cale) != anterior:
+					raise ValueError('registru schimbat concurent')
+				os.replace(t, cale)
+			if os.name == 'posix':
+				d = os.open(os.path.dirname(cale), os.O_RDONLY | os.O_DIRECTORY)
+				try:
+					os.fsync(d)
+				finally:
+					os.close(d)
+		finally:
+			for t in tmp:
+				if os.path.exists(t):
+					os.unlink(t)
+
 	def _revinoListe(self):
 		# A list that opkg changed or removed meanwhile is the good one: it stays as it is.
+		schimbari = []
 		for n, date in self.liste.items():
 			cale = self._lista(n)
 			vechi, nou = bytes.fromhex(date['vechi']), bytes.fromhex(date['nou'])
@@ -5935,7 +5972,8 @@ class ManifesteInstalate(RecuperareRegistru):
 			if not os.path.lexists(cale):
 				continue  # opkg removed the package
 			if self._citeste(cale) == nou:
-				self._atomic(cale, vechi, nou)
+				schimbari.append((cale, vechi, nou))
+		self._scrieListe(schimbari)
 
 	def pregateste(self):
 		self._ia()
@@ -5953,6 +5991,11 @@ class ManifesteInstalate(RecuperareRegistru):
 			try:
 				self.liste = json.loads(self._citeste(self.copie).decode('utf-8'))
 				self._revinoListe()
+				# what _scrieListe had not renamed yet
+				info = P.cale_manifest(self.radacina, self.conf.info_dir, False)[0]
+				for n in os.listdir(info):
+					if n.startswith('.hds-registru-'):
+						os.unlink(os.path.join(info, n))
 			except Exception as e:
 				scrieJurnal('copia listelor ramasa de la operatia intrerupta: %s' % type(e).__name__, True)
 			self._stergeCopia()
@@ -5971,9 +6014,7 @@ class ManifesteInstalate(RecuperareRegistru):
 			for n, date in self.liste.items():
 				if self._citeste(self._lista(n)) != bytes.fromhex(date['vechi']):
 					raise ValueError('inventar schimbat concurent')
-			for n, date in self.liste.items():
-				cale = self._lista(n)
-				self._atomic(cale, bytes.fromhex(date['nou']), bytes.fromhex(date['vechi']))
+			self._scrieListe([(self._lista(n), bytes.fromhex(date['nou']), bytes.fromhex(date['vechi'])) for n, date in self.liste.items()])
 			return True
 		except BaseException:
 			try:
