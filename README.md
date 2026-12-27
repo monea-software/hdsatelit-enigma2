@@ -231,6 +231,7 @@ contact@hdsatelit.com
 | `u57` | `u57` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
 | `u571` | `u571` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
 | `ustym4kpro` | `ustym4kpro` | `v0.8.2-strat-51544cb2eb13` | `aab6d9be0841` | `51544cb2eb13` |
+| `ustym4ks2ottx` | `ustym4ks2ottx` | `v0.8.2-ustym4ks2ottx` | `aab6d9be0841` | `bc150b2806f8` |
 | `viper4k` | `viper4k` | `v0.8.2-viper4k` | `aab6d9be0841` | `019910b61160` |
 | `viper4kv20` | `viper4kv20` | `v0.8.2-viper4kv20-r2` | `9f291fee2986` | `b69c082661d7` |
 | `viper4kv30` | `viper4kv30` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
@@ -271,7 +272,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `3417fa8606f9ac722827c851dd5968e49beab3df` |
-| `meta-local` | `d015b0052ae3b28aacae9b69f432a5d355ca33aa` |
+| `meta-local` | `98bbd824e334019e1d6b4acd64ff0fc0befc5eb9` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
