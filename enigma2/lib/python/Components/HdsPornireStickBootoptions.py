@@ -574,13 +574,15 @@ def _liberIntern(path):
 def _planIntern(root, mount, base):
     P = _pm()
     model = S.viperIntern(root)
+    if not model:
+        return []
     separate = model == "viper4k"
-    dev = "/dev/mmcblk0p16" if separate else "/dev/mmcblk0p10"
+    common, dev, bootdev = (None, "/dev/mmcblk0p16", "/dev/mmcblk0p3") if separate else S.locuriComune(root)
     cmd = P.parametri(P.linieComanda(root))
     current, sub = P.montareRadacina(root)
     if not root and (not stat.S_ISBLK(os.stat(dev).st_mode) or os.stat(dev).st_rdev != os.stat("/").st_dev):
         return []
-    if (not model or current not in (dev, "/dev/root") or cmd.get("root") != dev or
+    if (current not in (dev, "/dev/root") or cmd.get("root") != dev or
             cmd.get("kexec") == "1" or not re.fullmatch(r"/linuxrootfs[1-4]", sub) or
             not P._inPartitii(dev, root) or os.path.lexists(os.path.join(base, "sbin/ldconfig"))):
         return []
@@ -591,12 +593,12 @@ def _planIntern(root, mount, base):
     if separate:
         if cmd.get("rootsubdir") != sub[1:] or P.dispozitivPartitie(cmd.get("blkdevparts", ""), "bootoptions")[0] != "/dev/mmcblk0p3":
             return []
-    elif P.chkrootBoot(root) != "/dev/mmcblk0p11" or not os.path.isdir(os.path.join(base, "linuxrootfs1")):
+    elif not os.path.isdir(os.path.join(base, "linuxrootfs1")):
         return []
     boot, close = P._dosarBootMontat(root), None
     if not boot:
         device = P._dispozitivBoot(root)
-        if device != ("/dev/mmcblk0p3" if separate else "/dev/mmcblk0p11"):
+        if device != bootdev:
             return []
         boot, close = (mount or P._monteazaReal)(S._cale(root, device), "vfat", "ro")
     if not boot:
@@ -616,7 +618,7 @@ def _planIntern(root, mount, base):
                 if (not re.fullmatch("/dev/mmcblk0p1[2-5]", kernel) or slot[2] != 16 * BLOC or
                         P._marimePartitie(kernel, root) != slot[2]):
                     continue
-            elif kernel != "/dev/mmcblk0p9":
+            elif kernel != common:
                 continue
             templates[n] = (kernel, data.hex())
         if active not in templates or (separate and cmd.get("kernel") != templates[active][0]):
@@ -657,7 +659,7 @@ def _planIntern(root, mount, base):
 def _bazaInterna(root, mount):
     P = _pm()
     model = S.viperIntern(root)
-    dev = "/dev/mmcblk0p16" if model == "viper4k" else "/dev/mmcblk0p10"
+    dev = "/dev/mmcblk0p16" if model == "viper4k" else (S.locuriComune(root) or (None, None))[1]
     if (not model or P.parametri(P.linieComanda(root)).get("root") != dev or
             P.montareRadacina(root)[0] not in (dev, "/dev/root") or (root and not mount)):
         return None, None
@@ -701,7 +703,10 @@ def _imagineInterna(archive, staging, plan, root):
     from Components import HdsUsbV20 as U
     names = archive.namelist()
     kernels = [n for n in names if n.endswith("/kernel.bin")]
-    if len(kernels) != 1 or len(names) != len(set(names)) or archive.getinfo(kernels[0]).file_size > 16 * BLOC:
+    # Our archives have the same image, kernel and system, in the folder of every loader.
+    same = {tuple((archive.getinfo(n).CRC, archive.getinfo(n).file_size) for n in (k, k.rsplit("/", 1)[0] + "/rootfs.tar.bz2") if n in names)
+            for k in kernels}
+    if len(same) != 1 or len(names) != len(set(names)) or archive.getinfo(kernels[0]).file_size > 16 * BLOC:
         raise Refuz(_(ARHIVA))
     key = kernels[0]
     member = key[:-10] + "rootfs.tar.bz2"
@@ -723,8 +728,9 @@ def _imagineInterna(archive, staging, plan, root):
     if not plan["separate"]:
         loader = U._path(staging, "usr/share/apploader.bin")
         if os.path.isfile(loader):
-            data = S._citeste(loader, 4 * BLOC)
-            if not data or len(data) != 4 * BLOC or S._citeste(S._cale(root, "dev/mmcblk0p7"), len(data)) != data:
+            # Only read: a wrong partition cannot match.
+            data, partition = S._citeste(loader, 4 * BLOC), U._partitie(root, "loader") or "mmcblk0p7"
+            if not data or len(data) != 4 * BLOC or S._citeste(S._cale(root, "dev/" + partition), len(data)) != data:
                 raise Refuz(_(ARHIVA))
         elif os.path.exists(U._path(staging, "etc/init.d/flash-apploader")):
             raise Refuz(_(ARHIVA))

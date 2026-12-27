@@ -392,7 +392,8 @@ def instaleaza():
 	try:
 		_jurnal("opkg update, apoi opkg install %s" % PACHET)
 		_ruleaza([PROGRAME["opkg"]] + _argumenteUpdate(), TIMP_UPDATE_S, iesire)
-		cod = _ruleaza([PROGRAME["opkg"], "install", PACHET], TIMP_INSTALARE_S, iesire)
+		from Components.HdsPachete import cu_lista
+		cod = cu_lista([PROGRAME["opkg"], "install", PACHET], lambda a: _ruleaza(a, TIMP_INSTALARE_S, iesire), RADACINA or "/")         # COR2412A
 	finally:
 		if iesire is not None:
 			iesire.close()

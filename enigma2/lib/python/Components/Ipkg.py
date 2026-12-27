@@ -195,6 +195,16 @@ def _golesteCacheOpkg(arguments):
 	HdsCuratenie.golesteCacheOpkgDupa(arguments)
 
 
+def _dupaOpkg(lista, cod, functie = None):
+	"""COR2412A: on the worker, before anything reads what opkg has left: the list beside takes the place of the good one
+	(HdsPachete.ListaOpkg); then the last step there was, before EVENT_DONE"""
+	def lucru():
+		lista.incheie(cod)
+		if functie is not None:
+			functie()
+	return lucru
+
+
 def _surse():
 	"""Components/HdsSurseOpkg.py (OPK1): dead foreign sources skipped at update, waiting for the opkg lock"""
 	try:
@@ -467,6 +477,9 @@ class IpkgComponent:
 		self._prefixCmd = []
 		self._program = None
 		self._tmpLegatura = None	# NCM0712A: link target of /tmp when opkg started
+		# COR2412A: HdsPachete.ListaOpkg of the command that runs, and (it, the exit code) while its end is still to be done
+		self._lista = None
+		self._deIncheiat = None
 		self.setCurrentCommand()
 
 	def setCurrentCommand(self, command = None):
@@ -520,7 +533,8 @@ class IpkgComponent:
 		self._execute(program, arguments, [])
 
 	def _execute(self, program, arguments, prefix):
-		if arguments[0] == 'remove' or (arguments[0] in ('install', 'upgrade') and
+		# COR2412A: any command waits on the worker when a stopped opkg has left its list
+		if _pachete().lista_ramasa() or arguments[0] == 'remove' or (arguments[0] in ('install', 'upgrade', 'configure') and
 			os.path.isdir('/usr/lib/enigma2/python/Components')):
 			# The file list must be read before deletion, but not on the UI.
 			self._startPyc(program, list(arguments), list(prefix))
@@ -534,8 +548,11 @@ class IpkgComponent:
 		stare = {'etapa': 'pyc', 'program': program, 'argumente': arguments, 'prefix': prefix,
 			'ceas': ceas, 'fir': None, 'rezultat': rezultat, 'inceput': time.time(), 'anuntat': False}
 		self._asteptare = stare
+		veche, self._lista = self._lista, None
 		def citeste():
 			try:
+				if veche is not None:            # COR2412A: another opkg had the lock, ours did nothing
+					veche.incheie(255)
 				if arguments[0] in ('install', 'upgrade') and not any(
 						x in arguments for x in ('--download-only', '--noaction')):
 					try:
@@ -543,9 +560,10 @@ class IpkgComponent:
 						print('[Ipkg] memoria inainte de instalare:', HdsSwap.pregatesteInstalarea())
 					except Exception as eroare:
 						print('[Ipkg] memoria:', type(eroare).__name__)
-				_pastreazaComune(arguments)
-				rezultat['pyc'] = _pycInainte(arguments)
-				if not any(o in arguments for o in ('--noaction', '--download-only')) and self._componenteTema is None:
+				if arguments[0] in ('install', 'upgrade', 'remove'):
+					_pastreazaComune(arguments)
+					rezultat['pyc'] = _pycInainte(arguments)
+				if arguments[0] in ('install', 'upgrade', 'remove') and not any(o in arguments for o in ('--noaction', '--download-only')) and self._componenteTema is None:
 					from Components.HdsComponenteTema import salveaza, restaureaza
 					try:
 						rezultat['tema'] = salveaza()
@@ -557,6 +575,15 @@ class IpkgComponent:
 						print('[Ipkg] removal without the copy of the theme components:', type(eroare).__name__)
 					if self._asteptare is not stare:
 						restaureaza(rezultat.pop('tema', None))
+				if self._asteptare is stare:
+					# last, the good list no longer changes until opkg
+					sursele = _surse().revalideaza_prefix(prefix)[0] if arguments[0] in ('install', 'upgrade') else prefix
+					lista = _pachete().ListaOpkg(list(sursele) + arguments)
+					comanda = lista.incepe()
+					if self._asteptare is stare:
+						rezultat['lista'], rezultat['optiuni'] = lista, comanda[:len(comanda) - len(arguments)]
+					else:
+						lista.incheie(None)
 			except Exception as e:
 				rezultat['eroare'] = type(e).__name__
 			finally:
@@ -572,12 +599,14 @@ class IpkgComponent:
 			if token == self._inventarToken:
 				self._termina(-1)
 
-	def _executePregatit(self, program, arguments, prefix, pyc=None):
+	def _executePregatit(self, program, arguments, prefix, pyc=None, optiuni=None):
 		"""starts opkg; `prefix` (['-f', file] from HdsSurseOpkg) goes only on the command line, never in the lists
-		that describe the command (_argumenteCmd, the .pyc snapshot, the cache cleaning)"""
+		that describe the command (_argumenteCmd, the .pyc snapshot, the cache cleaning). `optiuni`: instead of it, with the list beside"""
 		if arguments[0] == 'remove':
 			arguments = _revalideazaStergerea(arguments)
 			if arguments is None:
+				lista, self._lista = self._lista, None
+				_pachete().incheie_pe_fir(lista, None)
 				self.runCmd(None)
 				return
 		# Each retry reports its own outcome, including an immediate lock failure.
@@ -611,7 +640,7 @@ class IpkgComponent:
 		tmp = ['--tmp-dir', dosar] if dosar else []
 		self.cmd.appClosed.append(self.cmdFinished)
 		self.cmd.dataAvail.append(self.cmdData)
-		if self.cmd.execute(program, 'opkg', *(list(prefix) + tmp + list(arguments))):
+		if self.cmd.execute(program, 'opkg', *(list(optiuni or prefix) + tmp + list(arguments))):
 			self.cmdFinished(-1)
 
 	# ---------------------------------------------------------------- OPK1: probe and lock wait
@@ -691,7 +720,8 @@ class IpkgComponent:
 				self._termina(-1)
 				return
 			self._componenteTema = a['rezultat'].get('tema') or self._componenteTema
-			self._executePregatit(a['program'], a['argumente'], a['prefix'], a['rezultat'].get('pyc'))
+			self._lista = a['rezultat'].get('lista')
+			self._executePregatit(a['program'], a['argumente'], a['prefix'], a['rezultat'].get('pyc'), a['rezultat'].get('optiuni'))
 			return
 		S = _surse()
 		if a['etapa'] == 'retea':
@@ -840,6 +870,10 @@ class IpkgComponent:
 				if precedent is not None:
 					precedent()
 			self._functieFinalFundal = verificaListe
+		# COR2412A: whatever its exit code; stopped by the user = None
+		lista, self._lista = self._lista, None
+		if lista is not None and lista.scrie and (hasattr(os, 'sync') or lista.lista is not None):
+			self._deIncheiat = (lista, None if oprit else retval)
 		# A failed update needs source names and incomplete packages, but its
 		# lists may still be replaced by the guards before EVENT_DONE.
 		diagnostic = retval != 0 and self._listaEsuata
@@ -854,6 +888,9 @@ class IpkgComponent:
 			self._inventarCeas = eTimer()
 			self._inventarCeas.callback.append(self._verificaInventar)
 			citire = HdsPachete.CitireInventar(doar_diagnostic=True) if diagnostic else HdsPachete.CitireInventar()
+			if self._deIncheiat and self._functieFinalFundal is None and self._componenteTema is None:
+				# no other last step to wait for: on this worker, and EVENT_DONE still finds the snapshot
+				citire.inainte, self._deIncheiat = _dupaOpkg(*self._deIncheiat), None
 			self._inventar = (self._inventarToken, retval, citire.porneste(), 0)
 			self._inventarCeas.start(20, True)
 			return
@@ -936,6 +973,9 @@ class IpkgComponent:
 					precedent()
 			self._functieFinalFundal = puneComponente
 		functie, self._functieFinalFundal = getattr(self, '_functieFinalFundal', None), None
+		incheie, self._deIncheiat = getattr(self, '_deIncheiat', None), None
+		if incheie:
+			functie = _dupaOpkg(*incheie, functie)
 		if functie is not None:
 			# Used by list download: no EVENT_DONE before signature guard.
 			self._finalFundal = {'functie': functie, 'gata': False, 'pornit': False, 'retval': retval, 'oprit': False}
@@ -1119,8 +1159,10 @@ class IpkgComponent:
 		# HDSatelit: eConsoleAppContainer.kill() closes the pipes without appClosed (lib/base/console.cpp), so the
 		# callers never got EVENT_DONE and waited for ever (the progress window of HdsExtensii stayed open, every key
 		# ignored) and the killed opkg stayed a zombie. Now the end is reported here and the child is reaped.
+		asteptare = self._asteptare or {}
 		if self._cancelWait():
 			# OPK1: stopped while probing the sources or waiting for the lock: opkg never ran
+			_pachete().incheie_pe_fir((asteptare.get('rezultat') or {}).get('lista'), None)
 			self._anuleazaInventar()
 			self._pycRamase = None
 			self._argumenteCmd = None
