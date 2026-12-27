@@ -38,8 +38,7 @@ PTS_REFUZAT = -1         # _ptsVideo: driver refuses VIDEO_GET_PTS on the read d
 AVANS_FARA_PTS = 45000   # 0,5 s (90 kHz clock): how much the playback position must increase, with the known image size, when PTS_REFUZAT
 # errnos with which a driver says it does not provide PTS at all on a descriptor opened only for reading (measured: EPERM on ZGEMMA H8). EINVAL
 # and EBUSY do not: they can be "not now", before the decoder starts, and on other boards the behavior remains the previous one
-# ENOENT (RBX2212A, 23.12.2026): the PC image and HK1 RBOX R1 have no DVB decoder device at all; the loading window stayed over the picture
-_ERRNO_REFUZ = ("EPERM", "EACCES", "ENOTTY", "EOPNOTSUPP", "ENOSYS", "ENOENT")
+_ERRNO_REFUZ = ("EPERM", "EACCES", "ENOTTY", "EOPNOTSUPP", "ENOSYS")
 
 T_CONECTARE = N_("Se conectează la server...")
 T_INCARCARE = N_("Se încarcă canalul...")

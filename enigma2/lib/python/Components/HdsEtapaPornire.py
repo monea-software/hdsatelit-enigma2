@@ -216,12 +216,6 @@ def _tineNotificarile(Notifications, inainte):
 		print("[HdsEtapa] notificarile pasilor: %s" % type(eroare).__name__)
 
 
-def notificariTinute():
-	"""INT2412A: the windows kept aside now, the list itself. Whoever looks in the queue for his own request between the stage and
-	elibereazaNotificarile (the main loop has a turn between them) finds it here (HdsStandbyTv._standbyInCoada, Standby.stergeStandbyDinCoada)."""
-	return _stare.get("notificari") or []
-
-
 def elibereazaNotificarile():
 	"""mytest.py, after the first screen (InfoBar shown): the windows kept by the stage go to the queue, as when the steps
 	ran after the interface; InfoBar opens them (Notifications.notificationAdded)."""

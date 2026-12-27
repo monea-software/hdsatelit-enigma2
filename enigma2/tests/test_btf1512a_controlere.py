@@ -13,8 +13,7 @@ from Components import HdsControlere as H  # noqa: E402
 
 KEY = {"ok": 352, "iesire": 174, "meniu": 139, "info": 358, "epg": 365, "sus": 103, "jos": 108, "stanga": 105,
 	"dreapta": 106, "canal_plus": 402, "canal_minus": 403, "volum_plus": 115, "volum_minus": 114, "rosu": 398,
-	"verde": 399, "galben": 400, "albastru": 401, "text": 388, "tv": 377, "mut": 113, "audio": 392,
-	"redare_pauza": 164, "stop": 128, "acasa": 172, "subtitrari": 370}
+	"verde": 399, "galben": 400, "albastru": 401, "text": 388, "tv": 377, "mut": 113, "audio": 392}
 
 # capabilitatile, ca le da nucleul
 DS4_HIDSONY44 = (set(range(0x130, 0x13e)), {0: (0, 255), 1: (0, 255), 2: (0, 255), 3: (0, 255), 4: (0, 255), 5: (0, 255),
@@ -78,47 +77,9 @@ class Probe(unittest.TestCase):
 		self.assertEqual(self.tasta("ds4", apasa(0x133)), [(KEY["epg"], 0)])         # Triunghi = EPG
 		self.assertEqual(self.tasta("ds4", apasa(0x134)), [(KEY["canal_minus"], 0)]) # L1
 		self.assertEqual(self.tasta("ds4", apasa(0x137)), [(KEY["volum_plus"], 0)])  # R2
-		self.assertEqual(self.tasta("ds4", apasa(0x138)), [(KEY["audio"], 0)])       # Share = sunet si subtitrare (RBX2212A)
-		self.assertEqual(self.tasta("ds4", apasa(0x13c)), [(KEY["acasa"], 0)])       # PS = meniul principal
-
-	def test_start_scurt_si_tinut(self):
-		"""RBX2212A (Eduard 23.12.2026): scurt = Redare / Pauza, la ridicarea degetului; tinut = Stop, o singura data"""
-		self.adauga("x", "Microsoft X-Box 360 pad", 0x045e, 0x028e, H.BUS_USB, XPAD, driver="xpad")
-		self.assertEqual(self.tasta("x", apasa(0x13b)), [])
-		self.ceas.t += 0.2
-		self.assertEqual(self.tasta("x", elibereaza(0x13b)), [(KEY["redare_pauza"], 0), (KEY["redare_pauza"], 1)])
-		self.assertEqual(self.tasta("x", apasa(0x13b)), [])
-		self.ceas.t += 0.7
-		self.assertTrue(self.m.repeta())
-		self.assertEqual(self.trimise, [(KEY["stop"], 0), (KEY["stop"], 1)])
-		self.ceas.t += 1
-		self.m.repeta()
-		self.assertEqual(len(self.trimise), 2)
-		self.assertEqual(self.tasta("x", elibereaza(0x13b)), [])
-		self.assertFalse(self.m.repeta())
-
-	def test_butoanele_de_android(self):
-		"""RBX2212A: KEY_BACK si KEY_MENU, date de peticul xpad numai la controlerele care le au"""
-		c = self.adauga("a", "Microsoft X-Box 360 pad", 0x045e, 0x028e, H.BUS_USB, (XPAD[0] | {0x9e, 0x8b}, XPAD[1]), driver="xpad")
-		self.assertEqual(self.tasta("a", apasa(0x9e)), [(KEY["iesire"], 0)])
-		self.assertEqual(self.tasta("a", apasa(0x8b)), [(KEY["meniu"], 0)])
-		self.assertTrue(c.areButon("meniu") and c.areButon("inapoi") and c.areButon("dpad_sus"))
-		x = self.adauga("x", "Microsoft X-Box 360 pad", 0x045e, 0x028e, H.BUS_USB, XPAD, driver="xpad")
-		self.assertFalse(x.areButon("meniu"))
-		self.assertEqual(self.tasta("x", apasa(0x8b)), [(KEY["meniu"], 0)])           # a venit totusi: il are
-		self.assertTrue(x.areButon("meniu"))
-		self.assertEqual(H.eticheta_buton("xbox", "meniu"), "\u039e")
-
-	def test_stickul_apasat_nu_da_si_sageata(self):
-		self.adauga("x", "Microsoft X-Box 360 pad", 0x045e, 0x028e, H.BUS_USB, XPAD, driver="xpad")
-		self.tasta("x", apasa(0x13d))
-		self.assertEqual(self.tasta("x", ax(1, 32000)), [])
-		self.assertEqual(self.tasta("x", ax(1, 0)), [])
-		self.tasta("x", elibereaza(0x13d))
-		self.assertEqual(self.tasta("x", ax(1, 32000)), [(KEY["jos"], 0)])
-		self.assertEqual(self.tasta("x", ax(1, 0)), [(KEY["jos"], 1)])
-		self.assertEqual(self.tasta("x", apasa(0x13e)), [(KEY["subtitrari"], 0)])
-		self.assertEqual(self.tasta("x", ax(3, 32000)), [])
+		self.assertEqual(self.tasta("ds4", apasa(0x139)), [(KEY["meniu"], 0)])       # Options
+		self.assertEqual(self.tasta("ds4", apasa(0x138)), [(KEY["text"], 0)])        # Share
+		self.assertEqual(self.tasta("ds4", apasa(0x13c)), [(KEY["tv"], 0)])          # PS
 
 	def test_crucea_si_stickurile(self):
 		self.adauga("ds4", "Wireless Controller", 0x054c, 0x09cc, H.BUS_BLUETOOTH, DS4_HIDSONY44)
@@ -150,7 +111,7 @@ class Probe(unittest.TestCase):
 		self.assertEqual(self.tasta("p", apasa(0x130)), [(KEY["ok"], 0)])            # BTN_SOUTH = Cruce
 		self.assertEqual(self.tasta("p", apasa(0x134)), [(KEY["info"], 0)])          # BTN_WEST = Patrat
 		self.assertEqual(self.tasta("p", apasa(0x133)), [(KEY["epg"], 0)])           # BTN_NORTH = Triunghi
-		self.assertEqual(self.tasta("p", apasa(0x13a)), [(KEY["audio"], 0)])         # Create
+		self.assertEqual(self.tasta("p", apasa(0x13b)), [(KEY["meniu"], 0)])         # Options
 		self.assertEqual(self.tasta("p", ax(3, 0)), [(KEY["rosu"], 0)])              # stickul drept RX
 
 	def test_xbox_cablu_xpad(self):

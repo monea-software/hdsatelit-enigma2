@@ -50,10 +50,24 @@ do_rootfs[depends] += "${@'tesseract:do_package_write_ipk leptonica:do_package_w
 
 # Build the driver IPKs alongside small NAND images, without installing them in flash.
 # The signed offline subset is added to the installation media during packaging.
-do_build[depends] += "${@'hdsatelit-drivere-feed:do_build' if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') and d.getVar('MACHINE') in ('vusolo2', 'vuzero', 'vusolose') else ''}"
+do_image_complete[depends] += "${@'hdsatelit-drivere-feed:do_build' if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') and d.getVar('MACHINE') in ('vusolo2', 'vuzero', 'vusolose') else ''}"
 # LMB1: numai modelele cu flash mic au mai putine limbi. Pe cele mari continutul
 # ramane acelasi, dar si nativele au pachete proprii, dezinstalabile separat.
 IMAGE_INSTALL:append = "${@' ' + ' '.join('enigma2-hdsatelit-po-' + l for l in (d.getVar('HDS_LIMBI_NATIVE') or '').split()) if 'hdsflashmic' not in (d.getVar('OVERRIDES') or '').split(':') else ''}"
+# VAL2712A (27.12.2026): the packages that an image asks from its feed for the stick (HDS_COMPLETARI_AUTOMATE_STICK) and that its own build did not make: the feed takes the packages of
+# a model from its own build (poarta_feed_intreg.py). Beside the image, nothing of them goes in the flash. The Vu+ with a small memory, and the STi7111 receivers with the system in NAND.
+HDS_LANGA_IMAGINE_TOATE = "hds-calibration-assets hdsatelit-ajutor hdsatelit-cauta-dictionar"
+HDS_LANGA_IMAGINE_VUPLUS = "${HDS_LANGA_IMAGINE_TOATE} hds-navigator wpewebkit ttf-dejavu libepoxy libxkbcommon libxslt woff2 brotli"
+def hds_langa_imagine_stick(d):
+    masina = d.getVar('MACHINE')
+    if masina in ('vusolo', 'vusolo2', 'vuzero', 'vusolose') and 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':'):
+        r = d.getVar('HDS_LANGA_IMAGINE_VUPLUS')
+    elif masina in ('spark', 'spark7162'):
+        r = d.getVar('HDS_LANGA_IMAGINE_TOATE')
+    else:
+        return ''
+    return ' '.join(x + ':do_package_write_ipk' for x in r.split())
+do_build[depends] += "${@hds_langa_imagine_stick(d)}"
 
 # fara arhiva de localizari si fara limbi in plus: interfata are traducerile ei in enigma2-hdsatelit
 IMAGE_LINGUAS = ""
@@ -1969,7 +1983,25 @@ HDS_MARCAJ_ZIP:multiboxse = "${IMAGE_NAME}_multi.zip"
 HDS_MARCAJ_ZIP:multibox = "${IMAGE_NAME}_multi.zip"
 # Zgemma H9 TWIN SE si H9 COMBO SE (MHS): aceeasi ${IMAGE_NAME}_multi.zip din airdigital-emmc.inc
 HDS_MARCAJ_ZIP:h9combose = "${IMAGE_NAME}_multi.zip"
-IMAGE_CMD:zgemmafastboot8gb:append = " hds_marcaj_model_zip; "
+# VAL2712A (27.12.2026): the archives of the Zgemma H9 have <dir>/uImage, the name that the stick menu of the maker looks for. A receiver with 0.8.0 takes the new image from the
+# internet only from an archive that has kernel.bin ("arhiva nu are pachetul"; the repair, 291674fe0, came after their 0.8.0, dad40e19f4), so the same kernel is in it under that name too.
+# The image itself is the same; 7 MB more to download. teste/test_val2712a_imagine_online_baza082.py runs that way on the code of 0.8.0. The PULSe have uImage too and do not need it:
+# their 0.8.0 (e9be9f5688) already takes that name, proved by the same test on their archives.
+hds_nucleu_si_kernel_bin() {
+	zip_imagine="${DEPLOY_DIR_IMAGE}/${HDS_MARCAJ_ZIP}"
+	dosar="${WORKDIR}/hds-kernel-bin"
+	rm -rf "$dosar"
+	mkdir -p "$dosar/${IMAGEDIR}"
+	unzip -p "$zip_imagine" "${IMAGEDIR}/${KERNEL_FILE}" > "$dosar/${IMAGEDIR}/kernel.bin"
+	[ -s "$dosar/${IMAGEDIR}/kernel.bin" ] || bbfatal "kernel.bin: ${IMAGEDIR}/${KERNEL_FILE} is not in $zip_imagine"
+	(cd "$dosar" && zip -q -X "$zip_imagine" "${IMAGEDIR}/kernel.bin") || bbfatal "kernel.bin did not enter $zip_imagine"
+	unzip -p "$zip_imagine" "${IMAGEDIR}/kernel.bin" | cmp -s - "$dosar/${IMAGEDIR}/kernel.bin" || bbfatal "kernel.bin in the archive differs"
+}
+HDS_SI_KERNEL_BIN = ""
+HDS_SI_KERNEL_BIN:h9combo = "hds_nucleu_si_kernel_bin;"
+HDS_SI_KERNEL_BIN:h9combose = "hds_nucleu_si_kernel_bin;"
+HDS_SI_KERNEL_BIN:h9se = "hds_nucleu_si_kernel_bin;"
+IMAGE_CMD:zgemmafastboot8gb:append = " ${HDS_SI_KERNEL_BIN} hds_marcaj_model_zip; "
 # Novaler Multibox 4K PRO (MNP): IMAGE_CMD:maxytecfastboot8gb:append din maxytec-hisil-3798mv200.inc (meta-maxytec) face
 # ${IMAGE_NAME}_recovery_emmc.zip (al producatorului, nu-l atingem) si ${IMAGE_NAME}_multi.zip cu
 # ${IMAGEDIR}/{uImage,rootfs.tar.bz2,imageversion}; randul retetei vine dupa al masinii, deci marcajul intra in zip-ul inchis.
@@ -2017,8 +2049,6 @@ HDS_MARCAJ_ZIP:formuler1 = "${IMAGE_NAME}_usb.zip"
 # Hitube 4K / Combo (u55, HTB1912A): IMAGE_CMD:ubi:append of dinobot-ubi.inc makes ${IMAGE_NAME}_usb.zip with dinobot/u55
 # (uImage + rootfs.bin = UBI) and removes the folder; our line comes after it, as on Solo SE
 HDS_MARCAJ_ZIP:u55 = "${IMAGE_NAME}_usb.zip"
-# dinobot-ubi.inc writes imageversion from IMAGEVERSION, which nobody sets (the eMMC file of the same maker uses IMAGE_VER_STRING): the file was empty
-IMAGEVERSION:u55 = "${IMAGE_VER_STRING}"
 IMAGE_CMD:ubi:append = " hds_marcaj_model_zip; hds_paza_marime_flash_mic; "
 # Hitube 4K / Combo (u55): the kernel partition (mtd10) has 8 MiB (kernel_kib=8192 of the guard, the 0.8.0 built from our
 # source runs with it), against 32 MiB on u57; a uImage bigger than the partition would not fit when written, so the
