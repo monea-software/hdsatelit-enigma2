@@ -16,6 +16,9 @@ HDS_NAND_CAPACITY:vusolose = "225"
 HDS_NAND_CAPACITY:vuzero = "223"
 HDS_NAND_CAPACITY:formuler1 = "501"
 HDS_NAND_CAPACITY:u55 = "427"
+# The E2 root of the SH4 receivers (gis8120, fulanspark; amikoalien has the spark override too). Without it the check took FLASHSIZE, 64 MiB, and
+# stopped the S 8120 of 0.8.2 at 78.75 MiB (VAL2412A, 25.12.2026).
+HDS_NAND_CAPACITY:spark = "119"
 do_image_ubi[file-checksums] += "${HDS_NAND_BUDGET}:True"
 
 # STU2112A: the SH4 receivers with the root in a 119 MiB JFFS2 partition (gis8120, fulanspark, amikoalien) use the same step
@@ -43,6 +46,7 @@ hds_nand_ubi_base() {
         bbnote "$(cat ${HDS_NAND_FORMA})"
         if grep -q '^intreg' ${HDS_NAND_FORMA}; then return 0; fi
     fi
+    if [ "${HDS_UBI_SPARK}" = 1 ]; then echo "jffs2: the root keeps the essentials of hds-nand-mica-spark.txt, the rest installs itself on the stick" > ${HDS_NAND_FORMA}; fi
     U=${HDS_UBI_TOOL}
     L=${HDS_UBI_RULES}
     r=${IMAGE_ROOTFS}

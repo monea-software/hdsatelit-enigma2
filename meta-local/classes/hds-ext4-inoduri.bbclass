@@ -12,7 +12,8 @@
 # copieze in do_image_<tip>. Valoarea citita are deja :append-urile (ale masinii si hds_marcaj_model_zip din reteta), deci
 # :append-ul se goleste dupa ce e pus in valoare, ca sa nu intre de doua ori.
 HDS_EXT4_RAPORT_INOD ?= "16384"
-HDS_EXT4_TIPURI_RAPORT ?= "octagonemmc uclanemmc amikoemmc gigablueemmc"
+# OGS1712A: qviartemmc2 (Qviart OG 2S 4K, meta-qviart) is the same class body as octagonemmc
+HDS_EXT4_TIPURI_RAPORT ?= "octagonemmc uclanemmc amikoemmc gigablueemmc qviartemmc2"
 
 python () {
     raport = (d.getVar('HDS_EXT4_RAPORT_INOD') or '').strip()
