@@ -1,0 +1,24 @@
+From: ACD2212A <hdsatelit.com>
+Subject: [PATCH] inet_pton: no delay slots filled on SH (GCC 16.2 loses the T bit)
+
+GCC knows T = 1 after "s[j] == ':'" and makes "s += j + 1" an addc; then it moves the next comparison into the delay slot of
+that branch, and addc adds the T of the other comparison. No IPv6 address with more than one group is read any more:
+inet_pton(AF_INET6, "::ffff:127.0.0.1") and "fe80::1" return 0. OSCam, NCam and OSCam-SMOD compare every address in that form, so
+their web page answered 403 to everybody. Seen under qemu-sh4 10.2.1 and 11.1.2, with the program of the image and with this
+function alone at -Os; right with -fno-delayed-branch. Found in the whole image by oe-build/bitul_t_sh4.py.
+
+Upstream-Status: Inappropriate [compiler defect]
+Signed-off-by: ACD2212A <hdsatelit.com>
+---
+--- a/src/network/inet_pton.c
++++ b/src/network/inet_pton.c
+@@ -12,6 +12,9 @@
+ 	return -1;
+ }
+ 
++#ifdef __sh__
++__attribute__((__optimize__("no-delayed-branch")))
++#endif
+ int inet_pton(int af, const char *restrict s, void *restrict a0)
+ {
+ 	uint16_t ip[8];

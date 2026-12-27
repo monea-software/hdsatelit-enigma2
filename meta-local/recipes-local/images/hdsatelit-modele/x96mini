@@ -1,0 +1,21 @@
+# X96 mini S905W profile (CTV1912A, 19.12.2026): Android TV box (Amlogic GXL, P281 board), no tuner, started ONLY from an SD
+# card or a USB stick (machine x96mini, override amlgxlsd of OE-Alliance 6.0, class amlx3sd-images: FAT boot partition with
+# aml_autoscript, raw kernel partition, ext4 slot partition). The eMMC keeps Android: kernel_part and rootfs_part are names
+# that do not exist on the box (hdscard1/hdscard2), so no image writer finds a partition. The mainline kernel names every
+# board "amlgxlsd" in /proc/stb/info; the board is the P281 device tree (compatible amlogic,p281), the chip comes from its
+# model "Meson GXL" (HdsPazaModel.placaGx).
+format=1
+distro=hdsatelit
+model=X96 mini S905W
+machine=x96mini
+machinebuild=x96mini
+chip=gxl
+boxtype=p281
+model_id=p281
+hw=-
+partitions=-
+kernel_part=hdscard1
+kernel_kib=65536
+rootfs_part=hdscard2
+confirmat=nu
+familie=amlogic-gx

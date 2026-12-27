@@ -1,0 +1,91 @@
+From: HD Satelit <contact@hdsatelit.com>
+Date: Wed, 23 Dec 2026 04:40:00 +0200
+Subject: [PATCH] v4l2codecs: tell downstream about interlaced video
+
+The interlace mode was written in the info of the output state after its caps
+were made, so the caps said "progressive", and the buffers of the H.264 and
+MPEG-2 decoders did not carry the INTERLACED and TFF flags the base classes put
+on the picture. A sink that shows fields (or deinterlaces) had no way to know.
+
+Upstream-Status: Pending
+Signed-off-by: HD Satelit <contact@hdsatelit.com>
+---
+--- a/sys/v4l2codecs/gstv4l2codech264dec.c
++++ b/sys/v4l2codecs/gstv4l2codech264dec.c
+@@ -418,7 +418,8 @@
+       h264dec->input_state);
+ 
+   if (self->interlaced)
+-    self->output_state->info.interlace_mode = GST_VIDEO_INTERLACE_MODE_MIXED;
++    gst_v4l2_decoder_set_interlace_mode (self->output_state,
++        GST_VIDEO_INTERLACE_MODE_MIXED);
+ 
+   if (GST_VIDEO_DECODER_CLASS (parent_class)->negotiate (decoder)) {
+     if (self->streaming)
+@@ -1155,6 +1156,8 @@
+   if (self->copy_frames)
+     gst_v4l2_codec_h264_dec_copy_output_buffer (self, frame);
+ 
++  GST_BUFFER_FLAG_SET (frame->output_buffer, picture->buffer_flags);
++
+   gst_h264_picture_unref (picture);
+ 
+   return gst_video_decoder_finish_frame (vdec, frame);
+--- a/sys/v4l2codecs/gstv4l2codecmpeg2dec.c
++++ b/sys/v4l2codecs/gstv4l2codecmpeg2dec.c
+@@ -339,8 +339,8 @@
+       &self->vinfo_drm, self->width, self->height, mpeg2dec->input_state);
+ 
+   if (self->interlaced)
+-    self->output_state->info.interlace_mode =
+-        GST_VIDEO_INTERLACE_MODE_INTERLEAVED;
++    gst_v4l2_decoder_set_interlace_mode (self->output_state,
++        GST_VIDEO_INTERLACE_MODE_INTERLEAVED);
+ 
+   if (GST_VIDEO_DECODER_CLASS (parent_class)->negotiate (decoder)) {
+     if (self->streaming)
+@@ -786,6 +786,8 @@
+   if (self->copy_frames)
+     gst_v4l2_codec_mpeg2_dec_copy_output_buffer (self, frame);
+ 
++  GST_BUFFER_FLAG_SET (frame->output_buffer, picture->buffer_flags);
++
+   gst_mpeg2_picture_unref (picture);
+ 
+   return gst_video_decoder_finish_frame (vdec, frame);
+--- a/sys/v4l2codecs/gstv4l2decoder.c
++++ b/sys/v4l2codecs/gstv4l2decoder.c
+@@ -778,6 +778,21 @@
+   return state;
+ }
+ 
++/* The caps of the state are already made from its info, so a later change of the
++ * interlace mode has to reach both, or downstream sees progressive video. */
++void
++gst_v4l2_decoder_set_interlace_mode (GstVideoCodecState * state,
++    GstVideoInterlaceMode mode)
++{
++  state->info.interlace_mode = mode;
++
++  if (state->caps) {
++    state->caps = gst_caps_make_writable (state->caps);
++    gst_caps_set_simple (state->caps, "interlace-mode", G_TYPE_STRING,
++        gst_video_interlace_mode_to_string (mode), NULL);
++  }
++}
++
+ gint
+ gst_v4l2_decoder_request_buffers (GstV4l2Decoder * self,
+     GstPadDirection direction, guint num_buffers)
+--- a/sys/v4l2codecs/gstv4l2decoder.h
++++ b/sys/v4l2codecs/gstv4l2decoder.h
+@@ -82,6 +82,9 @@
+                                                         guint height,
+                                                         GstVideoCodecState * reference);
+ 
++void              gst_v4l2_decoder_set_interlace_mode (GstVideoCodecState * state,
++                                                      GstVideoInterlaceMode mode);
++
+ gint              gst_v4l2_decoder_request_buffers (GstV4l2Decoder * self,
+                                                     GstPadDirection direction,
+                                                     guint num_buffers);
