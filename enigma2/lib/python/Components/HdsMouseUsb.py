@@ -185,8 +185,10 @@ class MouseUsb(object):
 		self.tAscunde.callback.append(self.ascunde)
 		self.tRotita = eTimer()
 		self.tRotita.callback.append(self.laRotita)
-		mapper.mouseEvent.get().append(self.anunt)
-		jurnal("pornit (mouse-ul USB se recunoaste singur, si la cald)")
+		self._tinut = False      # TST2312A: the mouse mode of the remote is on: the arrow stays on the screen
+		if mapper is not None:
+			mapper.mouseEvent.get().append(self.anunt)
+			jurnal("pornit (mouse-ul USB se recunoaste singur, si la cald)")
 
 	def _ecranCurent(self):
 		return getattr(self.session, "current_dialog", None)
@@ -279,7 +281,37 @@ class MouseUsb(object):
 				self._vizibil = True
 		except Exception as e:
 			jurnal("cursorul nu se poate arata: %r" % (e,))
-		self.tAscunde.start(ASCUNDE_MS, True)
+		if self._tinut:
+			self.tAscunde.stop()
+		else:
+			self.tAscunde.start(ASCUNDE_MS, True)
+
+	# TST2312A: the arrow moved by the "mouse" key of the remote or by a gamepad (Components/HdsMouseTelecomanda.py)
+	def _dupaMiscare(self):
+		if self._miscareLaEcran():
+			self.ascunde()
+		else:
+			self.arata()
+			self.cititor.misc()
+
+	def muta(self, dx, dy):
+		c = self.cititor
+		c.x = min(max(c.x + dx, 0), c.w - 1)
+		c.y = min(max(c.y + dy, 0), c.h - 1)
+		self._dupaMiscare()
+
+	def clic(self, buton):
+		self.cititor.pachet(0, 0, 0, buton)
+		self.cititor.pachet(0, 0, 0, 0)
+		if self._tinut:
+			self._dupaMiscare()
+
+	def tine(self, da):
+		self._tinut = bool(da)
+		if da:
+			self._dupaMiscare()
+		else:
+			self.ascunde()
 
 	def ascunde(self):
 		self.tAscunde.stop()
@@ -289,6 +321,16 @@ class MouseUsb(object):
 
 
 _MOUSE = {}
+
+
+def mouse(session):
+	"""The mouse of the receiver; without the USB one (an older binary), an arrow only for the remote and the gamepad."""
+	m = porneste(session)
+	if m is None:
+		m = _MOUSE.get("t")
+		if m is None:
+			m = _MOUSE["t"] = MouseUsb(session, None)
+	return m
 
 
 def porneste(session):

@@ -1,0 +1,18 @@
+# Profil SM1 XCONN X-CYBER (AML1312A, 13.12.2026): placa GTX Combo cu alt device tree (masina xcyber, override gtxcombo).
+# Device tree-ul X-CYBER are si compatibilul „gtmedia,gtx-combo”, deci garda de pe receptor citeste tipul nativ gtxcombo:
+# model_id si boxtype raman gtxcombo, iar numele aratat omului e cel de mai jos. Partitiile ca la GTX Combo (aceeasi clasa).
+format=1
+distro=hdsatelit
+model=XCONN X-CYBER
+machine=xcyber
+machinebuild=xcyber
+chip=sm1
+boxtype=gtxcombo
+model_id=gtxcombo
+hw=-
+partitions=-
+kernel_part=mmcblk0p9
+kernel_kib=65536
+rootfs_part=mmcblk0p10
+confirmat=nu
+familie=amlogic-sm1
