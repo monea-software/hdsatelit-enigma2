@@ -50,7 +50,7 @@ do_rootfs[depends] += "${@'tesseract:do_package_write_ipk leptonica:do_package_w
 
 # Build the driver IPKs alongside small NAND images, without installing them in flash.
 # The signed offline subset is added to the installation media during packaging.
-do_build[depends] += "${@'hdsatelit-drivere-feed:do_build' if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') and d.getVar('MACHINE') in ('vusolo2', 'vuzero', 'vusolose') else ''}"
+do_image_complete[depends] += "${@'hdsatelit-drivere-feed:do_build' if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') and d.getVar('MACHINE') in ('vusolo2', 'vuzero', 'vusolose') else ''}"
 # LMB1: numai modelele cu flash mic au mai putine limbi. Pe cele mari continutul
 # ramane acelasi, dar si nativele au pachete proprii, dezinstalabile separat.
 IMAGE_INSTALL:append = "${@' ' + ' '.join('enigma2-hdsatelit-po-' + l for l in (d.getVar('HDS_LIMBI_NATIVE') or '').split()) if 'hdsflashmic' not in (d.getVar('OVERRIDES') or '').split(':') else ''}"

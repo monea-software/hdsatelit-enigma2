@@ -85,55 +85,31 @@ def _sha(path):
     return digest.hexdigest()
 
 USB_O_DATA = True
-MASINI = ('u57', 'u53', 'viper4kv20')
+MASINI = ('u57', 'viper4kv20')
 
 def _placa(root):
     data = _text(root, 'etc/hdsatelit-model')
     m = re.search(r'(?m)^machine=([a-z0-9]+)\s*$', data)
     return m[1] if m else ''
 
-def _model(root):
-    """The commercial model: the rules of the image, otherwise the network name, which the user may change."""
-    build = re.findall(r'(?m)^machinebuild=(\S+)', _text(root, 'etc/hdsatelit-model'))
-    return build[0] if build else _text(root, 'etc/hostname').strip()
-
-def _partitie(root, nume):
-    """mmcblk0pN of this name, when the memory really has it (the last ones may not fit), or ''. Also read by the check before init,
-    which has only this file."""
-    m = re.search(r'\bblkdevparts=(mmcblk[0-9]+):(\S+)', _text(root, 'proc/cmdline'))
-    names = re.findall(r'\(([A-Za-z0-9_]+)\)', m[2]) if m else []
-    part = '%sp%d' % (m[1], names.index(nume) + 1) if nume in names else ''
-    return part if part and re.search(r'(?m)\s%s$' % part, _text(root, 'proc/partitions')) else ''
-
-def _din_loc(root):
-    """The system runs from a place of the memory (linuxrootfsN), as its initramfs mounts it: not in the command line, only as the
-    root of the last mount on /. A guest of the stick is not one."""
-    rez = False
-    for line in _text(root, 'proc/self/mountinfo', 1048576).splitlines():
-        a, _sep, b = line.partition(' - ')
-        a, b = a.split(), b.split()
-        if len(a) >= 5 and len(b) >= 2 and a[4] == '/' and b[0] != 'rootfs':
-            rez = a[3] != '/' and not b[1].startswith('/dev/sd')
-    return rez
-
 def disponibil(radacina=None):
-    # A u57 is sold under many names. The memory decides: with places of its own, the images go there (KXV2012A). An image at the root
-    # of the memory cannot make places without moving itself, so there the stick stays, as in 0.8.0.
+    # u57 is also sold as V30 and under unrelated brand names.
     if _placa(radacina) not in MASINI:
         return False
-    cmd = _text(radacina, 'proc/cmdline')
-    if '(bootoptions)' in cmd or 'rootsubdir=' in cmd or 'kexec=1' in cmd:
+    build = re.findall(r'(?m)^machinebuild=(\S+)', _text(radacina, 'etc/hdsatelit-model'))
+    if (build or [_text(radacina, 'etc/hostname').strip()]) != ['viper4kv20']:
         return False
-    # Without a readable table, a partition after the systems of a u57 may be the one with the places.
-    return not (_din_loc(radacina) and (
-        any(_partitie(radacina, n) for n in ('others', 'startup', 'other2')) or
-        os.path.exists(_path(radacina, 'dev/block/by-name/others')) or
-        not _partitie(radacina, 'rootfs') and re.search(r'\bmmcblk0p11\b', _text(radacina, 'proc/partitions'))))
+    parts = _text(radacina, 'proc/partitions')
+    cmd = _text(radacina, 'proc/cmdline')
+    return not (re.search(r'\bmmcblk0p11\b', parts) or '(bootoptions)' in cmd or
+                'rootsubdir=' in cmd or 'kexec=1' in cmd or
+                os.path.exists(_path(radacina, 'dev/block/by-name/others')))
 
 def _identitate(host, dosar):
     placa = _placa(host)
-    nume = _model(host)
-    if not disponibil(host) or not re.fullmatch('[a-z0-9_-]+', nume) or _text(dosar,'etc/hostname').strip() != nume:
+    nume = _text(host,'etc/hostname').strip()
+    if not disponibil(host) or not re.fullmatch('[a-z0-9_-]+', nume) or \
+            _text(dosar,'etc/hostname') != _text(host,'etc/hostname'):
         raise ValueError('identitate-model')
     data = '\n'.join(_text(dosar, p) for p in ('etc/hdsatelit-model','usr/lib/enigma.info','etc/image-version'))
     modele = re.findall(r'(?m)^(?:machine|machinebuild)=[\x22\x27]?([a-zA-Z0-9_-]+)',data)
@@ -273,7 +249,7 @@ def pregatesteImagine(dosar,radacina=None,nucleu=None):
     if placa in MASINI:
         loader = _path(dosar, 'usr/share/apploader.bin')
         if os.path.isfile(loader):
-            with open(loader,'rb') as f, open(_path(host,'dev/'+(_partitie(host,'loader') or 'mmcblk0p7')) if not radacina else
+            with open(loader,'rb') as f, open(_path(host,'dev/mmcblk0p7') if not radacina else
                     _path(host,'usr/share/apploader.bin'),'rb') as original:
                 chunk = f.read(4194304)
                 if len(chunk) != 4194304 or original.read(4194304) != chunk:
@@ -616,12 +592,11 @@ def instaleaza(sursa,loc='',setari=True,radacina=None,monteaza=None,**kwargs):
         elif kind!='zip' or file not in {z['cale'] for z in zipuri(radacina)}: raise ValueError('sursa')
         with zipfile.ZipFile(file) as archive:
             candidates=[n for n in archive.namelist() if n.endswith(('rootfs.tar.bz2','rootfs.tar.xz','rootfs.tar.gz'))]
-            model=_model(radacina)
-            dirs=((B.model(radacina).get('upd_path') or 'e2/update').strip('/'),'amiko/'+model,'dinobot/'+_placa(radacina),'dinobot/'+model,'e2/update',model)
+            model=_text(radacina,'etc/hostname').strip()
+            dirs=('amiko/'+model,'dinobot/'+_placa(radacina),'dinobot/'+model,'e2/update',model)
             valid=[n for n in candidates if posixpath.dirname(n.removeprefix('./')) in dirs and
                    posixpath.basename(n) in ('rootfs.tar.bz2','rootfs.tar.xz','rootfs.tar.gz')]
-            # Our archives have the same image in the folder of every loader.
-            if len({(archive.getinfo(n).CRC,archive.getinfo(n).file_size) for n in valid})!=1: raise ValueError('arhiva-model')
+            if len(valid)!=1: raise ValueError('arhiva-model')
             B._progres(_('Desfac imaginea pe stick.'))
             _extract(archive,valid[0],stage,B._progres)
         pregatesteImagine(stage,radacina)
