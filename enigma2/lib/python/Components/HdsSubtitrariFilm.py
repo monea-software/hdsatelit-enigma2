@@ -87,7 +87,6 @@ MAX_FILME = 500
 MAX_OCTETI_MEMORIE = 512 * 1024
 MAX_ADAUGATE = 10
 OPRIT = "oprit"
-MOTIV_FILM = "film-singura"      # RBX2212A: started by itself, in the language of the menu
 
 # ------------------------------------------------------------------ encodings
 
@@ -1301,7 +1300,7 @@ def alegeFilm(subtitrari, preferinte, limbaReceptor, niciodata=False, sursa=None
 					return (s, "memorat")
 	if niciodata:
 		return (None, "niciodata")
-	forced = forced or (lambda s: bool(s.get("forced")))
+	forced = forced or (lambda s: False)
 	for nr, pref in enumerate(tuple(preferinte or ())[:3]):
 		limba = _limbaPreferinta(L, pref, limbaReceptor)
 		if not limba:
@@ -1326,25 +1325,6 @@ def alegeFilm(subtitrari, preferinte, limbaReceptor, niciodata=False, sursa=None
 				s["index"],
 			)
 		return (sorted(candidati, key=cheie)[0], "preferinta-%d" % (nr + 1))
-	return (None, "fara-potrivire")
-
-
-def limbiAutomate(limbaMeniu, limbaSunet, tinuta=u""):
-	"""RBX2212A (Eduard 23.12.2026 18:55): the languages in which the subtitle of a film may start by itself, in order (clean).
-	limbaSunet None = unknown: a subtitle is wanted. `tinuta`: what the person chose last in a film: OPRIT = none, a language code =
-	that one first. Nothing when the film already speaks the language of the menu."""
-	if tinuta == OPRIT or not limbaMeniu or limbaSunet == limbaMeniu:
-		return ()
-	return (tinuta, limbaMeniu) if tinuta and tinuta != limbaMeniu else (limbaMeniu,)
-
-
-def alegeSingura(subtitrari, limbaMeniu, limbaSunet=None, tinuta=u"", fisierIntai=True, forced=None, L=None, rang=None):
-	"""The subtitle that starts by itself in a film: in the languages of limbiAutomate, never in another one; the whole one before one for
-	the deaf, that one before a forced one. -> (subtitle or None, MOTIV_FILM or "fara-potrivire")."""
-	for limba in limbiAutomate(limbaMeniu, limbaSunet, tinuta):
-		s, _motiv = alegeFilm(subtitrari, (limba,), limba, fisierIntai=fisierIntai, forced=forced, L=L, rang=rang)
-		if s is not None:
-			return (s, MOTIV_FILM)
 	return (None, "fara-potrivire")
 
 
@@ -1380,7 +1360,7 @@ def _t(text):
 def initConfig():
 	"""config.subtitles.hds_film_*: default encoding (also for MKV tracks that are not UTF-8), s t with cedilla -> ș ț,
 	file next to movie before track from movie, search in subfolders. Can be called any number of times."""
-	from Components.config import config, ConfigSubsection, ConfigSelection, ConfigText, ConfigYesNo
+	from Components.config import config, ConfigSubsection, ConfigSelection, ConfigYesNo
 	if "subtitles" not in config.content.items:     # hasattr does not work: a missing subsection gives KeyError.
 		config.subtitles = ConfigSubsection()
 	s = config.subtitles
@@ -1392,10 +1372,6 @@ def initConfig():
 	s.hds_film_virgula = ConfigYesNo(default=True)
 	s.hds_film_fisier_intai = ConfigYesNo(default=True)
 	s.hds_film_subdosare = ConfigYesNo(default=True)
-	# RBX2212A: in films only, the subtitle in the language of the menu starts by itself (channels: never, 13.11.2026); hds_film_tinuta =
-	# what the person chose last in a film ("" nothing, OPRIT, or a language code), without a row on the screen
-	s.hds_film_singura = ConfigYesNo(default=True)
-	s.hds_film_tinuta = ConfigText(default="", fixed_size=False)
 	return s
 
 
@@ -1887,51 +1863,6 @@ def _bate():
 
 # ------------------------------------------------------------------ automatic selection and memory (from HdsPisteLimbi)
 
-def singura(lista, limbaReceptor, service=None, forced=None, rang=None, sunet=None):
-	"""alegeSingura with the settings of the receiver, for the running film: also for one played from a plain address (portal, VOD), which has
-	no file here (HdsPisteLimbi.aplicaSubtitrare)."""
-	try:
-		s = initConfig()
-		L = _limbi()
-		if L is None or not s.hds_film_singura.value:
-			return (None, "fara-potrivire")
-		if sunet is None and service is not None:
-			sunet = _limbaSunetului(service, L)
-		return alegeSingura(lista, L.limbaCanonica(limbaReceptor), sunet, s.hds_film_tinuta.value, bool(s.hds_film_fisier_intai.value),
-			forced, L, rang)
-	except Exception as e:
-		print("[HdsSubtitrariFilm] subtitrarea care porneste singura: %s" % type(e).__name__)
-		return (None, "fara-potrivire")
-
-
-def tineMinteLimba(tuplu):
-	"""The person started a subtitle in a film, or stopped it (None): the next films follow."""
-	L = _limbi()
-	if L is None:
-		return
-	if tuplu:
-		limbi = L.limbiDinText(tuplu[4]) if len(tuplu) > 4 else []
-		if not limbi:
-			return        # a track without a language says nothing about the next film
-		valoare = limbi[0]
-	else:
-		valoare = OPRIT
-	s = initConfig()
-	if s.hds_film_tinuta.value != valoare:
-		s.hds_film_tinuta.value = valoare
-		s.hds_film_tinuta.save()
-		from Components.config import configfile
-		configfile.save()
-
-
-def esteAdresaDeFilm(cale):
-	"""A film played from an ordinary address (portal, VOD, home server): the address ends like a film file (clean)."""
-	c = (cale or u"").strip().lower().replace("%3a", ":")
-	if not c.startswith(("http://", "https://")):
-		return False
-	return os.path.splitext(c.split("?", 1)[0].split("#", 1)[0])[1] in EXTENSII_FILM
-
-
 def _limbaSunetului(service, L):
 	try:
 		piste, curenta = L.pisteAudio(service)
@@ -1953,7 +1884,7 @@ def alege(lista, preferinte, limbaReceptor, niciodata, session=None):
 
 	def forced(s):
 		i = s["pid"] - INDEX_FISIER
-		return bool(s.get("forced")) or (s["fel"] == "fisier" and 0 <= i < len(fisiere) and bool(fisiere[i].get("forced")))
+		return s["fel"] == "fisier" and 0 <= i < len(fisiere) and bool(fisiere[i].get("forced"))
 	def rang(s):
 		i = s["pid"] - INDEX_FISIER
 		return rangFisier(fisiere[i]) if s["fel"] == "fisier" and 0 <= i < len(fisiere) else 1
@@ -1961,9 +1892,7 @@ def alege(lista, preferinte, limbaReceptor, niciodata, session=None):
 	sunet = _limbaSunetului(service, L) if L is not None else None
 	ales, motiv = alegeFilm(lista, preferinte, limbaReceptor, niciodata, sursa, fisierIntai, forced, sunet, L, rang)
 	if ales is None and motiv == "fara-potrivire" and lista:
-		ales, motiv = singura(lista, limbaReceptor, forced=forced, rang=rang, sunet=sunet)
-		if ales is None:
-			return _pentruTraducere(lista, sunet)
+		return _pentruTraducere(lista, sunet)
 	return ales, motiv
 
 
@@ -1985,10 +1914,6 @@ def _pentruTraducere(lista, sunet):
 
 def noteazaAlegere(session, tuplu):
 	"""User chose a subtitle (tuple) or "No subtitles" (None) for playing movie: remembered on movie."""
-	try:
-		tineMinteLimba(tuplu)
-	except Exception as e:
-		print("[HdsSubtitrariFilm] limba aleasa: %s" % type(e).__name__)
 	f = _filmCurent()
 	if f is None or not f.cheie:
 		return False

@@ -89,3 +89,8 @@ PR:append:u571 = ".1"
 # DTU1812A: og2s4k is in HDS_XBOX_MASINI now and the package also asks kernel-module-tda18250 there; a new PR, so a
 # receiver that got the feed-only r5 of OGS1712A upgrades to it.
 PR:append:og2s4k = ".1"
+# Hitube 4K: the same private stack, and a kernel without DVB_USB. The firmware is for the feed only: the image and hds-tunere-usb.inc stay
+# as they are. No claim that a USB tuner works there.
+COMPATIBLE_MACHINE:u55 = "^u55$"
+RDEPENDS:${PN}:u55 = "linux-firmware-dib0700 firmware-mn8847x"
+PR:append:u55 = ".1"

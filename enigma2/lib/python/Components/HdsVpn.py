@@ -6206,8 +6206,7 @@ def listePentruPanou():
 		except OSError:
 			pass
 	# Bound the wait for a direct installation. Never refresh unrelated feeds.
-	from Components.HdsPachete import cu_lista
-	cod, _text = cu_lista([PROGRAM_OPKG, "-f", CALE_CONF_EXTENSII, "update"], lambda a: _ruleaza(a, 15), RADACINA or "/")         # COR2412A
+	cod, _text = _ruleaza([PROGRAM_OPKG, "-f", CALE_CONF_EXTENSII, "update"], 15)
 	if cod:
 		jurnal("VPN panel: opkg update %s" % cod)
 		curataConfExtensiiRamas()
@@ -6240,9 +6239,7 @@ def instaleaza(fel):
 		cod, _t = _ruleaza([PROGRAM_OPKG] + _argumenteUpdate(RADACINA or "/"), TIMP_OPKG_UPDATE_S, iesire)
 		if cod != 0:
 			jurnal("opkg update: cod %s" % cod)
-		from Components.HdsPachete import cu_lista
-		cod, _t = cu_lista([PROGRAM_OPKG, "install", "--no-install-recommends"] + nume, lambda a: _ruleaza(a, TIMP_OPKG_INSTALL_S, iesire),
-			RADACINA or "/")         # COR2412A
+		cod, _t = _ruleaza([PROGRAM_OPKG, "install", "--no-install-recommends"] + nume, TIMP_OPKG_INSTALL_S, iesire)
 	finally:
 		if iesire is not None:
 			iesire.close()
