@@ -1501,6 +1501,13 @@ def motivEcran(ecran, element, cautaPanou, dosar=None, detaliu=None):
 				lipsa += l
 				if w.attrib.get("render") == "Listbox":
 					return "componente", sorted(set(l))
+	# A playlist from another release can require extra colour keys. Use
+	# the plugin's own layout only when this specific screen cannot supply them.
+	if ecran.__class__.__module__ == "Plugins.Extensions.IPTVPlayer.components.iptvplayerwidget" and (
+			getattr(ecran, "skin", None) or getattr(ecran, "parsedSkin", None) is not None):
+		missing = sorted(k for k in nume | surse if k.startswith("key_") and k.endswith("_ext") and k not in ecran)
+		if missing:
+			return "componente", missing
 	# API1 (0.8.0): a screen that provides the same list under two names (hdsListeEchivalente, for example SkinSelector: SkinList and skins)
 	# is good when the skin has either of them
 	alternative = {}

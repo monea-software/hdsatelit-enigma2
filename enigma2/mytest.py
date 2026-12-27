@@ -1592,6 +1592,16 @@ def _hdsPregatestePornirea():
 			Screens.Standby.quitMainloop(*result)
 			return
 
+		if not screensToRun:
+			# AS2214: InfoBar, the last one, was closed without a result by keys pressed while it was starting; with nothing left to open the interface
+			# ended (IndexError). It is opened again, three times at most: something that closes it every time ends in a restart, as before.
+			session.hdsBaraRedeschisa = getattr(session, "hdsBaraRedeschisa", 0) + 1
+			print("[mytest] InfoBar closed without a result: opened again (%d)" % session.hdsBaraRedeschisa)
+			if session.hdsBaraRedeschisa > 3:
+				Screens.Standby.quitMainloop(3)
+				return
+			screensToRun = [(100, Screens.InfoBar.InfoBar)]
+
 		screen = screensToRun[0][1]
 		args = screensToRun[0][2:]
 

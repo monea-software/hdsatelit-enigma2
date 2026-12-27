@@ -128,13 +128,30 @@ def aplica(radacina='/', dosar=DOSAR):
     d = os.path.join(radacina, dosar.lstrip('/'))
     with open(os.path.join(d, 'tabel.json'), encoding='utf-8') as f:
         tabel = json.load(f)
+    refuz = os.path.join(d, 'refuzata')
     de_pus, de_sters, dosare = [], [], set()
     for x in tabel['fisiere']:
         cale = os.path.join(radacina, x['cale'])
         x = alege(cale, x)
         nou = x.get('nou')
         fel, stare = felul(cale, x)
+        if fel is None and cale.endswith('.py') and nou and 'pyc' in nou and os.path.isfile(cale) and not os.path.islink(cale):
+            # A support edit may have preserved the original source alongside it.
+            # Only a known original authorizes the normal verified replacement.
+            backup = cale + '.hds-vechi'
+            if os.path.isfile(backup) and not os.path.islink(backup):
+                original = citeste(backup)
+                if original and hashlib.sha256(original).hexdigest() in [s.get('py') for s in stari(x)]:
+                    fel, stare = 'surse', 'vechi'
         if fel is None:
+            # The update screen reads this marker on the next search.
+            reason = (os.path.basename(cale) + '\n').encode('utf-8')
+            if citeste(refuz) != reason:
+                try:
+                    scrie(reason, refuz, 0o644)
+                    os.replace(refuz + '.hds-cor', refuz)
+                except OSError:
+                    pass
             jurnal('%s: nimic schimbat, /%s e %s' % (tabel['nume'], x['cale'], stare))
             return None
         if stare == 'nou':
@@ -178,6 +195,10 @@ def aplica(radacina='/', dosar=DOSAR):
                 os.close(fd)
         except OSError:
             pass
+    try:
+        os.unlink(refuz)
+    except OSError:
+        pass
     jurnal('%s: %s' % (tabel['nume'], 'pusa, %d fisiere' % (len(de_pus) + len(de_sters)) if de_pus or de_sters else 'era deja pusa'))
     return True
 

@@ -41,8 +41,3 @@ kernel_part=mmcblk0p26
 kernel_kib=16384
 rootfs_part=mmcblk0p30
 confirmat=nu
-# GRD2612C (26.12.2026): MODEL= of other receivers, seen on real boards (runda-0013/STADIU-GRD082.md, STADIU-GRD2612C.md): on them the image does
-# not start the board program (app_init), and the interface shows only the message of the guard. 32 of 32 reports of real DUAL 4K
-# receivers say MODEL=dual and have the tuners M1502A and AVL6762. A board that says nothing starts as before.
-# gx1133 = the tuner of the Spider X 4K, seen when this image runs there as a NeoBoot guest (report 947216, 16.12.2026)
-alta_placa=sf8008,sf8008m,ustym4kpro,gbtrio4k,viper4k,og2s4k,gx1133

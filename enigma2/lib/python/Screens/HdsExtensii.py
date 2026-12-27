@@ -2230,7 +2230,11 @@ class HdsExtensii(Screen, HelpableScreen):
 		if fel == 'plugin':
 			self._pornestePlugin(obj)
 		elif fel == 'indisponibil':
-			self._arataMotiv(obj)
+			v = L.variantaDinFeed(self.catalog, obj, extra)
+			if v is not None:
+				self._planInstalare(v)
+			else:
+				self._arataMotiv(obj)
 		elif fel == 'pachet':
 			if getattr(obj, 'plugin_lipsa', False) and not obj.se_poate_instala:
 				self._deschideFila('fisiere')

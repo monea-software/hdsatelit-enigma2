@@ -706,6 +706,34 @@ def descriptoriiPluginului(plugin, plugins=None):
 	return [x for x in toti if x == plugin] + [x for x in toti if not x == plugin]
 
 
+def variantaE2iPlayer(catalog, e):
+	# The plugin directory is IPTVPlayer. The reported owner can be a helper
+	# such as python3-e2icjson, which cannot restore the application itself.
+	kind = e.get('fel')
+	message = e.get('mesaj') or ''
+	module = e.get('modul') or ''
+	if not (kind in ('alt_python', 'fara_plugins') or
+			kind == 'incompatibil' and 'Python' in message or
+			kind == 'import' and (module == 'Plugins.Extensions.IPTVPlayer.components' or
+				module.startswith('Plugins.Extensions.IPTVPlayer.components.') or
+				"Missing parentheses in call to 'print'" in message)):
+		return None
+	p = catalog.pachete.get('enigma2-plugin-extensions-e2iplayer')
+	if p is None or not p.disponibil or p.python2 or not dinFeedulExtern(catalog, p):
+		return None
+	from copy import copy
+	v = copy(p)
+	if v.versiune_instalata:
+		v.stare_instalare = 'missing-files'
+	return v
+
+
+def variantaDinFeed(catalog, e, p=None):
+	if (e or {}).get('nume') == 'IPTVPlayer' and posixpath.normpath(e.get('path') or '').endswith('/Extensions/IPTVPlayer'):
+		return variantaE2iPlayer(catalog, e)
+	return None
+
+
 def indisponibile(plugins):
 	"""What is on the receiver and cannot be opened now, with the reason (PluginComponent.indisponibile)"""
 	f = getattr(plugins, 'indisponibile', None)
@@ -1793,7 +1821,11 @@ def detalii(catalog, fel, obj, extra):
 		d['etichete'] = [a for a, b in rand if b]
 		d['valori'] = [b for a, b in rand if b]
 		d['descriere'] = chr(10).join(x for x in (obj['mesaj'], obj.get('sugestie')) if x)
-		ind = [_t('OK repornește interfața acum') if obj['fel'] == 'repornire' else _t('OK arată motivul')]
+		v = variantaDinFeed(catalog, obj, p)
+		if v is not None:
+			ind = [_t('OK reinstalează') if v.incomplet else _t('OK instalează')]
+		else:
+			ind = [_t('OK repornește interfața acum') if obj['fel'] == 'repornire' else _t('OK arată motivul')]
 		if p is not None and p.se_poate_sterge:
 			ind.append(_t('Roșu șterge'))
 		d['indiciu'] = ' · '.join(ind)

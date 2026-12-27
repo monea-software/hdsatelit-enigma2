@@ -203,6 +203,79 @@
     }
   }
 
+// Mirror: the current service comes with the OSD, including on 0.8.2.
+  // Never send its private path to a web API, the console or the log.
+    function fluxDirect(ref){
+    var a = String(ref || "").split(":"), url, s;
+    if(!/^(1|4097|5001|5002|8193)$/.test(a[0]) || a[1] !== "0" || a[2] === "2" || !a[10]){ return ""; }
+    s = a[10].replace(/%3a/ig, ":");
+    if(s.length > 4096 || !/^https?:\/\//i.test(s) || /[\\\s|\x00-\x1f\x7f#]|%0[ad]|%7c/i.test(s)){ return ""; }
+    try { url = new URL(s); } catch(ignore){ return ""; }
+    if(!url.hostname || url.username || url.password || !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(url.hostname) ||
+      /(^|\.)(local|localdomain|localhost|home|invalid|lan|internal|onion|arpa)\.?$/i.test(url.hostname)){ return ""; }
+    if(!/\.(m3u8|mp4)(?:$|\/)/i.test(url.pathname)){ return ""; }
+    return url.href;
+  }
+  function videoDirect(player, video, getState, say, notice, muted, failed){
+    var job = null, resumeReceiver = false;
+    function stop(){
+      var old = job; resumeReceiver = false;
+      if(!old){ return; }
+      job = null;
+      clearTimeout(old.timeout);
+      video.removeEventListener("playing", old.ready);
+      video.removeEventListener("error", old.error);
+      video.removeEventListener("ended", old.error);
+      video.pause(); video.removeAttribute("src"); video.load();
+      player.felJucator = "";
+    }
+    function start(ref){
+      var src = fluxDirect(ref), old = job;
+      if(old && old.ref === ref){ return true; }
+      stop();
+      if(!src){ return false; }
+      player.opreste(true);
+      var mine = job = {ref:ref};
+      player.mesaj("");
+      function valid(){ return job === mine; }
+      function error(){
+        if(!valid()){ return; }
+        stop(); resumeReceiver = true; failed();
+      }
+      function ready(){
+        if(valid()){ clearTimeout(mine.timeout); say(""); }
+      }
+      mine.ready = ready; mine.error = error;
+      mine.timeout = setTimeout(error, 16000);
+      notice();
+      getState().then(function(s){
+        if(!valid()){ return; }
+        if(!s || !s.result || !s.permis || s.in_standby){ error(); return; }
+        player.felJucator = "direct";
+        video.addEventListener("playing", ready);
+        video.addEventListener("error", error);
+        video.addEventListener("ended", error);
+        video.playbackRate = 1;
+        video.src = src;
+        var play = video.play();
+        if(play && play.catch){ play.catch(function(e){
+          if(!valid()){ return; }
+          if(e && e.name === "NotAllowedError"){ muted(); }
+          else { error(); }
+        }); }
+      }).catch(error);
+      return true;
+    }
+    return {start:start, stop:stop, active:function(){return !!job || resumeReceiver;}};
+  }
+  var direct = null;
+  if(!nativ && /Tizen|Web0S|webOS|SMART-TV/i.test(ua)){
+    direct = videoDirect(p, v, function(){ return window.cerere("/api/tv-state"); },
+      scrieNota, function(){ p.mesaj(HdsPlayer.tx("se_porneste")); },
+      function(){ pornesteMut(function(){ v.play().catch(function(){}); }); },
+      function(){ p.mesaj(tx("fara_imagine"), true, function(){ if(!doarme && direct){ direct.start(serviciu); } }); });
+  }
+
   // THE RESERVE: the picture starts with about half a second in hand, so that a channel comes quickly, and any later piece of the
   // stream stops it for a moment (0.3 s once in 75 s on a TCL, 1.5 s another time). It is played 3% slower until REZERVA_S are in
   // hand, and 3% faster when the picture fell behind; nobody hears it, and nothing is jumped over
@@ -228,11 +301,11 @@
   setInterval(function(){
     var a = p.ultimaStare && p.ultimaStare.a_mea;
     if(!p.pornit || p.felJucator !== "mse" || !p.jucator || v.readyState > 0 || !(a && a.video_pachete > 0 && a.pmt_citit) || p._seDecripteaza){ faraDate = 0; return; }
-    if(++faraDate >= 5){ faraDate = 0; refaceri++; j("nothing in the player after 5 s, made again; ns" + v.networkState + (v.error ? " " + v.error.message : "")); p._jucator(); }
+    if(++faraDate >= 5){ faraDate = 0; refaceri++; j("nothing in the player after 5 s, made again; ns" + v.networkState + (v.error ? " " + v.error.code : "")); p._jucator(); }
   }, 1000);
 
   ["loadstart", "loadedmetadata", "loadeddata", "canplay", "playing", "waiting", "stalled", "error", "emptied", "pause", "abort"].forEach(function(n){
-    v.addEventListener(n, function(){ j("video " + n + " rs" + v.readyState + (n === "error" && v.error ? " " + v.error.code + " " + v.error.message : "")); });
+    v.addEventListener(n, function(){ j("video " + n + " rs" + v.readyState + (n === "error" && v.error ? " " + v.error.code : "")); });
   });
   var jucatorul = p._jucator;
   p._jucator = function(){ j("player" + (document.hidden ? " (page hidden)" : "")); return jucatorul.apply(p, arguments); };
@@ -291,7 +364,7 @@
     // of the change: its first piece came, its end, how long it was unpacked and drawn (ms), the pieces, the last key
     masuri.desen.push([o.la, t0, o.dez, performance.now() - t0, o.img.length, tastaLa].map(Math.round));
     if(masuri.desen.length > 200){ masuri.desen.shift(); }
-    if(o.img.length && tastaAsteapta){ masuri.taste.push(Math.round(performance.now() - tastaAsteapta)); tastaAsteapta = 0; if(masuri.taste.length > 500){ masuri.taste.shift(); } }
+    if(o.img.length && tastaAsteapta && o.la >= tastaAsteapta){ masuri.taste.push(Math.round(performance.now() - tastaAsteapta)); tastaAsteapta = 0; if(masuri.taste.length > 500){ masuri.taste.shift(); } }
   }
   function strange(){
     if(!schimb){
@@ -347,7 +420,15 @@
     if(d.t !== undefined){ deLaTasta = d.t; }
     if(d.l && d.f !== FORMA){ altaForma = true; setTimeout(function(){ location.reload(); }, 3000); return; }
     if(d.l){ schimb = null; strange().marime = [d.l, d.h]; legat = true; anulatNota(); }       // the whole layer follows
-    if(d.r !== undefined && d.r !== serviciu){ serviciu = d.r; if(nativ && doarme === false){ if(serviciu){ nativ.play(serviciu); } else { nativ.stop(); } } }
+    if(d.r !== undefined && d.r !== serviciu){
+      serviciu = d.r;
+      if(nativ && doarme === false){ if(serviciu){ nativ.play(serviciu); } else { nativ.stop(); } }
+      if(direct && doarme === false && !d.s){
+        var eraDirect = direct.active();
+        clearTimeout(ceasReia);
+        if(!direct.start(serviciu) && eraDirect){ p.porneste("", "", true); }
+      }
+    }
     if(d.s !== undefined){ laStandby(!!d.s); }
     if(d.v !== undefined){ strange().fer = d.v; }
     if(d.gata){ gataSchimb(); }
@@ -360,11 +441,13 @@
     doarme = da;
     clearTimeout(ceasDoarme);
     if(da){
+      if(direct){ direct.stop(); }
+      asteptate = [];
       p.opreste(true);
       ceasDoarme = setTimeout(function(){ scrieNota(tx("standby")); }, 4000);
     } else {
       scrieNota("");
-      p.porneste("", "", true);
+      if(!direct || !direct.start(serviciu)){ p.porneste("", "", true); }
     }
   }
   setTimeout(function(){ if(doarme === null){ laStandby(false); } }, 4000);        // no word about it: start anyway
@@ -432,20 +515,35 @@
   }
 
   // ------------------------------------------------------------ the keys
-  var inDrum = false, urmatoarea = 0, ultima = 0;
+  // A second press in the same direction need not wait for an HTTP round trip.
+  // Never let OK, Back or a reversed direction overtake a pending move.
+  var inDrum = 0, directie = 0, asteptate = [], ultima = 0;
   function trimite(cod){
     if(doarme){
       if(cod === OK){ window.cerere("/api/ecran-trezeste", "POST").catch(function(){}); }
       return;
     }
-    if(inDrum){ urmatoarea = cod; return; }        // the last one waits; the ones between are repeats of a held key
-    inDrum = true; masuri.primite.push([Math.round(performance.now()), "trimis", cod]);
+    var sageata = cod === SUS || cod === JOS || cod === DREAPTA || cod === STANGA;
+    if(asteptate.length || (inDrum && (!sageata || directie !== cod || inDrum >= 2))){
+      if(asteptate.length < 8){ asteptate.push([cod,performance.now()]); }
+      return;
+    }
+    directie = cod;
+    inDrum++;
+    masuri.primite.push([Math.round(performance.now()), "trimis", cod]);
     tastaAsteapta = tastaLa = performance.now(); deLaTasta = 0;
-    window.cerere("/api/remotecontrol?command=" + cod, "POST").catch(function(){}).then(function(){
-      inDrum = false;
-      if(urmatoarea){ var c = urmatoarea; urmatoarea = 0; trimite(c); }
+    var trimisa = tastaLa;
+    window.cerere("/api/remotecontrol?command=" + cod, "POST").catch(function(){ asteptate = []; }).then(function(){
+      inDrum--;
+      if(!inDrum && asteptate.length){
+        var a = asteptate.shift(), rest = asteptate; asteptate = [];
+        if(!doarme && !document.hidden && performance.now() - a[1] < 330 && performance.now() - trimisa < 600){
+          trimite(a[0]); asteptate = rest;
+        }
+      }
     });
   }
+
   function codul(e){
     var k = e.key || "";
     if(NUME[k]){ return NUME[k]; }
@@ -489,7 +587,7 @@
       plin();
       return;
     }
-    if(repetat && (performance.now() - ultima < REPETA_MS || inDrum)){ return; }
+    if(repetat && (performance.now() - ultima < REPETA_MS || inDrum || (tastaAsteapta && performance.now() - tastaAsteapta < 360))){ return; }
     ultima = performance.now();
     trimite(cod);
   }
@@ -608,7 +706,7 @@
       proba.textContent = p.felJucator + " " + v.videoWidth + "x" + v.videoHeight + " cadre " + (q.totalVideoFrames || 0) + " pierdute " + (q.droppedVideoFrames || 0) +
         (p.felJucator === "wasm" && p.jucator && p.jucator.rezumat ? (function(z){ return " s " + z.timp_s + " decodate " + z.cadre_decodate + " aruncate " + z.aruncate + "+" + z.aruncate_coada + " ms/cadru " + z.video_ms_pe_cadru + " sunet lipsa " + z.audio_goluri; })(p.jucator.rezumat()) : "") +
         "\nopriri " + opriri + " (" + Math.round(opririMs) + " ms) rezerva " + d.toFixed(2) + " s viteza " + v.playbackRate + " timp " + Math.round(v.currentTime) +
-        " | " + (document.hidden ? "ascuns " : "") + "rs" + v.readyState + " ns" + v.networkState + (refaceri ? " refacut de " + refaceri : "") + (v.paused ? " pauza" : "") + (v.muted ? " mut" : "") + (v.error ? " " + v.error.message : "") +
+        " | " + (document.hidden ? "ascuns " : "") + "rs" + v.readyState + " ns" + v.networkState + (refaceri ? " refacut de " + refaceri : "") + (v.paused ? " pauza" : "") + (v.muted ? " mut" : "") + (v.error ? " " + v.error.code : "") +
         "\ntasta-meniu ms: mijloc " + (t.length ? t[t.length >> 1] : "-") + " max " + (t.length ? t[t.length - 1] : "-") + " din " + t.length + " " + masuri.taste.slice(-8).join(" ") +
         "\n" + masuri.primite.slice(-6).map(function(x){ return x.slice(1).join(":"); }).join(" ") +
         "\n" + mod + " " + innerWidth + "x" + innerHeight + "@" + devicePixelRatio + " " + ua.slice(0, 110) + dinainte;
@@ -621,5 +719,6 @@
   window.HDS_ECRAN_STARE = {player: p, masuri: masuri, trimite: trimite, coada: function(){ return coada.length; }};
   // until the first key, but not over a whole film
   if(alei.length){ /* the application says it */ } else if(aplicatie){ arataSfat(tx("taste_app"), 9000); } else { arataSfat(tx(televizor ? "ok" : "ok_pc"), 25000); }
+  window.addEventListener("pagehide", function(){ asteptate = []; if(direct){ direct.stop(); } });
   leaga();
 })();
