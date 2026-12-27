@@ -1,6 +1,9 @@
 # Modified by moneasoftware.com and hdsatelit.com, 2026
 
 keyBindings = { }
+# TEL2312A: (context, action) -> keys bound for another device than the remote of the receiver (keyboard, old Dreambox remote): Components/
+# HdsComenziEcran.py sends keys as from the remote, so these do not count
+altDispozitiv = { }
 
 from keyids import KEYIDS
 from Components.config import config

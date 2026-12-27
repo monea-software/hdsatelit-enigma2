@@ -58,6 +58,15 @@ TAMPON_MAX = 16 * 1024 * 1024       # bytes kept at most for a live stream: read
 SCRIERE_MAX = 512 * 1024            # how much is written to the player at once (iaTot)
 PREUMPLERE_OCTETI = 4 * 1024 * 1024  # reserve for sources that send in bursts and then go silent for 2-3 s
 PREUMPLERE_S = 4.0                  # first-fill wait ceiling; end/cancel stop it immediately
+# ZAP2412A (24.12.2026): this reserve is time every zap waits for, and only some sources need it. A live stream shows by itself how much: how far
+# it falls behind its own clock (PCR) within a minute, as long as it is open (_Ceas). Remembered per source, in memory only (_urme): one that
+# goes silent for 3 s gets its 3 s from the next channel on; a steady one, or one not known yet, starts as in 0.8.0. A bad channel counts at
+# once, a good one only after MASURA_BUNA_S, and three good ones are needed to forget a bad one.
+REZERVA_NOUA = (1500 * 1024, 1.5)   # bytes, seconds: whichever comes first
+REZERVA_MIN_S = 1.5                 # no source starts with less
+REZERVA_MARJA_S = 1.0               # over the silence itself: until the first key frame the player throws away part of the reserve
+MASURA_CEAS_S = 60
+MASURA_BUNA_S = 15                  # a shorter one cannot say that the source is steady (it can say that it is not)
 TERMEN_RAPID_S = 4.0                # a normal 3 s pause should not close a good connection
 TERMEN_CITIRE_S = 10                # server goes silent: link is re-established
 REINCERCARI_CONEXIUNE = 4           # the server still counts the old connection: we try again, at PAUZA_CONEXIUNE_S
@@ -423,6 +432,79 @@ class _RitmTS:
 			self.baza = self.ultima
 
 
+class _Ceas(object):
+	"""ZAP2412A: a live TS against its own clock, as it comes from the server: `continut` = seconds of stream received so far, `urma` = how
+	far behind the clock it fell at most within a minute, that is the reserve that would have kept the picture moving."""
+	PAS_S = 0.1
+
+	def __init__(self):
+		self.t0 = self.ultim = None
+		self.pid = self.pcr0 = self.sarituri = 0
+		self.continut = self.urma = self.masurat = 0.0
+		self.maxim = self.nivel = self.minut = 0.0      # the most it was behind since the start: now, and when this minute began
+		self.gata = self.rupt = self.pauza = False
+
+	def citeste(self, b, acum, pas=PAS_S):
+		if self.gata or self.ultim is not None and acum - self.ultim < pas:
+			return
+		gasit = _RitmTS._pcr.search(b)
+		if not gasit:
+			return
+		i = gasit.start()
+		pid = ((b[i + 1] & 31) << 8) | b[i + 2]
+		pcr = int.from_bytes(b[i + 6:i + 11], "big") >> 7
+		if self.t0 is None:
+			self.t0, self.ultim, self.pid, self.pcr0 = acum, acum, pid, pcr
+			return
+		if self.pauza:
+			# the player did not read, so the relay did not either: that time is not the source's
+			self.pauza, self.rupt = False, True
+			self.t0 += acum - self.ultim
+		if not self.rupt and pid != self.pid:
+			return
+		continut = ((pcr - self.pcr0) % (1 << 33)) / 90000.
+		if self.rupt or b[i + 5] & 128 or not 0 <= continut - self.continut < 10:
+			# opened again, or another clock (joined pieces): the stream goes on from where it was, late by the time without it
+			self.sarituri += not self.rupt
+			self.gata = self.sarituri > 5           # a clock that jumps all the time says nothing
+			self.rupt = False
+			continut = self.continut
+			self.pid, self.pcr0 = pid, pcr - round(continut * 90000)
+		self.ultim = acum
+		self.continut = continut
+		self.masurat = acum - self.t0
+		self._urma(self.masurat - continut)
+		if self.masurat - self.minut > MASURA_CEAS_S:
+			self.minut, self.nivel, self.sarituri = self.masurat, self.maxim, 0
+
+	def _urma(self, cat):
+		self.maxim = max(self.maxim, cat)
+		self.urma = max(self.urma, self.maxim - self.nivel)
+
+	def tacere(self, acum):
+		"""nothing has come until now: this silence counts too, even if the person leaves the channel before it ends"""
+		if self.t0 is not None and not self.gata and not self.pauza:
+			self._urma(acum - self.t0 - self.continut)
+
+
+_urme = {}     # source -> the _Ceas of its last streams that said something about it
+
+
+def _rezerva(sursa):
+	"""(bytes, seconds of stream) to gather before the first byte, for a channel of this source."""
+	urme = [ceas.urma for ceas in list(_urme.get(sursa, ()))]
+	if not urme:
+		return REZERVA_NOUA
+	secunde = max(REZERVA_MIN_S, min(PREUMPLERE_S, max(urme) + REZERVA_MARJA_S))
+	return (TAMPON_MAX // 2 if secunde > REZERVA_NOUA[1] else REZERVA_NOUA[0]), secunde
+
+
+def _tineRezerva(sursa, ceas):
+	urme = _urme.setdefault(sursa, collections.deque(maxlen=3))
+	if ceas not in urme and (ceas.masurat >= MASURA_BUNA_S or ceas.urma > _rezerva(sursa)[1]):
+		urme.append(ceas)
+
+
 class _Masura(object):
 	"""What is known about the current stream. Writes the stream thread; reads the enigma2 thread (simple values, no lock)."""
 
@@ -438,6 +520,7 @@ class _Masura(object):
 		self.dns = False
 		self.tampon = None
 		self.ritm = None
+		self.ceas_ts = _Ceas()
 		self.preumplere = 0
 		self.trimis = False
 		self.hls = False
@@ -818,6 +901,11 @@ def _citesteViu(raspuns, tampon, legatura, tinta_fn, a, m, plecat):
 						m.ritm = _RitmTS()
 					m.ritm.citeste(b, m.ultim)
 				octeti_buni += len(b)
+				# the queue fills up when the player does not read (pause), and then nothing is read from the server either: not its silence
+				if tampon.octeti * 4 >= tampon.maxim * 3:
+					m.ceas_ts.pauza = True
+				else:
+					m.ceas_ts.citeste(b, m.ultim, _Ceas.PAS_S if m.trimis else 0)
 				if not tampon.pune(b):
 					return
 				if video.left:
@@ -831,6 +919,7 @@ def _citesteViu(raspuns, tampon, legatura, tinta_fn, a, m, plecat):
 			if legatura.inchisa or plecat():
 				return
 			m.ritm = None
+			m.ceas_ts.rupt = True
 			_jurnalReleu(m, "citire %s, fara octeti %.1f s, tampon %d B, partial %d B" %
 				(motiv, time.monotonic() - m.ultim, tampon.octeti, len(b)))
 			_inchideRaspuns(raspuns)
@@ -1270,21 +1359,28 @@ class _Cerere(BaseHTTPRequestHandler):
 		fir.daemon = True
 		fir.start()
 		rapid = recuperareRapida()
+		sursa = m.sid if m.sid != "xtream" else urlsplit(tinta_fn() or "").netloc
 		# Double the initial reserve, not the queue capacity or the reconnect timeout.
-		factor = 2 if getattr(self, "_linie_lenta", False) else 1
-		octeti, secunde = PREUMPLERE_OCTETI * factor, PREUMPLERE_S * factor
+		dublu = (PREUMPLERE_OCTETI * 2, PREUMPLERE_S * 2) if getattr(self, "_linie_lenta", False) else None
 		try:
 			inceput = time.monotonic()
 
 			def oprit():
-				m.preumplere = min(100, max(int(tampon.octeti * 100 / octeti), int((time.monotonic() - inceput) * 100 / secunde)))
-				return legatura.inchisa
-			tampon.asteapta(octeti, secunde, oprit)
+				# asked again while it waits: the channel left behind may only now show how long its silence is
+				octeti, secunde = dublu or _rezerva(sursa)
+				# a server that sends the last seconds at once has already given the reserve
+				strans = max(time.monotonic() - inceput, m.ceas_ts.continut)
+				m.preumplere = min(100, max(int(tampon.octeti * 100 / octeti), int(strans * 100 / secunde)))
+				return legatura.inchisa or m.preumplere >= 100
+			tampon.asteapta(TAMPON_MAX, PREUMPLERE_S * 2, oprit)
 			m.preumplere = 100
 			m.trimis = True
 			while not legatura.inchisa:
 				b = _iaViu(tampon, legatura, rapid)
 				if b is None:
+					# told now: the next channel may start before this one is over
+					m.ceas_ts.tacere(time.monotonic())
+					_tineRezerva(sursa, m.ceas_ts)
 					if tampon.sfarsit and not tampon.octeti:
 						break
 					continue
@@ -1293,6 +1389,9 @@ class _Cerere(BaseHTTPRequestHandler):
 			plecat.set()
 			tampon.inchide()
 			legatura.inchide()
+			if not tampon.octeti:
+				m.ceas_ts.tacere(time.monotonic())
+			_tineRezerva(sursa, m.ceas_ts)
 
 	_trimis = False
 
