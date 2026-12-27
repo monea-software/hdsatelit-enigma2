@@ -148,13 +148,6 @@ class HdsImagineOnline(Screen):
 		if getattr(self, "_inchis", True):
 			return
 		io = self.io
-		if io.faza == "model":
-			if getattr(self.session, "current_dialog", self) is self and getattr(self, "_modelAfisat", "") != io.intrebare_model:
-				from Screens.HdsPazaModel import HdsPazaModelIntrebare
-				self._modelAfisat = io.intrebare_model
-				self.session.openWithCallback(lambda da, ident=io.intrebare_model: io.raspunde_model(ident, da),
-					HdsPazaModelIntrebare, io.pas, _("Ultima confirmare"), da=_("Da, instalează acum"), implicit_da=False)
-			return
 		if self.din_meniu and not self.oferta and io.faza == "liber":
 			self.oferta = io.oferta
 		if self.lucrez_feed:

@@ -160,17 +160,6 @@ do_configure:append:sx988() {
 	grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || \
 		bbfatal "enigma2_config.h fara HAVE_HISILICON_LIBREADER pe ${MACHINE}: lipseste randul V19 din configure.ac"
 }
-# Qviart OG 2S 4K (OGS1712A, 17.12.2026; machine og2s4k): the same platform as the SF8008 (libreader: qviart-reader-og2s4k;
-# showiframe: qviart-showiframe-hisi3798mv300 is EXACTLY the SF8008 archive, sha256 8c691126...), so the same guard switched
-# off and the same check. configure.ac puts og2s4k in HAVE_HISILICON and, from the image branch ogs1712a, in
-# HAVE_HISILICON_LIBREADER.
-CXXFLAGS:append:og2s4k = " -DHDS_FARA_MEMORIE_ES=1"
-do_configure:append:og2s4k() {
-	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
-		bbfatal "enigma2_config.h without HAVE_HISILICON on ${MACHINE}: --with-boxtype=${MACHINE} did not reach configure"
-	grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || \
-		bbfatal "enigma2_config.h without HAVE_HISILICON_LIBREADER on ${MACHINE}: the og2s4k row of configure.ac is missing"
-}
 # Octagon SF8008 MINI 4K (masina sf8008m, lotul imagine-060-sf8008m): aceeasi platforma ca SF8008 (libreader,
 # showiframe care numai afiseaza un cadru), deci aceeasi paza oprita si aceeasi verificare; configure.ac pune sf8008m in
 # HAVE_HISILICON.

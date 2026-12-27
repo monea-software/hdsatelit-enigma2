@@ -50,7 +50,6 @@ MAX_CACHE = 4096
 MAX_VECINI = 32
 
 _cache = {}
-_scurte = {}      # path: bytes missing at the end (verificaIntreg), read together with _cache
 _pazit = [False]
 
 
@@ -178,117 +177,24 @@ def _legaturi(f):
 	return {"needed": [nume(k) for k in needed], "rpath": cai, "soname": nume(soname[0]) if soname else ""}
 
 
-def _lipsaLaSfarsit(f, marime):
-	"""How many bytes the file lacks for what its own program headers load; 0 when whole, or not an ELF."""
-	try:
-		f.seek(0)
-		cap = f.read(64)
-		if cap[:4] != b"\x7fELF" or cap[4] not in (1, 2) or cap[5] not in (1, 2) or len(cap) < (52 if cap[4] == 1 else 64):
-			return 0
-		o = "<" if cap[5] == 1 else ">"
-		phoff, = struct.unpack(o + "I", cap[28:32]) if cap[4] == 1 else struct.unpack(o + "Q", cap[32:40])
-		phentsize, phnum = struct.unpack(o + "HH", cap[42:46] if cap[4] == 1 else cap[54:58])
-		if not phoff or not 0 < phnum <= MAX_PH:
-			return 0
-		f.seek(phoff)
-		ph, sfarsit = f.read(phentsize * phnum), phoff + phentsize * phnum
-		for i in range(len(ph) // phentsize):
-			b = ph[i * phentsize:(i + 1) * phentsize]
-			if struct.unpack(o + "I", b[:4])[0] == PT_LOAD:
-				offset, filesz = struct.unpack(o + "I8xI", b[4:20]) if cap[4] == 1 else struct.unpack(o + "Q16xQ", b[8:40])
-				sfarsit = max(sfarsit, offset + filesz)
-		return max(0, sfarsit - marime)
-	except (struct.error, ValueError, OverflowError, OSError, IndexError, MemoryError, ZeroDivisionError):
-		return 0
-
-
-_proces = _isa = None
-_incompatibile = {}
-
-
-def _procesor(f):
-	"""Use the process ABI, including when a 32 bit process runs on a 64 bit kernel."""
-	global _proces, _isa
-	f.seek(0)
-	h = f.read(64)
-	if len(h) < 52 or h[:4] != b"\x7fELF" or h[4] not in (1, 2) or h[5] not in (1, 2):
-		return
-	if _proces is None:
-		try:
-			with open("/proc/self/exe", "rb") as exe:
-				_proces = exe.read(64)
-		except OSError:
-			_proces = b""
-	if len(_proces) < 52 or _proces[:4] != b"\x7fELF":
-		return
-	if h[4:6] != _proces[4:6] or h[18:20] != _proces[18:20]:
-		return "ELF class, byte order or machine"
-	order = "little" if h[5] == 1 else "big"
-	machine = int.from_bytes(h[18:20], order)
-	flags = 36 if h[4] == 1 else 48
-	mode = int.from_bytes(h[flags:flags + 4], order)
-	host = int.from_bytes(_proces[flags:flags + 4], order)
-	if machine == 40 and (mode & 0x600, host & 0x600) in ((0x200, 0x400), (0x400, 0x200)):
-		return "ARM float ABI"
-	if machine != 8:
-		return
-	if _isa is None:
-		_isa = ""
-		try:
-			with open("/proc/cpuinfo", encoding="ascii", errors="replace") as cpu:
-				for line in cpu:
-					if line.partition(":")[0].strip().lower() == "isa":
-						_isa = line.partition(":")[2].lower()
-						break
-		except OSError:
-			pass
-	# Release 6 is not backwards compatible. r3/r5 may share the r2 e_flags value.
-	arch = {5: (32, 1), 6: (64, 1), 7: (32, 2), 8: (64, 2), 9: (32, 6), 10: (64, 6)}.get(mode >> 28)
-	available = [(int(w), int(r)) for w, r in re.findall(r"\bmips(32|64)r([12356])\b", _isa)]
-	# the level of the running process is good by definition, whatever an old kernel lists
-	if arch and mode >> 28 != host >> 28 and available and not any(w >= arch[0] and r >= arch[1] and (r == 6) == (arch[1] == 6) for w, r in available):
-		return "MIPS%dr%d" % arch
-	if (mode ^ host) & 0x20:
-		return "MIPS O32/N32 ABI"
-
-
-def verificaIntreg(cale, nume=None):
-	"""CAD2412A: an ImportError for a module cut short on the disk (a download or a memory that ended before the file). dlopen maps the missing
-	end and the first touch is signal 7: ustym4kpro, 20.12.2026, five starts in a row down to safe mode. Whole or unknown: nothing."""
-	legaturi(cale)
-	motiv = _incompatibile.get(cale)
-	if motiv:
-		raise ImportError("%s: %s" % (cale, motiv), name=nume, path=cale)
-	lipsa = _scurte.get(cale)
-	if lipsa:
-		print("[HdsAltPython] %s nu se incarca: ii lipsesc %d octeti de la sfarsit" % (cale, lipsa))
-		raise ImportError("%s: fisier taiat, lipsesc %d octeti" % (cale, lipsa), name=nume, path=cale)
-
-
 def legaturi(cale):
 	"""legaturiDinFisier for a path, with memory (path, size, time); None also when the file cannot be read."""
 	try:
 		st = os.stat(cale)
 	except (OSError, ValueError, TypeError):
 		return None
-	cheie = (st.st_size, getattr(st, "st_mtime_ns", st.st_mtime), st.st_ino, st.st_ctime_ns)
+	cheie = (st.st_size, getattr(st, "st_mtime_ns", st.st_mtime))
 	vechi = _cache.get(cale)
 	if vechi is not None and vechi[0] == cheie:
 		return vechi[1]
-	if len(_cache) >= MAX_CACHE:
-		_cache.clear()
-		_scurte.clear()
-		_incompatibile.clear()
-	_scurte.pop(cale, None)
-	_incompatibile.pop(cale, None)
+	rez = None
 	try:
 		with open(cale, "rb") as f:
-			_incompatibile[cale] = _procesor(f)
-			f.seek(0)
 			rez = legaturiDinFisier(f)
-			_scurte[cale] = _lipsaLaSfarsit(f, st.st_size)
 	except (OSError, ValueError):
-		return None
+		rez = None
+	if len(_cache) >= MAX_CACHE:
+		_cache.clear()
 	_cache[cale] = (cheie, rez)
 	return rez
 
@@ -614,13 +520,6 @@ def dlopenPazit(dlopen):
 			e = OSError("%s: built for Python %s, this image has Python %s; not loaded" % (nume, r[0], textVersiune(ACUM)))
 			e.hdsAltPython = r[0]
 			raise e
-		if isinstance(nume, (str, bytes, os.PathLike)):
-			path = os.fsdecode(nume)
-			if "/" in path or os.sep in path:
-				try:
-					verificaIntreg(path)
-				except ImportError as exc:
-					raise OSError(str(exc)) from exc
 		return dlopen(nume, *a, **k)
 
 	pazit.hdsPazit = True
@@ -684,8 +583,6 @@ def pazeste():
 
 	def create_module(self, spec):
 		cale, nume = getattr(spec, "origin", None) or getattr(self, "path", None), getattr(spec, "name", None)
-		if cale:
-			verificaIntreg(cale, nume)
 		verificaModul(cale, nume)
 		_filtruCython()
 		try:

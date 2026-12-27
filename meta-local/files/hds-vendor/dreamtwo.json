@@ -109,13 +109,6 @@
    "sha256": "0bd88ada4488240d5123fc93418b5136715d6e955fbcb39beb82974328746dd9",
    "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/bcm4356-bt-firmware_1.0.bb",
    "srcrev": "SRCREV fixat in reteta"
-  },
-  {
-   "package": "firmware-mn8847x",
-   "kind": "layer",
-   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
-   "sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
-   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb"
   }
  ],
  "packages": {
@@ -222,13 +215,6 @@
     }
    ],
    "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
-  },
-  "firmware-mn8847x": {
-   "source_sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
-   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
-   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
-   "version": "1.0-r0.hds1",
-   "version_source": "DTU1812A 18.12.2026: allarch, aceeasi reteta si acelasi pachet ca pe dm900/sf8008 (firmware-mn8847x_1.0-r0.hds1_all.ipk din constructiile 0.8.1); masina intra in HDS_XBOX_MASINI, hdsatelit-tunere-usb il aduce in imagine"
   },
   "flash-scripts": {
    "source_sha256": "7b1bfd90db92e7f9371306b128ee42ca4131747e967cc72bc8c889fa3945370c",
@@ -728,34 +714,6 @@
    "source": "dreambox-dvb-modules_4.9-20230404r0_meson64.tar.xz:dreambox-dvb-modules_4.9-20230404r0_meson64/lib/modules/4.9/extra/stb/stb-core.ko",
    "algorithm": "sha256",
    "hash": "63746294c19a594cf92f58ed5cc2c12ea90c07b911308b04bc352bfbcde31dbe"
-  },
-  {
-   "path": "/lib/firmware/dvb-demod-mn88472-02.fw",
-   "package": "firmware-mn8847x",
-   "source": "mn8847x.zip:dvb-demod-mn88472-02.fw",
-   "algorithm": "sha256",
-   "hash": "7c5f7cd2675d0c69cae61bc4f0a442d9a0f7907fdc16fbd4c2ca34ab6c8cb94e"
-  },
-  {
-   "path": "/lib/firmware/dvb-demod-mn88473-01.fw",
-   "package": "firmware-mn8847x",
-   "source": "mn8847x.zip:mn88473.fw",
-   "algorithm": "sha256",
-   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
-  },
-  {
-   "path": "/lib/firmware/mn88472.fw",
-   "package": "firmware-mn8847x",
-   "source": "mn8847x.zip:mn88472.fw",
-   "algorithm": "sha256",
-   "hash": "42845f794903eed6a4fd2c5628655dd258cac1c99cc9ba83af5f0adb575d9e19"
-  },
-  {
-   "path": "/lib/firmware/mn88473.fw",
-   "package": "firmware-mn8847x",
-   "source": "mn8847x.zip:mn88473.fw",
-   "algorithm": "sha256",
-   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
   },
   {
    "path": "/usr/sbin/flash-fsbl",
