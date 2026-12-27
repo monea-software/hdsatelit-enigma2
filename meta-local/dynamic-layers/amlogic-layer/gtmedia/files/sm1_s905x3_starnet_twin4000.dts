@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+// Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+// STARNET Twin 4000 / 4000 Twin Plus (Amlogic S905X3, 4 GB): a GT Media GT Combo C20 board. Written by HD Satelit
+// (TWF1712A, 17.12.2026) as a difference over the GT Combo device tree of the OE-A kernel (oe-alliance-kernels/
+// linux-amlogic, the same CE-NO 5.15.196 code). The board values come from the device tree the receiver runs today
+// (sent by its maker, read as data): it is the public GT Combo tree of CoreELEC 22.0 beta2 with the model
+// "STARNET Twin 4000", 4 GB of memory, the STARNET names on HDMI and CEC and no antenna supply pin.
+// As GT Combo: the CPU tables, CEC, the LED, the card reader node, the remote keys (from the included dts).
+// Unlike GT Combo: only the M88RS6060 satellite tuner is fitted (no M88TC6800 cable/terrestrial tuner and no antenna
+// supply), an 11-digit VFD instead of the tm1637 display, 4 GB, the STARNET names, the STARNET power key and the
+// SM1 reference CPU supply table (TWN1912A).
+// The compatible keeps "gtmedia,gt-combo": the kernel drivers of the board (/proc/stb/info, the misc partition name,
+// the Sony antenna line) look for it; "starnet,twin4000" and the model let the model guard tell the two boards apart.
+#include "sm1_s905x3_gtcombo.dts"
+
+/ {
+	model = "STARNET Twin 4000";
+	compatible = "starnet,twin4000", "gtmedia,gt-combo", "amlogic, g12a";
+	coreelec-dt-id = "sm1_s905x3_starnet_twin4000";
+
+	/* 4 GB; the framebuffer heap stays below 2 GB (its address goes through a 32-bit int) */
+	memory@00000000 {
+		linux,usable-memory = <0x0 0x0 0x0 0xf5000000>;
+	};
+
+	reserved-memory {
+		heap-fb {
+			alloc-ranges = <0x0 0x0 0x0 0x80000000>;
+		};
+	};
+
+	/* only the satellite demodulator (fe1, M88RS6060 at 0x69) is fitted; the cable tuner and the antenna supply
+	 * pin of the GT Combo are not on this board */
+	dvb-extern {
+		/delete-property/ tuner_num;
+		/delete-property/ fe0_tuner0;
+		/delete-property/ tuner0_name;
+		/delete-property/ tuner0_i2c_adap;
+		/delete-property/ tuner0_i2c_addr;
+		/delete-property/ tuner0_xtal;
+		/delete-property/ tuner0_xtal_cap;
+		/delete-property/ dvb_power_gpio;
+	};
+
+	/* the front panel is an 11-digit VFD (PT6393), not the tm1637 of the GT Combo: the tm1637 driver must not drive
+	 * these pins */
+	/delete-node/ front-panel;
+
+	aocec {
+		vendor_name = "STARNET";
+		product_desc = "Twin 4000";
+		cec_osd_string = "STARNET 4000";
+	};
+
+	/* power-on keys: the STARNET remote (NEC address 0x6e, power 0x40, the remotewakeup value of the receiver) before
+	 * the GT Media ones */
+	ir_wakeup_key {
+		key_num = <12>;
+		wakeup_key = <0xbf40916e 0x0 0x74 0xba45bd02 0x0 0x74 0xef10fe01 0x0 0x74 0xef10fb04 0x0 0x74
+			0xf20dfe01 0x0 0x74 0xe51afb04 0x0 0x74 0xde217788 0x0 0x74 0x3ac5bd02 0x1 0x85
+			0xb8477788 0x0 0x66 0x9b647788 0x0 0xbc 0x8f707788 0x0 0x1de 0x9c637788 0x0 0xbb>;
+	};
+};
+
+/* TWN1912A (19.12.2026): the CPU supply of this board is driven like the SM1 reference (AO PWM D at 1500 ns, 690-1050 mV),
+ * the values of the tree the receiver runs today; the GT Combo tree above sets the 1250 ns table of its own AC213 board.
+ * The same table is in mesonsm1.dtsi of the kernel; it is written out here so the GT Combo override cannot win. */
+&vddcpu0 {
+	pwms = <&pwm_AO_cd MESON_PWM_1 1500 0>;
+	max-duty-cycle = <1500>;
+	regulator-min-microvolt = <690000>;
+	regulator-max-microvolt = <1050000>;
+	voltage-table = <1050000 0>, <1040000 3>, <1030000 6>, <1020000 8>, <1010000 11>,
+		<1000000 14>, <990000 17>, <980000 20>, <970000 23>, <960000 26>,
+		<950000 29>, <940000 31>, <930000 34>, <920000 37>, <910000 40>,
+		<900000 43>, <890000 45>, <880000 48>, <870000 51>, <860000 54>,
+		<850000 56>, <840000 59>, <830000 62>, <820000 65>, <810000 68>,
+		<800000 70>, <790000 73>, <780000 76>, <770000 79>, <760000 81>,
+		<750000 84>, <740000 87>, <730000 89>, <720000 92>, <710000 95>,
+		<700000 98>, <690000 100>;
+};
+
+&amhdmitx {
+	vend_data {
+		vendor_name = "STARNET";
+		product_desc = "Twin 4000";
+	};
+};

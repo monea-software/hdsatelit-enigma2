@@ -164,6 +164,17 @@ def _instante(ecran):
 	return rez
 
 
+def _inaltimeCasetei(comp, h):
+	"""Height of the box in the skin: a ScrollLabel is shorter, cut to whole rows (applySkin), so its bottom is no longer at the edge
+	of its panel and creste would move it over the edge instead of shrinking it."""
+	if getattr(comp, "long_text", None) is not None:
+		try:
+			return max(h, int(dict(comp.skinAttributes)["size"].split(",")[1]))
+		except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+			pass
+	return h
+
+
 def _puneScrollLabel(comp, x, y, l, h):
 	"""A ScrollLabel (Components/ScrollLabel.py) moved and with different height: page is recalculated
 	as in applySkin (whole rows), scrollbar likewise, and text is set again (number of pages)."""
@@ -190,7 +201,7 @@ class Asezare(object):
 		for inst, comp in _instante(ecran):
 			try:
 				p, s = inst.position(), inst.size()
-				e = (inst, p.x(), p.y(), s.width(), s.height(), comp)
+				e = (inst, p.x(), p.y(), s.width(), _inaltimeCasetei(comp, s.height()), comp)
 			except Exception:
 				continue
 			self.elemente.append(e)
@@ -242,11 +253,12 @@ class Asezare(object):
 			except Exception:
 				pass
 
-	def creste(self, inst, nevoie, margine, sus=False, maxim=None):
+	def creste(self, inst, nevoie, margine, sus=False, maxim=None, mutat=0):
 		"""Label `inst` grows up to `nevoie` pixels height (downwards; with top=True upwards), at most by `maxim`.
 		Elements in its column (overlapping it horizontally) located between it and `margine` (y of the zone edge:
 		bottom, or top with top=True) move by the difference; those touching the edge shrink (the edge stays in place),
-		and thin lines at the edge remain. Always starts from the geometry in the skin. -> by how much it grew."""
+		and thin lines at the edge remain. Always starts from the geometry in the skin. `mutat`: by how much a label above it in the
+		same column has just grown (what its creste gave back), added to every move here. -> by how much it grew."""
 		e = self.dinSkin(inst)
 		if e is None:
 			return 0
@@ -257,12 +269,13 @@ class Asezare(object):
 		if sus:
 			d = min(d, y - int(margine))
 		if d <= 0:
-			self.pune(inst, x, y, l, h)
+			self.pune(inst, x, y + mutat, l, h)
 			return 0
 		if sus:
 			self.pune(inst, x, y - d, l, h + d)
 		else:
-			self.pune(inst, x, y, l, h + d)
+			self.pune(inst, x, y + mutat, l, h + d)
+		jos = d + mutat
 		for o in self.elemente:
 			if o[0] is inst:
 				continue
@@ -282,9 +295,9 @@ class Asezare(object):
 					continue
 				if oy + oh >= margine - LANGA_MARGINE:
 					if oh > LANGA_MARGINE:
-						self.pune(o[0], ox, oy + d, ol, oh - d)
+						self.pune(o[0], ox, oy + jos, ol, oh - jos)
 					continue
-				self.pune(o[0], ox, oy + d, ol, oh)
+				self.pune(o[0], ox, oy + jos, ol, oh)
 		return d
 
 

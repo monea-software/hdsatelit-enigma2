@@ -84,6 +84,11 @@ RATE_FILE = dict(RATE_FILES)
 TV_MIN_MODES = 2
 # when nothing is saved: the first of these that the TV accepts (videomode_preferred) and the driver offers
 DEFAULT_MODES =("1080p50", "1080i50", "720p50", "1080p", "1080i", "720p", "576p", "576i", "pal")
+# a 2160p saved by 0.8.0 on a receiver where that version left HDMI at FULL_HD (VideoOutput.putAside4k): asked once (FIRST_ATTR), told
+# PAUSE_4K_MS after the start
+FULL_HD = "1080p50"
+FIRST_ATTR = "hds_videomode_4k_cerut"
+PAUSE_4K_MS = 10000
 # used only when the driver files are missing (emulator on a PC)
 SIMULATED_MODES = ["720p50", "720p", "1080i50", "1080i", "1080p50", "1080p", "1080p24", "1080p25", "1080p30", "2160p50",
 	"2160p", "2160p24"]
@@ -201,7 +206,7 @@ def readText_direct(path):
 		text = punte.citeste(path[len(VIDEO):])
 		return text.strip() if text is not None else None
 	try:
-		with open(path) as f:
+		with open(path, encoding="utf-8", errors="replace") as f:       # hdmi0_sink has the name of the TV as it is in its EDID
 			return f.read().strip()
 	except (IOError, OSError):
 		return None
@@ -582,6 +587,20 @@ def defaultMode(options, preferred):
 	return (tv or options)[0]
 
 
+def fixedScreenMode():
+	"""RBX2212A: boxes that draw straight on the frame buffer (HDS_ECRAN_FB: HK1 RBOX R1) have no driver list and one output, set by the
+	kernel at start, at 60 Hz; the lists show it, not the simulated ones ("1080p 50 Hz" was shown while the box gave 1024x768). -> [mode],
+	or [] on the others."""
+	if not os.environ.get("HDS_ECRAN_FB"):
+		return []
+	try:
+		with open("/sys/class/graphics/fb0/virtual_size") as f:
+			w = int(f.read().split(",")[0])
+	except (OSError, ValueError):
+		return []
+	return ["2160p" if w >= 3840 else "1080p" if w >= 1920 else "720p"]
+
+
 class VideoOutput:
 	# setting name -> (config attribute, driver file with the current value, driver file with the choices)
 	SETTINGS = (
@@ -604,7 +623,7 @@ class VideoOutput:
 		self.colors = None         # HdmiColors, set by InitVideoOutput
 		self.simulation = not self.choices["videomode"]
 		if self.simulation:
-			self.choices["videomode"] = SIMULATED_MODES[:]
+			self.choices["videomode"] = fixedScreenMode() or SIMULATED_MODES[:]
 		# Vu+ Duo 4K Lite (Components/HdsPlacaVuplus.py): the driver lists wrong modes, the board has a fixed list, and
 		# a new mode is written again after a pause (writeMode)
 		try:
@@ -633,13 +652,19 @@ class VideoOutput:
 		# Apply the active mode too, keeping the rate profiles for channel changes.
 		self.mainToo = not self.simulation and not self.duo4kLite and \
 			(chipsetBroadcom(infoDir) or nativeH8 or self.novalerDirect or model in ("pulse4k", "pulse4kmini"))
+		# on these the active mode is written only since after 0.8.0
+		self.heldFullHd = self.mainToo and not nativeH8 and \
+			(self.novalerDirect or model in ("pulse4k", "pulse4kmini") or model in DREAMBOX_BROADCOM)
+		self.msp = MSP
+		self.aside4k = ""          # the 2160p mode put aside at this start
+		self.timer4k = None
 		if self.duo4kLite:
 			self.choices["videomode"] = list(HdsPlacaVuplus.MODURI_DUO4KLITE)
 		# rate -> modes the driver accepts in that rate file; only for the files that exist
 		self.rateChoices = {}
 		for rate, name in RATE_FILES:
 			if self.simulation:
-				self.rateChoices[rate] = SIMULATED_MODES[:]
+				self.rateChoices[rate] = self.choices["videomode"][:]
 			elif os.path.exists(self.root + name):
 				self.rateChoices[rate] = self.choices["videomode"][:] if self.duo4kLite else \
 					(self.readChoices(name + "_choices") or self.choices["videomode"])
@@ -989,8 +1014,71 @@ class VideoOutput:
 		values["rate_by_channel"] = element is not None and element.value
 		return self.apply(values)
 
+	def modes4k(self, mode):
+		"""the 2160p modes this choice puts on HDMI with 50 and 60 Hz channels"""
+		channel, low = configElement(self.RATE_ATTR), configElement(self.LOW_RATE_ATTR)
+		rates = rateModes(mode, bool(channel is not None and channel.value), self.rateChoices,
+			lowRates=bool(low is not None and low.value))
+		return set(value for rate, value in rates.items() if rate != 24 and value.startswith("2160p")) or set((mode,))
+
+	def tvTakes(self, modes):
+		"""True when the TV declares all these modes, False when it does not, None when what it declares cannot be read (TV off,
+		no EDID): the list of the driver, else the one of the HiSilicon HDMI driver (hdmi0_sink)"""
+		tv = [mode for mode in self.readPreferred() if mode in self.choices["videomode"]]
+		if len(tv) >= TV_MIN_MODES:
+			return all(mode in tv for mode in modes)
+		try:
+			sink = readText(self.msp + COLOR_SINK)
+			if sinkYcbcr(sink) is not None:         # None = no valid EDID in it
+				from Components import HdsHdmiDate
+				declared = HdsHdmiDate.moduri_din_formatcap(sink)
+				if declared:
+					return all(HdsHdmiDate.mod_tv(mode) in declared for mode in modes)
+		except Exception as error:
+			print("[VideoOutput] what the TV declares: %r" % (error,))
+		return None
+
+	def putAside4k(self):
+		"""COR1 (24.12.2026): 0.8.0 wrote a chosen 2160p only to the rate files of these receivers and HDMI stayed at 1080p50, without a
+		word. The first start of a version that really switches HDMI must not leave black a TV that does not take it: the saved mode
+		goes on only when the TV declares it; otherwise 1080p50 stays, and Screens/VideoSetup.tell4k says it and offers the mode
+		again when the list of the TV could not be read."""
+		done, mode = configElement(FIRST_ATTR), configElement("hds_videomode")
+		if done is None or done.value:
+			return
+		done.value = True
+		done.save()
+		if mode is None or not mode.value.startswith("2160p") or FULL_HD not in self.choices["videomode"]:
+			return
+		takes = self.tvTakes(self.modes4k(mode.value))
+		print("[VideoOutput] first start with the saved %s: the TV %s" % (mode.value,
+			"declares it" if takes else ("does not declare it, %s stays" % FULL_HD if takes is False else
+			"has no readable list, %s until it is confirmed" % FULL_HD)))
+		if takes:
+			return
+		self.aside4k = mode.value
+		updateModeChoices(False, (FULL_HD,), self)
+		mode.value = FULL_HD
+		mode.save()
+
+	def tell4kLater(self):
+		def tell():
+			try:
+				from Screens import VideoSetup
+				VideoSetup.tell4k(self)
+			except Exception as error:
+				print("[VideoOutput] the message about the 2160p put aside: %r" % (error,))
+		try:
+			from enigma import eTimer
+			self.timer4k = eTimer()
+			self.timer4k.callback.append(tell)
+			self.timer4k.start(PAUSE_4K_MS, True)
+		except Exception as error:
+			print("[VideoOutput] the message about the 2160p put aside: %r" % (error,))
+
 	def applyAtStart(self):
 		"""Apply the saved choice; restore the actual previous output after a refused Novaler write."""
+		self.putAside4k()
 		previous = self.snapshot() if self.novalerDirect else None
 		ok = self.applyConfig()
 		if previous is not None and self.lastModeReached is False:
@@ -1005,6 +1093,9 @@ class VideoOutput:
 				Notifications.AddNotification(MessageBox, text, type=MessageBox.TYPE_INFO)
 			except Exception as error:
 				print("[VideoOutput] startup mode refused; restored=%s; notification=%s" % (restored, type(error).__name__))
+		elif self.aside4k:
+			self.startupModeError = _("Modul video ales nu a fost aplicat. S-a revenit la modul anterior.")
+			self.tell4kLater()
 		return ok
 
 	def setMode(self, mode, byChannel=None):
@@ -1627,6 +1718,7 @@ def InitVideoOutput(root=None, msp=MSP, pidFile=DAEMON_PID, timer=None):
 	"""msp, pidFile and timer: the HdmiColors sources (other ones only in the tests on a PC)"""
 	global videoOutput
 	videoOutput = VideoOutput(root)
+	videoOutput.msp = msp
 	from Components import HdsGeometrieVideo
 	HdsGeometrieVideo.initConfig(videoOutput.root)
 	from Components import HdsVideoContinut
@@ -1660,6 +1752,8 @@ def InitVideoOutput(root=None, msp=MSP, pidFile=DAEMON_PID, timer=None):
 		low = ConfigYesNo(default=False)
 		low.save_forced = True
 		setattr(config.av, VideoOutput.LOW_RATE_ATTR, low)
+	if videoOutput.heldFullHd:
+		setattr(config.av, FIRST_ATTR, ConfigYesNo(default=False))
 	# the mode and the rate option always go in the settings file (the next configfile.save() writes them),
 	# so what is applied at start can be seen there; a saved mode the driver no longer offers is replaced
 	for attr in ("hds_videomode", VideoOutput.RATE_ATTR, VideoOutput.LOW_RATE_ATTR):

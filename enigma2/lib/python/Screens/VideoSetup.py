@@ -144,6 +144,51 @@ class ModeQuestion(MessageBox):
 		self.close(None)
 
 
+def tell4k(output):
+	"""PAUSE_4K_MS after a start that put a saved 2160p aside (VideoOutput.putAside4k): the reason and where it is changed. When what the TV
+	declares could not be read, the mode is offered again, with the question of this screen: without an answer 1080p50 comes back."""
+	from Tools import Notifications
+	mode, output.aside4k = output.aside4k, ""
+	element = VideoOutput.configElement("hds_videomode")
+	if not mode or element is None or element.value != VideoOutput.FULL_HD or element.isChanged():
+		return         # the user has already chosen something
+	takes = output.tvTakes(output.modes4k(mode))
+	if takes:
+		# the TV was not ready at the start; now it declares the mode
+		import NavigationInstance
+		if output.setMode(mode):
+			configfile.save()
+			VideoOutput.applyNow(NavigationInstance.instance, output)
+		return
+	text = "%s\n\n%s" % (_("Modul video ales nu a fost aplicat. S-a revenit la modul anterior."),
+		" > ".join(_(name) for name in ("Menu", "Settings", "Video & Display Settings", "Advanced Video Setup")))
+	if takes is False:
+		Notifications.AddNotification(MessageBox, text, type=MessageBox.TYPE_INFO)
+		return
+	Notifications.AddNotificationWithCallback(lambda answer=False: try4k(mode) if answer else None, MessageBox, text,
+		type=MessageBox.TYPE_YESNO, list=[(VideoOutput.modeLabel(element.value), False), (VideoOutput.modeLabel(mode), True)])
+
+
+def try4k(mode):
+	"""the mode put aside, tried like in VideoSetup.keySave"""
+	from Screens.InfoBar import InfoBar
+	session = InfoBar.instance.session
+	VideoOutput.updateModeChoices(False, (mode,))
+	VideoOutput.configElement("hds_videomode").value = mode
+	previous, shown = VideoOutput.tryVideo(session.nav, VideoOutput.videoOutput)
+	if shown is None:
+		session.open(MessageBox, refusedText(), MessageBox.TYPE_INFO, timeout=MESSAGE_SECONDS)
+		return
+
+	def confirmed(answer=None):
+		if answer:
+			VideoOutput.keepVideo(configfile)
+			return
+		VideoOutput.cancelVideo(previous, session.nav, True)
+		session.open(MessageBox, notConfirmedText(), MessageBox.TYPE_INFO, timeout=MESSAGE_SECONDS)
+	session.openWithCallback(confirmed, ModeQuestion, confirmText(shown), MessageBox.TYPE_YESNO, timeout=CONFIRM_SECONDS, default=False)
+
+
 def rateWarning():
 	"""the line shown when "Refresh rate by channel" is Yes ("Auto by channel"), empty otherwise"""
 	element = VideoOutput.configElement(VideoOutput.VideoOutput.RATE_ATTR)

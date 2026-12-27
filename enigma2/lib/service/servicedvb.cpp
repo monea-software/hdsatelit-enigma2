@@ -956,6 +956,18 @@ RESULT eDVBServiceList::setListName(const std::string &name)
 
 RESULT eServiceFactoryDVB::play(const eServiceReference &ref, ePtr<iPlayableService> &ptr)
 {
+#if HAVE_HDS_PCDEC
+	/* RBX2212A: a recording on a box without a tuner (HK1 RBOX R1, HD Satelit OS): no demultiplexer device to send the file through, so it is
+	   played as a film; the lists keep its own reference and its .meta */
+	if (ref.path[0] == '/' && access("/dev/dvb/adapter0/demux0", F_OK))
+	{
+		eServiceReference film(4097, ref.flags, ref.path);
+		film.name = ref.name;
+		ePtr<eServiceCenter> sc;
+		eServiceCenter::getPrivInstance(sc);
+		return sc ? sc->play(film, ptr) : -1;
+	}
+#endif
 	ePtr<eDVBService> service;
 	int r = lookupService(service, ref);
 	if (r)
