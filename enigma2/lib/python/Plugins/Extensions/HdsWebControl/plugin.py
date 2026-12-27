@@ -187,16 +187,12 @@ _sesiune = None
 ARE_PAGINA_TELECOMENZI = True
 
 
-_tasta_web = [-1e9]              # when the web interface has last given a key (ecran_web.py: the others come from somebody at the receiver)
-
-
 def _trimiteTasta(cod, lung=False):
 	"""Canonical codes use receiver device and a single release. Explicit long
 	phase works even when emulator does not have a native physical device."""
 	if _sesiune is not None and _sesiune.current_dialog is None and cod not in (113, 114, 115):
 		raise RuntimeError(_t("Interfața se pregătește. Reîncearcă peste o clipă."))
 	import sys
-	_tasta_web[0] = time.monotonic()
 	module = sys.modules.get("Plugins.Extensions.HdsWebControl.tasta_tinuta")
 	if module is not None:
 		module.cancel()
@@ -4248,10 +4244,6 @@ def _construiesteResurse():
 	_TV, _TV_PAGINA = tv_web.rute(HdsJsonResource, resource, NOT_DONE_YET)
 	# stream for external players (VLC, Kodi): /tv-external/<key>/<channel>.ts, with playlist key (acces_extern.py)
 	_TV_EXTERN = tv_web.ruteExterne(resource, NOT_DONE_YET)
-	# the screen of the receiver in the application HD Satelit Mirror: /ecran, and its layer /api/ecran-strat; nothing loaded until it is asked for
-	_ECRAN, _ECRAN_PAGINA = _ruteAmanate(
-		'ecran_mirror_web', (b'ecran-strat', b'ecran-trezeste'),
-		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET), resource)
 
 	# ---------------------------------------------------------------- Processor (working mode and heat guard)
 	# Same mode and readings as the "Processor" screen on the TV (Screens/HdsProcesor.py,
@@ -4770,8 +4762,6 @@ def _construiesteResurse():
 			# TV in browser (tv_web.py)
 			for nume_ruta, resursa in _TV.items():
 				self.putChild(nume_ruta, resursa)
-			for nume_ruta, resursa in _ECRAN.items():
-				self.putChild(nume_ruta, resursa)
 			# processor module (procesor_web.py)
 			self.putChild(b"cpu", _PROCESOR[b"cpu"])
 			self.putChild(b"cpu-set", _PROCESOR[b"cpu-set"])
@@ -4933,8 +4923,6 @@ def _construiesteResurse():
 			self.putChild(b"beta-tester", _BETA_PAGINA)
 			self.putChild(b"forum-receiver", _FORUM_PAGINA)
 			self.putChild(b"tv", _TV_PAGINA)
-			self.putChild(b"ecran", _ECRAN_PAGINA)
-			self.putChild(b"screen", _ECRAN_PAGINA)     # the same, for menus in other languages
 			self.putChild(b"tv-external", _TV_EXTERN)
 			self.putChild(b"cpu", _PROCESOR_PAGINA)
 			self.putChild(b"display", _AFISAJ_PAGINA)

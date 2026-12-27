@@ -123,7 +123,6 @@ class Cititor:
 		if element.value == self.pornit:
 			return
 		self.pornit = element.value
-		print("[HdsCititor] %s" % ("on" if element.value else "off"))
 		self._opreste()
 		self.ultima = None
 		if element.value:
