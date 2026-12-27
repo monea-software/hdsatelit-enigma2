@@ -383,9 +383,6 @@ def termen_viu_s(cpuinfo="/proc/cpuinfo"):
 			lent = False
 		_viu_s.append(TERMEN_VIU_LENT_S if lent else TERMEN_VIU_S)
 	return _viu_s[0]
-TASTE_IESIRE = (174, 158, 172)   # EXIT, Back, the house key: held this long they close the page or the application, whatever it does
-TINERE_IESIRE_MS = 1500
-TERMEN_CADRU_S = 20         # with the screen given to it, the program has to draw something in this time
 TERMEN_ASCUNS_MS = 2000     # waiting for "HIDDEN" before taking the screen back anyway
 OPRIRE_SIGTERM_S = 3
 OPRIRE_SIGKILL_S = 2
@@ -814,15 +811,6 @@ class Mediu(object):
 			_jurnal("marginile ecranului: %s" % e)
 			return False
 
-	def taste_prin_interfata(self):
-		"""the remote of an Android box: few keys, none of its own for the browser menu (Components/HdsControlere.py)"""
-		try:
-			from boxbranding import getMachineBuild
-			from Components.HdsControlere import TELECOMANDA_CU_INAPOI
-			return getMachineBuild() in TELECOMANDA_CU_INAPOI
-		except Exception:
-			return False
-
 	def intrari(self):
 		try:
 			cai = sorted(os.path.join("/dev/input", n) for n in os.listdir("/dev/input") if n.startswith("event"))
@@ -963,9 +951,6 @@ class Ascultator(object):
 	def laAratat(self):
 		"""Browser has the screen."""
 
-	def laInchidereSigura(self):
-		"""The exit key was held: the program is being closed, Enigma2 takes the screen back."""
-
 	def laEcranInapoi(self):
 		"""Enigma2 has the screen again (after unlock): screen is redrawn."""
 
@@ -1006,7 +991,6 @@ TEXTE_EROARE = {
 	"se-instaleaza": N_("Se instalează navigatorul web. Durează câteva minute; un mesaj îți spune când e gata."),
 	"memorie": N_("Memoria liberă a receptorului nu ajunge pentru navigator."),
 	"pornire": N_("Navigatorul nu a pornit."),
-	"fara-imagine": N_("Navigatorul nu a putut porni."),
 	"termen-pornire": N_("Navigatorul nu a pornit în %d de secunde."),
 	"termen-incarcare": N_("Pagina nu s-a încărcat în %d de secunde."),
 	"blocat": N_("Navigatorul nu mai răspunde și a fost oprit."),
@@ -1147,8 +1131,6 @@ class Navigator(object):
 		self._masca_erori = None
 		self._fb_blocat = False
 		self._rc_blocat = False
-		self._cadru_spus = False    # the browser says it has drawn; _cadru_aratat = something has reached the screen
-		self._cadru_aratat = False
 		self._osd_plin = False      # graphic layer placed full screen over user margins (_osdPlin)
 		self._taste_legate = False
 		self._oprit_de_noi = False
@@ -1167,8 +1149,6 @@ class Navigator(object):
 		self._ceas_oprire = self.m.ceas_nou(self._treaptaOprire)
 		self._ceas_erori_pagina = self.m.ceas_nou(self._scrieEroriPagina)
 		self._ceas_mouse = self.m.ceas_nou(self._mouseGata)
-		self._ceas_tinere = self.m.ceas_nou(self.inchideSigur)
-		self._ceas_cadru = self.m.ceas_nou(self._termenCadru)
 		self._treapta = 0
 		self._astept_film = False   # NAV11: shutdown waits for movie to return decoder (decodorEliberat)
 		self._iesire_dupa_film = False
@@ -1219,7 +1199,7 @@ class Navigator(object):
 		if self.m.fb() is not None and self.m.exista("/dev/fb0"):
 			a += ["--fb", "/dev/fb0"]
 			# in HbbTV and application modes, remote remains with enigma2: no input devices, so no EVIOCGRAB
-			for i in [] if (hbbtv or aplicatie or self._tastePrinInterfata()) else self.m.intrari():
+			for i in [] if (hbbtv or aplicatie) else self.m.intrari():
 				a += ["--intrare", i]
 		s = self.setari or {}
 		if hbbtv and s.get("hbbtv_cadre_reduse", False) and self.program() == CALE_LANSATOR:
@@ -1790,7 +1770,6 @@ class Navigator(object):
 			return
 		if fel in ("PRIMUL-CADRU", "PRIMA-PAGINA-DEVREME") and len(cuv) > 2:
 			# hds-navigator r12: first frame after page engagement / page shown before loading finishes
-			self._cadru_spus = True
 			_jurnal("%s dupa %s ms, progres %s%%" % ("primul cadru" if fel == "PRIMUL-CADRU" else "prima pagina devreme",
 				cuv[1][:8], cuv[2][:4]))
 			return
@@ -2033,25 +2012,17 @@ class Navigator(object):
 			# launcher restarted itself on the processor (--hidden again): the screen is still its own
 			self._scrie("arata")
 
-	def _tastePrinInterfata(self):
-		"""RBX2212A: on an Android box the browser does not take the remote for itself, as the TV applications do not: every key passes through
-		_tastaEnigma, so the house key and Back held close the page also when the browser does not answer any more."""
-		f = getattr(self.m, "taste_prin_interfata", None)
-		return bool(f is not None and f())
-
 	def _blocheaza(self):
 		rc = self.m.rc()
 		fb = self.m.fb()
 		if fb is None:
 			return  # emulator (SDL): no locks, keys pass through the link
-		if rc is not None and not self._rc_blocat and self.mod not in (MOD_HBBTV, MOD_APLICATIE) and not self._tastePrinInterfata():
+		if rc is not None and not self._rc_blocat and self.mod not in (MOD_HBBTV, MOD_APLICATIE):
 			rc.lock()
 			self._rc_blocat = True
 		if not self._fb_blocat:
 			fb.lock()
 			self._fb_blocat = True
-			if not self._cadru_aratat and self.mod != MOD_HBBTV:
-				self._ceas_cadru.start(TERMEN_CADRU_S * 1000, True)
 		self._osdPlin(True)
 
 	def _osdPlin(self, da):
@@ -2076,38 +2047,7 @@ class Navigator(object):
 			return {}
 		return citeste() or {}
 
-	def _termenCadru(self):
-		"""The program has had the screen for a while: has it drawn anything? Only a screen that counts the pictures can tell
-		(fbClass.hdsCadre, -1 on the others: there the first frame said by the browser counts)."""
-		if self.stare != ARATAT or self._cadru_aratat:
-			return
-		cadre = getattr(self.m.fb(), "hdsCadre", lambda: -1)()
-		if cadre > 0 or (cadre < 0 and (self._cadru_spus or self.program() != CALE_LANSATOR)):
-			self._cadru_aratat = True
-			return
-		_jurnal("nicio imagine in %d s" % TERMEN_CADRU_S)
-		self._motiv = "fara-imagine"
-		self.opreste()
-
-	def inchideSigur(self):
-		"""Back (or EXIT, or the house key) held: the screen and the remote are ours again at once, then the program is stopped, by force if
-		it does not answer."""
-		if self.stare not in (ARATAT, ASCUNS, INCARCARE):
-			return
-		_jurnal("tasta de iesire tinuta: inchid")
-		self.a.laInchidereSigura()
-		self._legaTaste(False)
-		self.stare = ASCUNS
-		self._scrie("ascunde")
-		self._deblocheaza()
-		self.opreste()
-		if self.stare == OPRIRE and not self._astept_film:
-			# whoever holds the key does not wait the usual 5 s: a page still loading keeps its processes alive a while after the browser
-			self._treapta = 2
-			self._ceas_oprire.start(700, True)
-
 	def _deblocheaza(self):
-		self._ceas_cadru.stop()
 		if self._rc_blocat:
 			rc = self.m.rc()
 			if rc is not None:
@@ -2160,15 +2100,6 @@ class Navigator(object):
 		"""Any key reaching enigma2 while the navigator is on screen goes to the navigator (not to the screens underneath it)."""
 		if self.stare != ARATAT:
 			return 0
-		if cod in TASTE_IESIRE:
-			if flag == 0:
-				self._ceas_tinere.start(TINERE_IESIRE_MS, True)
-			elif flag == 1:
-				self._ceas_tinere.stop()
-			if cod == 172:          # the house key closes the page, or the application, at a short press too
-				if flag == 1:
-					self._cere("iesire", {})
-				return 1
 		if self._mouse_indicator and cod in _SAGETI and flag == 0:
 			self._mouseOpreste()      # remote control arrows work on selection again, not on mouse arrow
 		if cod in (174, 158, 405, 412):
@@ -2373,8 +2304,6 @@ class Navigator(object):
 		if self._motiv is None:
 			self._oprit_de_noi = True
 		self._legaTaste(False)
-		self._ceas_tinere.stop()
-		self._ceas_cadru.stop()
 		self._ceas_pornire.stop()
 		self._ceas_incarcare.stop()
 		self._ceas_ascuns.stop()

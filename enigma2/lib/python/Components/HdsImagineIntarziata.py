@@ -671,11 +671,6 @@ class Intarziere(object):
 			return False
 		if "/" in canal:		# a recording, an address
 			return False
-		from Components.HdsStandbyTv import tvStins
-		if tvStins():
-			# SBD2512A: the translation works now with the TV off while /ecran is open. Nobody looks at this picture, and that page shows the
-			# channel as it comes: a text kept for the late picture would be late there
-			return False
 		return self._piedica() is None and not self.refuzat(canal)
 
 	def refuzat(self, canal):

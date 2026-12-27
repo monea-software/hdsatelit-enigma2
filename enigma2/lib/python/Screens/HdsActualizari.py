@@ -317,8 +317,7 @@ class HdsActualizari(Screen):
 		if pachete and r.get("stare") in (A.DISPONIBILA, A.IMAGINE_NOUA):
 			rand(_("De instalat"), text_pachete(len(pachete), P.marime_text(r.get("marime")) or "?"), "total")
 			for p in pachete:
-				rand(p["titlu"], p["la_scurt"] if p["de_la_scurt"] == p["la_scurt"] else _("de la %s la %s") % (p["de_la_scurt"], p["la_scurt"]),
-					"pachet:" + p["nume"], stins=True)
+				rand(p["titlu"], _("de la %s la %s") % (p["de_la_scurt"], p["la_scurt"]), "pachet:" + p["nume"], stins=True)
 		rand(_("Verificare zilnică"), _("Pornită") if st["zilnic"] else _("Oprită"), "zilnic")
 		# 0.7.8 (RIA): setting auto restart after update (OK toggles; short label, to fit in column), pair from
 		# web page; with an older Components/HdsActualizari in memory (interface not restarted after
@@ -350,8 +349,6 @@ class HdsActualizari(Screen):
 		if r.get("stare") == A.IMAGINE_NOUA:
 			jos.extend(_(t) for t in r.get("texte_motive") or [])
 			jos.append(st["text_stare"] if r.get("punte") else _(A.TEXT_IMAGINE_NOUA))
-			if r.get("lista_rupta"):         # COR2412A
-				jos.append(_(A.TEXT_SETARI_PASTRATE))
 		elif r.get("stare") in (A.DISPONIBILA, "instalata"):
 			if r.get("nepotrivite"):
 				jos.append(_("Lista pachetelor și starea de pe server nu sunt din aceeași publicare. Caută din nou."))
@@ -381,23 +378,18 @@ class HdsActualizari(Screen):
 			self._stare = _("Repornește receptorul") if st.get("repornire_receptor") else \
 				_("Repornește interfața ca să folosești actualizarea (VERDE).")
 		elif r.get("stare") == A.DISPONIBILA and r.get("poate_instala"):
-			server = r.get("server") or {}
-			# a correction of the version that is already here: its number would say that the receiver does not have it
-			verde = "%s: %s." % (_("VERDE"), _("Actualizează acum")) if server.get("aceeasi_versiune") else \
-				_("VERDE: instalează versiunea %s.") % server.get("versiune", "")
 			if r.get("repornire_receptor"):
-				self._stare = verde + \
+				self._stare = _("VERDE: instalează versiunea %s.") % (r.get("server") or {}).get("versiune", "") + \
 					" " + (r.get("nota_dolby") or _("La sfârșit receptorul trebuie repornit, ca să încarce driverul nou al plăcii."))
 			elif getattr(A, "_dream_oaspete", lambda: False)():
-				self._stare = verde + " " + _("La sfârșit receptorul trebuie repornit.")
+				self._stare = _("VERDE: instalează versiunea %s.") % (r.get("server") or {}).get("versiune", "") + " " + \
+					_("La sfârșit receptorul trebuie repornit.")
 			elif _repornireSingura() is False:
 				# With automatic restart disabled, ask at the end.
-				self._stare = verde
-			elif server.get("aceeasi_versiune"):
-				self._stare = verde + " " + _("La sfârșit interfața trebuie repornită.")
+				self._stare = _("VERDE: instalează versiunea %s.") % (r.get("server") or {}).get("versiune", "")
 			else:
 				self._stare = _("VERDE: instalează versiunea %s. Interfața repornește apoi singură, când receptorul e "
-					"liber.") % server.get("versiune", "")
+					"liber.") % (r.get("server") or {}).get("versiune", "")
 		else:
 			self._stare = ""
 		self._scrieStarea()
@@ -558,9 +550,8 @@ class HdsActualizari(Screen):
 		if not pornit:
 			# without quick update (web page missing): old path, with its prompt
 			server = r.get("server") or {}
-			pachete = text_pachete(len(r.get("pachete") or []), P.marime_text(r.get("marime")) or "?")
-			text = "%s? %s." % (_("Actualizează acum"), pachete) if server.get("aceeasi_versiune") else \
-				_("Instalezi versiunea %s (%s)?") % (server.get("versiune", ""), pachete)
+			text = _("Instalezi versiunea %s (%s)?") % (server.get("versiune", ""), text_pachete(len(r.get("pachete") or []),
+				P.marime_text(r.get("marime")) or "?"))
 			# 0.7.7 (DRV): with board driver in plan the entire receiver is restarted
 			text += "\n" + ((r.get("nota_dolby") or _("La sfârșit receptorul trebuie repornit, ca să încarce driverul nou al plăcii."))
 				if r.get("repornire_receptor") else _("La sfârșit receptorul trebuie repornit.")

@@ -4326,58 +4326,6 @@ msgstr "Немає місця для даних медіацентру на жо
 msgid "nim_linked"
 msgstr "пов'язаний з тюнером {0}"
 
-#: data/setup.xml
-msgid "Săgețile ajung la butoanele colorate"
-msgstr "Стрілки доходять до кольорових кнопок"
-
-#: data/setup.xml
-msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
-msgstr "Так: ВНИЗ на останньому рядку переходить до кольорових кнопок унизу; ВЛІВО і ВПРАВО вибирають кнопку, OK натискає її, УГОРУ повертає до списку. Для пультів без кольорових кнопок. Ні: ВНИЗ працює як раніше."
-
-#: lib/python/Components/HdsSagetiButoane.py
-msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
-msgstr "Немає кольорових кнопок на пульті: ВНИЗ до кнопок унизу екрана, потім OK."
-
-#: lib/python/Components/HdsControlere.py
-msgid "Mouse (săgeata de pe ecran)"
-msgstr "Миша (стрілка на екрані)"
-
-#: lib/python/Components/HdsControlere.py
-msgid "Clic de mouse"
-msgstr "Клацання мишею"
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Toate comenzile"
-msgstr "Усі команди"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Altă tastă"
-msgstr "Інша кнопка"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cifre"
-msgstr "Цифри"
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Ține %s apăsat: toate comenzile"
-msgstr "Утримуйте %s: усі команди"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul anterior"
-msgstr "Попередній маркер"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul următor"
-msgstr "Наступний маркер"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Ascunde sau arată"
-msgstr "Сховати або показати"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cruce"
-msgstr "Хрестик"
-
 #~ msgid ""
 #~ "\n"
 #~ "\n"
@@ -27322,16 +27270,6 @@ msgstr "Браузер не запустився за %d секунд."
 msgid "Navigatorul nu a pornit."
 msgstr "Браузер не запустився."
 
-#, python-format
-msgid "Ține %s apăsat ca să ieși"
-msgstr "Утримуйте %s, щоб вийти"
-
-msgid "Navigatorul nu a putut porni."
-msgstr "Браузер не зміг запуститися."
-
-msgid "Redare / Pauză, ținut: Stop"
-msgstr "Відтворення / Пауза, утримання: Стоп"
-
 msgid "Navigatorul nu este deschis pe televizor."
 msgstr "Браузер не відкритий на телевізорі."
 
@@ -42518,15 +42456,10 @@ msgstr "Вгору/Вниз: прокрутка · OK або СИНЯ: поча�
 #~ msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · EXIT: închide"
 #~ msgstr "Вгору/Вниз: наступний запис · Вліво/Вправо: сторінка · EXIT: закрити"
 
-#, python-format
-msgid "OK sau %s: închide"
-msgstr "OK або %s: закрити"
-
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
-msgstr "Вгору/Вниз: наступний запис · Вліво/Вправо: сторінка"
-
-msgid "Versiunile mai vechi"
-msgstr "Старіші версії"
+msgid ""
+"Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
+msgstr ""
+"Вгору/Вниз: наступний запис · Вліво/Вправо: сторінка · OK або EXIT: закрити"
 
 msgid "Sus/Jos: tot textul"
 msgstr "Вгору/Вниз: весь текст"
@@ -102598,11 +102531,3 @@ msgstr "Пауза ефіру зупинилася: флешка або диск
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Відновлення копії не вдалося завершити. Його можна запустити знову в меню «Копія налаштувань»."
-
-#: data/setup.xml
-msgid "Subtitrarea în limba meniului pornește singură"
-msgstr "Субтитри мовою меню вмикаються самі"
-
-#: data/setup.xml
-msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
-msgstr "Для фільмів і серіалів, коли звук іншою мовою. Якщо ви вимкнете субтитри або виберете іншу мову, так залишиться і для наступних фільмів. На каналах нічого не вмикається само."

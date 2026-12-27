@@ -549,19 +549,6 @@ def tvStins(acum=None):
 	return _TV_STINS[1] or stins is True
 
 
-def seUitaPrinEcran():
-	"""True while somebody has the screen of the receiver open on another television or device (/ecran, HD Satelit Mirror). The one
-	place that says it: the count of its open pages (HdsWebControl/osd_flux.py), nothing is loaded or kept for it here."""
-	F = sys.modules.get("Plugins.Extensions.HdsWebControl.osd_flux")
-	return bool(F is not None and F._FLUX and F._FLUX[0].pagini())
-
-
-def nimeniNuSeUita():
-	"""The TV is off and nobody has the screen open elsewhere: what is only read on the screen (translation, recognition of the
-	subtitles) is not worth its work. The voices and CEC ask tvStins: they are about the TV itself."""
-	return tvStins() and not seUitaPrinEcran()
-
-
 def contorHpd(text=None):
 	"""Connections seen by driver (HPD column in WR row of event table), or None."""
 	if text is None:
@@ -782,25 +769,6 @@ def _trezesteReceptorul():
 		return False
 	ecran.Power()
 	return True
-
-
-# the page /ecran (HdsWebControl/ecran_web.py) shows the receiver on ANOTHER television: the one connected to it is neither turned on
-# nor off. Only for the next exit or entry, and only if it comes at once.
-FARA_TV_S = 5.0
-
-
-def trezesteFaraTv(motiv):
-	"""Exit from standby without turning the TV on. -> True when the receiver was in standby."""
-	tv = instanta()
-	motivTrezire(motiv)
-	tv.faraTvLa = time.monotonic()
-	return _trezesteReceptorul()
-
-
-def standbyFaraTv():
-	"""Standby without turning the TV off. -> True when it was asked for."""
-	instanta().faraTvLa = time.monotonic()
-	return _standbyReceptor()
 
 
 def _faTimer(functie):
@@ -3708,13 +3676,12 @@ class StandbyTv(object):
 			self._opresteAprinderea("receptorul a intrat in standby")
 		c = _cfg()
 		trimisCec = False
-		faraTv = self._faraTv()
-		mesaj = "nimic (%s)" % ("ecranul era pe alt televizor" if faraTv else "Stinge si televizorul = Nu")
-		if c.cec_stinge.value and not faraTv:
+		mesaj = "nimic (Stinge si televizorul = Nu)"
+		if c.cec_stinge.value:
 			mesaj = self._noteazaStingerea(eraActiv, activMesaje)
 		# 0.7.5 CEC3: in hds-interfata.log (remains after shutdown and restart), not only in /tmp/hds-cec.txt.
 		_jurnal("CEC la standby: mesaj=%s activ=%s pe_ecran=%s" % (mesaj, activMesaje, eraActiv), "cec-standby-mesaj")
-		if c.cec_stinge.value and not faraTv and self.cec.deschis():
+		if c.cec_stinge.value and self.cec.deschis():
 			try:
 				# <Standby> if, after messages, the receiver was on screen or unknown; only <Inactive Source> when it is known that
 				# the TV is showing something else.
@@ -3748,13 +3715,6 @@ class StandbyTv(object):
 			self.oprit = True
 			_jurnal("iesirea HDMI oprita in standby (vfd %s)" % vfdDorit(), "oprita")
 			self._pornestePaza()
-
-	faraTvLa = None
-
-	def _faraTv(self):
-		"""One time: True when this exit or entry was asked for the screen on another television (trezesteFaraTv, standbyFaraTv)."""
-		la, self.faraTvLa = self.faraTvLa, None
-		return la is not None and 0 <= time.monotonic() - la <= FARA_TV_S
 
 	def _noteazaStingerea(self, eraActiv, activMesaje=None, laOprire=False):
 		"""A line in the CEC log at standby entry with "Turn off TV too" chosen: what the receiver knows (on screen:
@@ -3910,9 +3870,7 @@ class StandbyTv(object):
 			return
 		cec = self.cec
 		try:
-			# INT2412A: also with the standby only asked for: after a restart in standby (HdsMemorieDriver) the first step, 4 s after the start,
-			# comes out of the "Preparing the interface" stage before the request does, and turned on the TV in the night
-			if _inStandby() or self._standbyPornire or (a["pornire"] and self._standbyInCoada()):		# at a wake the window that closes is still in the list
+			if _inStandby() or self._standbyPornire:
 				return self._opresteAprinderea("receptorul e in standby")
 			if cec.altaSursaLa is not None and cec.altaSursaLa > a["inceput"]:
 				# Only a message received after start: at startup the TV might be on its tuner (response to <Request Active
@@ -4054,9 +4012,7 @@ class StandbyTv(object):
 			_jurnal("oprirea automata la trezire: %r" % (e,), "oprire-auto-trezire")
 		try:
 			c = _cfg()
-			if self._faraTv():
-				_jurnal("CEC la trezire: nimic, ecranul e cerut pe alt televizor")
-			elif c.cec_porneste.value and not temporizator and self.cec.deschis():
+			if c.cec_porneste.value and not temporizator and self.cec.deschis():
 				self.aprindeTv("trezire")      # First step immediately (as before), then again until the TV responds.
 			elif not temporizator and self.cec.deschis() and self.cec.telecomanda():
 				# After a few seconds, when the image has started: <Active Source> again only if the receiver was the source
@@ -4093,16 +4049,9 @@ class StandbyTv(object):
 			self._timerStandbyPornire.stop()
 
 	def _standbyInCoada(self):
-		try:
-			from Tools import Notifications
-			from Screens.Standby import Standby
-		except ImportError:		# without the interface (tools, probes) nobody asks for a standby
-			return False
-		# INT2412A: porneste() runs in the "Preparing the interface" stage, which keeps the request aside until the first screen is there; taken
-		# for one cancelled from the web, it turned on the HDMI output and the TV in the night, and the returns were counted from 0 again
-		etapa = sys.modules.get("Components.HdsEtapaPornire")
-		tinute = etapa.notificariTinute() if etapa is not None else ()
-		return (any(n[1] is Standby for n in Notifications.notifications) or any(n[1] is Standby for n in tinute) or
+		from Tools import Notifications
+		from Screens.Standby import Standby
+		return (any(n[1] is Standby for n in Notifications.notifications) or
 			any(isinstance(n[1], Standby) for n in Notifications.current_notifications))
 
 	def _verificaStandbyPornire(self):
