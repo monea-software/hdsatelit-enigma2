@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="searching">Recherche du récepteur dans la maison…</string>
+    <string name="none_found">Aucun récepteur HD Satelit trouvé. Il doit être allumé, sur le même réseau que le téléviseur.</string>
+    <string name="which">Quel récepteur ?</string>
+    <string name="search_again">Chercher à nouveau</string>
+    <string name="type_address">Saisir l\'adresse</string>
+    <string name="address_hint">par exemple 192.168.0.20</string>
+    <string name="nobody_there">Aucun récepteur Enigma2 ne répond à l\'adresse %s.</string>
+    <string name="asks_password">Le récepteur %s demande un mot de passe</string>
+    <string name="locked">Demande un mot de passe</string>
+    <string name="user">Utilisateur</string>
+    <string name="password">Mot de passe</string>
+    <string name="another_receiver">Autre récepteur</string>
+    <string name="about">À propos</string>
+    <string name="about_text">Version alpha, pour essais.</string>
+    <string name="license_text">Logiciel libre, sous licence GNU GPL, version 2 uniquement. À titre d\'exception, les titulaires des droits d\'auteur autorisent sa liaison avec les bibliothèques ci-dessous et la distribution du résultat. La GPL s\'applique à tout le reste.</string>
+    <string name="libraries">Bibliothèques, non modifiées :</string>
+    <string name="source_code">Code source :</string>
+    <string name="new_version">Nouvelle version : %s</string>
+    <string name="open_on_phone">Ce téléviseur n\'a pas de navigateur. Ouvre cette adresse sur un téléphone ou un ordinateur :\n\n%s</string>
+    <string name="no_webview">Ce téléviseur n\'a pas Android System WebView, ou il est en cours de mise à jour.</string>
+    <string name="leave_name">Quitter</string>
+    <string name="screen_hint">Maintiens OK pour les boutons · Maintiens Retour pour quitter</string>
+    <string name="leave">Quitter</string>
+    <string name="stay">Rester</string>
+    <string name="receiver_full">Le récepteur envoie déjà l\'image à d\'autres appareils et ne peut pas l\'envoyer à un de plus. Ferme-la sur l\'un d\'eux ; ici elle démarre toute seule.</string>
+    <string name="signal_lost">Le récepteur n\'a pas de signal en ce moment et le cherche ; avec un moteur sur la parabole, cela peut prendre une minute ou deux. L\'image démarre toute seule.</string>
+    <string name="no_answer">%s ne répond pas. Recherche en cours…</string>
+    <string name="try_again">Réessayer</string>
+    <string name="back">Retour</string>
+    <string name="no_sound_decoder">Ce téléviseur ne peut pas décoder le son de cette chaîne (%s).</string>
+    <string name="other_image">Il y a ici un récepteur avec une autre image. Cette application fonctionne avec HD Satelit : stb.hdsatelit.com</string>
+    <string name="no_answer_which">%s ne répond pas. Un autre récepteur ?</string>
+    <string name="lost">Le récepteur ne répond pas en ce moment. S\'il redémarre, son écran s\'ouvrira ici tout seul.</string>
+    <string name="update_first">Mets le récepteur à jour depuis son menu : Mise à jour logicielle. Son écran s\'ouvre ensuite ici tout seul.</string>
+    <string name="leave_app">Quitter HD Satelit Mirror ?</string>
+</resources>

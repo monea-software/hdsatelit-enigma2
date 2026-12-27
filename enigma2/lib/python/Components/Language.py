@@ -33,6 +33,29 @@ def _puneNgettext(sursa):
 			setattr(builtins, nume, functie)
 
 
+def _numeleTasteiInapoi():
+	"""RBX2212A: on the remote of an Android box the key that does EXIT has only a back arrow on it: the texts that name it say so, in every
+	screen and language, instead of a second copy of each text."""
+	import builtins
+	try:
+		from boxbranding import getMachineBuild
+		from Components.HdsControlere import TELECOMANDA_CU_INAPOI
+		if getMachineBuild() not in TELECOMANDA_CU_INAPOI:
+			return
+	except Exception:
+		return
+	traduce = builtins.__dict__["_"]
+
+	def cuInapoi(text):
+		t = traduce(text)
+		if not isinstance(t, str) or "EXIT" not in t:      # a plugin may give it None or a number: returned as before
+			return t
+		inapoi = traduce("Înapoi")
+		# "EXIT: back" would become "Back: back"
+		return re.sub(r"%s: %s\b" % ((re.escape(inapoi),) * 2), lambda _m: inapoi, t.replace("EXIT", inapoi), flags=re.I)
+	builtins.__dict__["_"] = cuInapoi
+
+
 # A % format specifier (with name, flags, width, precision), as in Python.
 _SPECIFICATOR = re.compile(r"%(?:\(([^)]*)\))?[#0 +-]*(\*|\d+)?(?:\.(\*|\d+))?[hlL]?(.)", re.S)
 _PROBA_FEL = {"d": 1, "i": 1, "o": 1, "u": 1, "x": 1, "X": 1, "c": 1, "e": 1.5, "E": 1.5, "f": 1.5, "F": 1.5,
@@ -355,6 +378,7 @@ class Language:
 				_tineMinteCatalog(lang[1], cheie, catalog)
 			catalog.install()
 			_puneNgettext(catalog)
+			_numeleTasteiInapoi()
 			# HDS AS549 06.12.2026: language also in environment (LANGUAGE): plugins by other authors (XStreamity, WireGuard, EPGImport) translate their
 			# texts with gettext.dgettext on their domain, which finds the language only from the environment; without it, they remain in English
 			# even if they have the language catalog.

@@ -511,6 +511,12 @@ def _prioritate(argv):
 
 def _ruleaza(argv, termen=TERMEN_S, limita=RASPUNS_MAX):
 	"""An external, with argument list (no shell), timeout and limit. -> (cod_iesire, text)."""
+	if any("opkg" in a for a in argv):
+		try:
+			from Components import HdsPachete
+			HdsPachete.termina_ramasa()      # COR2412A: before any opkg, also one that only reads
+		except Exception as e:
+			print("[HdsAsistentaBroker] lista opkg ramasa: %s" % type(e).__name__)
 	try:
 		p = subprocess.Popen(_prioritate(argv), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
 			stdin=subprocess.DEVNULL, env={"LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"})
@@ -1678,18 +1684,32 @@ def _ruleazaOpkg(argv, termen=TERMEN_S, limita=RASPUNS_MAX):
 		# Even with no log space, we don't proceed to _run: it would halt opkg at term.
 		f = None
 	try:
+		from Components import HdsPachete
+		lista = HdsPachete.ListaOpkg(argv)      # COR2412A: opkg works on a list beside the good one
+		comanda = lista.incepe()
+	except Exception as e:
+		print("[HdsAsistentaBroker] lista opkg alaturata: %s" % type(e).__name__)      # in place, as until now
+		lista, comanda = None, argv
+	try:
 		try:
-			p = subprocess.Popen(_prioritate(argv), stdout=f if f is not None else subprocess.DEVNULL,
+			p = subprocess.Popen(_prioritate(comanda), stdout=f if f is not None else subprocess.DEVNULL,
 				stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
 				env={"LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}, start_new_session=True)
 		except Exception as e:
 			_eroareFD(e)
+			if lista is not None:
+				lista.incheie(None)
 			return 127, "(nu se poate porni %s: %s)" % (argv[0], type(e).__name__)
 		try:
 			cod = p.wait(timeout=termen)
 		except subprocess.TimeoutExpired:
 			_OPKG_LASATE.append(p)
 			cod = 124
+			if lista is not None:
+				HdsPachete.incheie_dupa(lista, p)
+		else:
+			if lista is not None:
+				lista.incheie(cod)
 		# pread does not move the position shared with opkg (which may still be writing, after timeout).
 		if f is None:
 			date = b"(opkg: iesire indisponibila, nu s-a putut crea fisierul temporar)"
