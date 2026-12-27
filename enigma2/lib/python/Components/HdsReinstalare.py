@@ -650,12 +650,23 @@ def _opkg(rad, opkg):
 	return [cale] if os.path.isfile(cale) else None
 
 
-def _ruleaza(comanda, termen):
+def _cu_lista(comanda, ruleaza, rad="/"):
+	"""COR2412A: each opkg started here, on a worker, works on a list beside the good one; everything is on the disk before the queue
+	(written with fsync) and the message say that the package is there (HdsPachete.cu_lista)"""
 	try:
-		r = subprocess.run(comanda, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=termen)
-		return r.returncode
-	except Exception:
-		return -1
+		from Components.HdsPachete import cu_lista
+	except ImportError:
+		from HdsPachete import cu_lista
+	return cu_lista(comanda, ruleaza, rad)
+
+
+def _ruleaza(comanda, termen):
+	def ruleaza(comanda):
+		try:
+			return subprocess.run(comanda, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=termen).returncode
+		except Exception:
+			return -1
+	return _cu_lista(comanda, ruleaza)
 
 
 def _copie():
@@ -1465,11 +1476,13 @@ def _ruleaza_iesire(comanda, termen):
 def _ruleaza_pana_la_capat(comanda):
 	"""opkg that changes something: no timeout and no signal (stopped halfway would leave unpacked packages and unwritten
 	status; like HdsAsistentaBroker._ruleazaOpkg from 0.7.7)."""
-	try:
-		return subprocess.Popen(comanda, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-			stdin=subprocess.DEVNULL).wait()
-	except Exception:
-		return -1
+	def ruleaza(comanda):
+		try:
+			return subprocess.Popen(comanda, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+				stdin=subprocess.DEVNULL).wait()
+		except Exception:
+			return -1
+	return _cu_lista(comanda, ruleaza)
 
 
 def _plan_curat(comanda, nume, acum):

@@ -4445,6 +4445,58 @@ msgstr "Mavjud xotira qurilmalarining birortasida media markazi ma'lumotlari uch
 msgid "nim_linked"
 msgstr "{0} tyunerga bog‘langan"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "Strelkalar rangli tugmalargacha boradi"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "Ha: oxirgi qatorda PAST pastdagi rangli tugmalarga o‘tadi; CHAP va O‘NG tugmani tanlaydi, OK uni bosadi, YUQORI ro‘yxatga qaytaradi. Rangli tugmalari yo‘q pultlar uchun. Yo‘q: PAST avvalgidek ishlaydi."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "Pultda rangli tugmalar yo‘q: pastdagi tugmalargacha PAST, keyin OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "Sichqoncha (ekrandagi strelka)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "Sichqoncha bosilishi"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "Barcha buyruqlar"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "Boshqa tugma"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "Raqamlar"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "%s tugmasini bosib turing: barcha buyruqlar"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "Oldingi belgi"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "Keyingi belgi"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "Yashirish yoki koʻrsatish"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "Krest"
+
 #~ msgid "  (pus acum)"
 #~ msgstr "  (foydalanilmoqda)"
 
@@ -18751,6 +18803,16 @@ msgstr "Brauzer uchun resiverning bo‘sh xotirasi yetarli emas."
 
 msgid "Navigatorul nu a pornit."
 msgstr "Brauzer ishga tushmadi."
+
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "Chiqish uchun %s tugmasini bosib turing"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "Brauzer ishga tusha olmadi."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "Ijro / Pauza, bosib turilsa: To‘xtatish"
 
 #, python-format
 msgid "Navigatorul nu a pornit în %d de secunde."
@@ -38888,9 +38950,15 @@ msgstr "Tuzatildi"
 msgid "Îmbunătățit"
 msgstr "Yaxshilandi"
 
-msgid ""
-"Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr "Yuqori/Past: keyingi yozuv · Chap/O‘ng: sahifa · OK yoki EXIT: yopish"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK yoki %s: yopish"
+
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "Yuqori/Past: keyingi yozuv · Chap/O‘ng: sahifa"
+
+msgid "Versiunile mai vechi"
+msgstr "Eskiroq versiyalar"
 
 msgid "%d prea târziu"
 msgstr "%d juda kech"
@@ -96762,3 +96830,11 @@ msgstr "Ko‘rsatuv pauzasi to‘xtadi: USB fleshka yoki disk deyarli to‘la. E
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Nusxani tiklashni yakunlab bo‘lmadi. Uni “Sozlamalar nusxasi” menyusidan qayta boshlashingiz mumkin."
+
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "Menyu tilidagi subtitrlar o‘zi yoqiladi"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "Film va seriallarda, ovoz boshqa tilda bo‘lganda. Subtitrlarni o‘chirsangiz yoki boshqa tilni tanlasangiz, keyingi filmlarda ham shunday qoladi. Kanallarda hech narsa o‘zi yoqilmaydi."

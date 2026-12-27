@@ -636,7 +636,14 @@ _ascuns_canal = [False]
 
 
 def ascuns():
-	return activ() and (_ascuns_canal[0] or not setari().vizibil.value)
+	"""turned off on this channel by the person, or "Show the subtitle on the screen" = No, because the voice reads it: not while
+	/ecran is open, its picture comes without this voice (SBD2512A)"""
+	return activ() and (_ascuns_canal[0] or (not setari().vizibil.value and not _seUitaPrinEcran()))
+
+
+def _seUitaPrinEcran():
+	from Components.HdsStandbyTv import seUitaPrinEcran
+	return seUitaPrinEcran()
 
 
 def peCanalAscuns():
@@ -649,8 +656,12 @@ def ascundePeCanal(pe):
 		return
 	inainte = ascuns()
 	_ascuns_canal[0] = bool(pe)
-	if ascuns() == inainte:
-		return
+	if ascuns() != inainte:
+		puneAscunderea()
+
+
+def puneAscunderea():
+	"""the reader and "hide", given to the widget again: a change on this channel, /ecran opened or closed (HdsWebControl/ecran_web.py)"""
 	try:
 		from enigma import eSubtitleWidget
 		if hasattr(eSubtitleWidget, "setSpeechHandler"):

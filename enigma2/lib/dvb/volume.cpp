@@ -9,8 +9,10 @@
 #include <sound/asound.h>
 #include <string.h>
 
-/* In the combined driver, ALL Playback Switch allows PCM playback. In separate
-   module hi_aiao the same value is passed directly to the mute function. */
+/* In the combined driver of the Novaler Multibox 4K, 4K SE and 4K PRO, ALL Playback Switch chooses between two sounds: on = what a program
+   plays through ALSA (IPaudio, a voice) is heard and the TV channels are silent, off = the TV channels are heard and ALSA is silent
+   (REP2512K: AS1165, AS1733 and AS1774, the last one tested both ways with the user). In the separate module hi_aiao the same value is
+   passed directly to the mute function. */
 bool eDVBVolumecontrol::mixerHisiMultibox()
 {
 	return !access("/sys/module/multibox_4", F_OK) || !access("/sys/module/multiboxse_4", F_OK)
@@ -41,7 +43,20 @@ int eDVBVolumecontrol::iesiriHisiMute()
 	return mut;
 }
 
-static void verificaHisi(int fd, const char *etapa)
+/* A program plays through this card now. Components/HdsComutatorSunet.py follows the switch between two starts and unmutes. */
+static bool pcmCanta(int card)
+{
+	char cale[64], rand[32] = "";
+	snprintf(cale, sizeof(cale), "/proc/asound/card%d/pcm0p/sub0/status", card);
+	FILE *f = fopen(cale, "r");
+	if (!f)
+		return false;
+	const bool citit = fgets(rand, sizeof(rand), f) != nullptr;
+	fclose(f);
+	return citit && (strstr(rand, "RUNNING") || strstr(rand, "DRAINING"));	/* "state: RUNNING"; "closed", or open without playing */
+}
+
+static void verificaHisi(int fd, int card, const char *etapa)
 {
 	/* numid depends on driver and on the order of control registration. */
 	snd_ctl_elem_info info = {};
@@ -64,7 +79,7 @@ static void verificaHisi(int fd, const char *etapa)
 	eDebug("[eDVBVolumecontrol] HISI-AIAO ALL dupa unmute: %d, mut iesiri %d", vechi, mut);
 	bool redare;
 	if (eDVBVolumecontrol::mixerHisiMultibox())
-		redare = true;
+		redare = pcmCanta(card);  /* always on, as 0.8.2 did (3d819554d), left every TV channel without sound */
 	else if (!access("/sys/module/hi_aiao", F_OK))
 		redare = false;
 	else if (mut == 1)
@@ -106,7 +121,7 @@ static void mixerHisi(const char *etapa)
 		bool hisi = ioctl(fd, SNDRV_CTL_IOCTL_CARD_INFO, &card) >= 0 &&
 			(!strcmp((char *)card.id, "HISIAIAO") || !strcmp((char *)card.name, "HISI-AIAO"));
 		if (hisi)
-			verificaHisi(fd, etapa);
+			verificaHisi(fd, i, etapa);
 		close(fd);
 		if (hisi)
 			break;

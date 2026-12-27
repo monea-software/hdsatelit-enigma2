@@ -998,6 +998,7 @@ def semn_alegere_modul(rel):
 # /etc/enigma2/hds-dvbi-independent-picon: 266 MB, 2933 of pictures) rebuilds itself and is not a setting. With it in the
 # backup, settings.tar.gz exceeded MAX_ARHIVA, the backup failed, and "New image from internet" stopped every time (T_FARA_COPIE).
 DOSARE_MEMORIE_SIGLE = ("hds-dvbi-independent-picon",)
+SIGLE_IN_COPIE = tuple("etc/enigma2/%s/" % x for x in DOSARE_MEMORIE_SIGLE)          # older copies still have them
 # Any other large logo or cache folder in etc/enigma2, of another plugin (_large_memories): over PRAG_MEMORIE_MARE
 # and with the memory name or almost only pictures. The one with "cache" in the name is always skipped (it rebuilds); logos
 # (picon, logo, pictures) are skipped only when, with them, the backup would exceed its limits (i.e., it would fail anyway),
@@ -3803,7 +3804,8 @@ def verifica_copia(dosar, d=None):
 			return Nota.N_("lipsește %s din copie", n)
 		maxim = {ARH_RETEA: MAX_RETEA, FIS_MASINA: 64, FIS_CHEI: MAX_CHEI, FIS_SISTEM: MAX_SISTEM,
 			FIS_PAROLA: MAX_PAROLA_COPIE, FIS_PROFIL_TESTER: MAX_PROFIL_TESTER, ARH_CHEI_GAZDA: 8 * MAX_CHEIE_GAZDA,
-			ARH_CIPLUS: 8 * MAX_FISIER_CIPLUS, ARH_GHID: 2 * MAX_GHID}.get(n, MAX_ARHIVA)
+			ARH_CIPLUS: 8 * MAX_FISIER_CIPLUS, ARH_GHID: 2 * MAX_GHID,
+			ARH_SETARI: 8 * MAX_ARHIVA}.get(n, MAX_ARHIVA)          # with the logos of DVB-I (SIGLE_IN_COPIE); what is read from it has its own limits
 		if os.path.getsize(cale) > maxim:
 			return Nota.N_("%s e prea mare", n)
 		if _md5(cale) != h:
@@ -3847,8 +3849,9 @@ def _parcurge(cale, permis, functie=None, max_decomprimat=MAX_DECOMPRIMAT, omite
 	total = 0
 	try:
 		with tarfile.open(cale, "r:gz") as t:
-			for i, m in enumerate(t):
-				if i >= MAX_MEMBRI:
+			membri = 0
+			for m in t:
+				if membri >= MAX_MEMBRI:
 					return Nota.N_("arhiva are prea multe fișiere")
 				nume = _normalizat(m.name)
 				if nume is None:
@@ -3857,6 +3860,9 @@ def _parcurge(cale, permis, functie=None, max_decomprimat=MAX_DECOMPRIMAT, omite
 					return Nota.N_("arhiva are un fișier de un fel nepermis")
 				if not permis(nume, m):
 					return Nota.N_("arhiva are un fișier în afara locurilor permise")
+				if nume.startswith(SIGLE_IN_COPIE):
+					continue          # AS1616: 168 MB of pictures in a copy made by 0.8.0; they are made again, and counted they had the whole copy refused
+				membri += 1
 				date = None
 				if m.isreg():
 					total += max(0, m.size)
@@ -4286,7 +4292,7 @@ def _servicii_buchet(date):
 def _buchet_de_player(rel, date):
 	"""A whole bouquet written by an IPTV player: by its name, or only internet channels and more than half with an account in the address."""
 	nume = rel.partition(".")[2].lower()
-	if not rel.startswith(("userbouquet.", "subbouquet.")) or rel == BUCHET_LEGAL or nume.startswith(("favourites.", "lastscanned.")):
+	if not rel.startswith(("userbouquet.", "subbouquet.")) or rel == BUCHET_LEGAL or nume.startswith(("favourites.", "lastscanned.", "hdsdvbi.")):
 		return False
 	if nume.startswith(BUCHETE_PLAYERE):
 		return True
@@ -5194,8 +5200,8 @@ def _pune_acces(rad, membri, pachete, porneste_modulele, baza_alta=False):
 			_scrie_atomic(cale, date_dupa_nume[ipk][1], 0o600)
 			try:
 				import subprocess
-				r = subprocess.run([opkg, "install", cale], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-					timeout=180)
+				r = _reinstalare()._cu_lista([opkg, "install", cale], lambda a: subprocess.run(a, stdout=subprocess.DEVNULL,
+					stderr=subprocess.DEVNULL, timeout=180), rad)         # COR2412A
 				if r.returncode == 0:
 					instalate.add(p["nume"])
 			except Exception:
