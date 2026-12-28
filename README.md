@@ -183,7 +183,7 @@ contact@hdsatelit.com
 | `dm800` | `dm800` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `dm800se` | `dm800se` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `dm800se-nand` | `dm800se-nand` | `v0.8.1-strat-57be9cd1a693` | `f378e3981e2e` | `57be9cd1a693` |
-| `dm800sev2` | `dm800sev2` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `dm800sev2` | `dm800sev2` | `v0.8.2-dm800sev2` | `90f38edf1eb7` | `6de06fd0fcf6` |
 | `dm820` | `dm820` | `v0.8.2-dm7080` | `90f38edf1eb7` | `4a096ab67ab1` |
 | `dm900` | `dm900` | `v0.8.2-strat-f3c3282ba853` | `90f38edf1eb7` | `f3c3282ba853` |
 | `dm920` | `dm920` | `v0.8.2-strat-f3c3282ba853` | `90f38edf1eb7` | `f3c3282ba853` |
@@ -286,7 +286,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
-| `meta-local` | `1a84e53e64abaec5af860a5945b863d0d55443c4` |
+| `meta-local` | `577a03330b707290ea1490d6454820e2bfb2b06a` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
