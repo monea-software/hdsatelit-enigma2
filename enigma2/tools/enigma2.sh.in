@@ -2002,14 +2002,6 @@ esac
 		hds_po_pid=${hds_po_d##*/}
 		case $hds_po_pid in ''|*[!0-9]*|0*|1) continue ;; esac
 		hds_po_identitate && hds_po_reda "$hds_po_id" || continue
-		# CONT2: the aplay of our own voices (Components/HdsSunetVoce.py) is at the end of its input and leaves by itself; a signal while it
-		# closes the output stops picture and sound on HiSilicon. Only one that still plays after 3 s belongs to a plugin.
-		if [ "$hds_po_nume" = aplay ]; then
-			for hds_po_n in 1 2 3; do
-				sleep 1
-				hds_po_identitate && hds_po_reda "$hds_po_id" || continue 2
-			done
-		fi
 		kill -TERM "$hds_po_pid" 2>/dev/null || continue
 		hds_po_oprite="$hds_po_oprite $hds_po_id"
 		mkdir -p "${hds_po_jurnal%/*}" 2>/dev/null
