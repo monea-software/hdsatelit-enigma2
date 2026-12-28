@@ -1,0 +1,1 @@
+COMPATIBLE_MACHINE:h8se = "^h8se$"
