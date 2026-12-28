@@ -1,0 +1,22 @@
+logo-hdsatelit.img contains only our existing default backdrop, from
+meta-local/recipes-local/hdsatelit-bootlogo/files/backdrop.mvi.
+The first MPEG video frame was encoded as a baseline JPEG, 1920x1080, 4:2:0,
+with ffmpeg (-f mpegvideo -frames:v 1 -q:v 3 -pix_fmt yuvj420p).
+The JPEG is wrapped by our own hds-logo-hisi.py encoder. No vendor image data
+or executable code is included in this asset.
+
+Format measurements, 29 November 2026: 8192-byte table area followed by JPEG,
+zero padding to 245760 bytes, LOGO_KEY_FLAG=1 and LOGO_KEY_LEN=JPEG byte count.
+The table parser and encoder reproduce both H8 and H8SE reference containers
+exactly in a PC test using their original JPEGs as test input only. References
+stay outside the product tree, in TD5B/h8-format.
+
+Reference archives and SHA-256, as pinned by the manufacturer BSP:
+zgemma-bootlogo-3716mv430-20200818.zip
+404936c4bdb137c02388c9460f19bd888612d7985f8c110851b51da66fec1c82
+zgemma-bootlogo-3798mv200-20260402.zip
+ddd6acda2546e341a6fb6b2cd2d39cc242a878aece6a2615f8d4682ba2e1f723
+
+The bbappends change deployment only for MACHINE h8 and h8se. Other machines
+using the same chipset recipe keep their original deployment. A recovery build
+and physical boot validation belong to integration; neither was run by TD5B.

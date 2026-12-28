@@ -176,12 +176,13 @@ contact@hdsatelit.com
 | `bre2ze4k` | `bre2ze4k` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
 | `dagsmv200` | `dagsmv200` | `v0.8.2-dagsmv200` | `aab6d9be0841` | `a931953073fb` |
 | `dinobot4kmini` | `dinobot4kmini` | `v0.8.2-u53` | `9f291fee2986` | `06197866e049` |
-| `dm500hd` | `dm500hd` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
+| `dm500hd` | `dm500hd` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `dm500hd-nand` | `dm500hd-nand` | `v0.8.1-strat-57be9cd1a693` | `f378e3981e2e` | `57be9cd1a693` |
-| `dm520` | `dm520` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
+| `dm520` | `dm520` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `dm7080` | `dm7080` | `v0.8.2-dm7080` | `90f38edf1eb7` | `4a096ab67ab1` |
-| `dm800` | `dm800` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
-| `dm800se` | `dm800se` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
+| `dm800` | `dm800` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
+| `dm8000` | `dm8000` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
+| `dm800se` | `dm800se` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `dm800se-nand` | `dm800se-nand` | `v0.8.1-strat-57be9cd1a693` | `f378e3981e2e` | `57be9cd1a693` |
 | `dm800sev2` | `dm800sev2` | `v0.8.2-dm800sev2` | `90f38edf1eb7` | `6de06fd0fcf6` |
 | `dm820` | `dm820` | `v0.8.2-dm7080` | `90f38edf1eb7` | `4a096ab67ab1` |
@@ -194,19 +195,19 @@ contact@hdsatelit.com
 | `enigma2-plugin-systemplugins-serviceapp` | `enigma2-plugin-systemplugins-serviceapp` | `v0.8.2-serviceapp-vuduo2` | `c90c7a7051ce` | `8b287fbd2782` |
 | `et1x000` | `et1x000` | `v0.8.2-gi11000` | `90f38edf1eb7` | `34546d6c3dc9` |
 | `formuler1` | `formuler1` | `v0.8.2-formuler1` | `90f38edf1eb7` | `401a370fa99d` |
-| `gb7252` | `gb7252` | `v0.8.2-gbquad4k` | `90f38edf1eb7` | `770d8820949b` |
-| `gb72604` | `gb72604` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
+| `gb7252` | `gb7252` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
+| `gb72604` | `gb72604` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `gbmv200` | `gbmv200` | `v0.8.2-gbtrio4kpro` | `aab6d9be0841` | `79318b0041d9` |
 | `gbquad4k` | `gbquad4k` | `v0.8.2-gbquad4k` | `90f38edf1eb7` | `770d8820949b` |
-| `gbquad4kpro` | `gbquad4kpro` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
+| `gbquad4kpro` | `gbquad4kpro` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `gbtrio4k` | `gbtrio4k` | `v0.8.2-gbtrio4k` | `aab6d9be0841` | `c5421963893a` |
 | `gbtrio4kpro` | `gbtrio4kpro` | `v0.8.2-gbtrio4kpro` | `aab6d9be0841` | `79318b0041d9` |
 | `gbue4k` | `gbue4k` | `v0.8.2-gbquad4k` | `90f38edf1eb7` | `770d8820949b` |
-| `gbx34k` | `gbx34k` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
+| `gbx34k` | `gbx34k` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `gi11000` | `gi11000` | `v0.8.2-gi11000` | `90f38edf1eb7` | `34546d6c3dc9` |
 | `gis8120` | `gis8120` | `v0.8.2-amikoalien` | `90f38edf1eb7` | `c785eb1b8e10` |
 | `gtcombo` | `gtcombo` | `v0.8.2-gtcombo-r2` | `c90c7a7051ce` | `b7bfce284605` |
-| `h17` | `h17` | `v0.8.2-zgemmah17twin` | `90f38edf1eb7` | `cbe3700d461c` |
+| `h17` | `h17` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `h7` | `h7` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `h8` | `h8` | `v0.8.2-viper4kv20-r2` | `9f291fee2986` | `b69c082661d7` |
 | `h8se` | `h8se` | `v0.8.2-zgemmah8se-r2` | `9f291fee2986` | `1058141e4b1b` |
@@ -252,24 +253,24 @@ contact@hdsatelit.com
 | `viper4kv40` | `viper4kv40` | `v0.8.2-zgemmah9combo` | `9f291fee2986` | `cbe3700d461c` |
 | `vuduo2` | `vuduo2` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `vuduo4k` | `vuduo4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
-| `vuduo4klite` | `vuduo4klite` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
+| `vuduo4klite` | `vuduo4klite` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `vuduo4kse` | `vuduo4kse` | `v0.8.2-sf8008` | `c90c7a7051ce` | `6fef39070d3c` |
-| `vusolo` | `vusolo` | `v0.8.2-vusolo` | `90f38edf1eb7` | `06875734021d` |
+| `vusolo` | `vusolo` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `vusolo-nand` | `vusolo-nand` | `v0.8.2-vusolo` | `90f38edf1eb7` | `06875734021d` |
 | `vusolo2` | `vusolo2` | `v0.8.2-vusolo2` | `90f38edf1eb7` | `7cf221030d2e` |
 | `vusolo2-usb` | `vusolo2-usb` | `v0.8.2-vusolo2` | `90f38edf1eb7` | `7cf221030d2e` |
 | `vusolo4k` | `vusolo4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
-| `vusolose` | `vusolose` | `v0.8.2-vusolose-usb` | `90f38edf1eb7` | `50d359cb404f` |
-| `vusolose-usb` | `vusolose-usb` | `v0.8.2-vusolose-usb` | `90f38edf1eb7` | `50d359cb404f` |
+| `vusolose` | `vusolose` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
+| `vusolose-usb` | `vusolose-usb` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `vuultimo4k` | `vuultimo4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
-| `vuuno4k` | `vuuno4k` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
+| `vuuno4k` | `vuuno4k` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `vuuno4kse` | `vuuno4kse` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `vuzero` | `vuzero` | `v0.8.2-vusolo2` | `90f38edf1eb7` | `7cf221030d2e` |
 | `vuzero-usb` | `vuzero-usb` | `v0.8.2-vusolo2` | `90f38edf1eb7` | `7cf221030d2e` |
 | `vuzero4k` | `vuzero4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `xcyber` | `xcyber` | `v0.8.2-xcyber` | `c90c7a7051ce` | `e04f8b54ed55` |
-| `zgemmah17combo` | `zgemmah17combo` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
-| `zgemmah17twin` | `zgemmah17twin` | `v0.8.2-zgemmah17twin` | `90f38edf1eb7` | `cbe3700d461c` |
+| `zgemmah17combo` | `zgemmah17combo` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
+| `zgemmah17twin` | `zgemmah17twin` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `zgemmah7` | `zgemmah7` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `zgemmah82hplus` | `zgemmah82hplus` | `v0.8.2-viper4kv20-r2` | `9f291fee2986` | `b69c082661d7` |
 | `zgemmah8se` | `zgemmah8se` | `v0.8.2-zgemmah8se-r2` | `9f291fee2986` | `1058141e4b1b` |
@@ -286,7 +287,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
-| `meta-local` | `577a03330b707290ea1490d6454820e2bfb2b06a` |
+| `meta-local` | `e7304c1bbd23a11b39e6c45dffde903d88623e43` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
