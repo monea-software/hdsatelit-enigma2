@@ -25,8 +25,6 @@
 #include <lib/service/hdssoftwarevideo.h>
 #if HAVE_HDS_PCDEC
 #include <lib/dvb/hdspcsession.h>
-#include <lib/dvb/hdsdrmsink.h>
-#include <lib/gdi/hdsdrm.h>
 #endif
 #include <lib/service/service.h>
 #include <lib/gdi/gpixmap.h>
@@ -517,11 +515,6 @@ static GQuark generatieDecodorFilm()
    also match software sinks. Codec negotiation, HTTP and missing PTS are not this contract. */
 static bool refuzResurseDecodor(GstElement *pipeline, GstObject *source, const GError *err)
 {
-#if HAVE_HDS_PCDEC
-	/* RBX2212A: a decoder of the chip that failed */
-	if (hdsDrmDinCip(source))
-		return true;
-#endif
 	if (!err || err->domain != GST_RESOURCE_ERROR || !GST_IS_ELEMENT(source) ||
 		(err->code != GST_RESOURCE_ERROR_OPEN_READ_WRITE && err->code != GST_RESOURCE_ERROR_READ &&
 		 err->code != GST_RESOURCE_ERROR_WRITE && err->code != GST_RESOURCE_ERROR_SETTINGS))
@@ -552,20 +545,12 @@ static bool refuzResurseDecodor(GstElement *pipeline, GstObject *source, const G
 static bool cereRecuperareDecodorFilm(std::shared_ptr<eServiceMP3::FirFilm> f, GstObject *source,
 	const GError *err, bool ruleaza, bool prerolled)
 {
-	bool din_cip = false;
-#if HAVE_HDS_PCDEC
-	din_cip = hdsDrmDinCip(source); /* also in the middle of the film */
-#endif
-	if (!f || !ruleaza || (prerolled && !din_cip) || !f->decodor_recuperabil || f->decodor_terminat.load() || f->decodor_anulat.load() ||
+	if (!f || !ruleaza || prerolled || !f->decodor_recuperabil || f->decodor_terminat.load() || f->decodor_anulat.load() ||
 		!refuzResurseDecodor(f->pipeline, source, err))
 		return false;
 	std::lock_guard<std::mutex> l(f->lacat);
 	if (f->opreste || f->decodor_anulat.load() || f->decodor_generatie.load() != 0)
 		return false;
-#if HAVE_HDS_PCDEC
-	if (din_cip)
-		hdsDrmEroareCip();
-#endif
 	f->decodor_generatie.store(1);
 	f->reface_decodor = true;
 	f->semnal.notify_all();
@@ -609,11 +594,6 @@ static bool refaceDecodorFilm(std::shared_ptr<eServiceMP3::FirFilm> f, std::uniq
 	l.unlock();
 	gchar *uri = NULL;
 	g_object_get(G_OBJECT(f->pipeline), "uri", &uri, NULL);
-#if HAVE_HDS_PCDEC
-	/* once it plays, playbin keeps the address only here ("uri" is the one of the next film) */
-	if (!uri)
-		g_object_get(G_OBJECT(f->pipeline), "current-uri", &uri, NULL);
-#endif
 	golesteSinkurile(f->pipeline);
 	GstStateChangeReturn rezultat = gst_element_set_state(f->pipeline, GST_STATE_NULL);
 	GstState acum = GST_STATE_VOID_PENDING, tinta = GST_STATE_VOID_PENDING;
@@ -1526,9 +1506,6 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 	const unsigned softwareMode = static_cast<unsigned>(m_ref.getData(7));
 	const bool softwareVideo = softwareMode == HDS_SOFTWARE_VIDEO || softwareMode == HDS_SOFTWARE_VIDEO_LOW;
 	bool softwareVideoReady = false;
-#if HAVE_HDS_PCDEC
-	hdsPcFaraIesiriDvb();
-#endif
 	m_gst_playbin = gst_element_factory_make("playbin", "playbin");  // GST1.0: "playbin2" -> "playbin"
 	if (!m_gst_playbin)
 	{
@@ -1550,19 +1527,11 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 		   also has pulsesink (a higher rank, no sound server) and alsasink, and playbin could give the sound to one of
 		   them. The names keep "videosink" and "audiosink": the errors of the sinks are told apart by them
 		   (GST_MESSAGE_ERROR). Without dvbmediasink (the emulator on the PC) playbin chooses by rank, as before. */
-#if HAVE_HDS_PCDEC
-		GstElement *sinkImagine = softwareVideo ? hdsSoftwareVideoSink("dvbvideosink", softwareMode == HDS_SOFTWARE_VIDEO_LOW) : nullptr;
-#else
 		GstElement *sinkImagine = softwareVideo ? hdsSoftwareVideoSink("dvbvideosink", softwareMode == HDS_SOFTWARE_VIDEO_LOW) : gst_element_factory_make("dvbvideosink", "dvbvideosink");
-#endif
 #if HAVE_HDS_PCDEC
 		/* PCX1112A: the computer does not have dvbvideosink; the image reaches the SDL window video layer (lib/dvb/hdspcsession.cpp) */
 		if (!sinkImagine && !softwareVideo)
 			sinkImagine = hdsPcVideoSink();
-		/* RBX2212A: a box with a video layer: the chip gives its pictures without a copy, and a format that neither it nor the processor can
-		   follow is refused with its name (evUser+11) */
-		hdsDrmPregateste(m_gst_playbin);
-		hdsDrmRefuzaPreaMare(m_gst_playbin, sinkImagine);
 #endif
 		softwareVideoReady = sinkImagine != nullptr;
 		if (sinkImagine)
@@ -1571,14 +1540,8 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 			eDebug("eServiceMP3::dvbvideosink is missing: playbin chooses the picture sink by rank");
 		/* Prefer the selected ALSA output when available. */
 		GstElement *sinkSunet = sinkSunetBluetooth();
-#if HAVE_HDS_PCDEC
-		/* the sound of the computer goes through ALSA; the name is the one the errors are told apart by */
-		if (!sinkSunet && eHdsDrm::ecran().activ())
-			sinkSunet = gst_element_factory_make("alsasink", "audiosink");
-#else
 		if (!sinkSunet)
 			sinkSunet = gst_element_factory_make("dvbaudiosink", "dvbaudiosink");
-#endif
 		if (sinkSunet)
 			g_object_set (G_OBJECT (m_gst_playbin), "audio-sink", sinkSunet, NULL);
 		else
@@ -1689,9 +1652,6 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 		}
 #if HAVE_HISILICON
 		m_fir->decodor_recuperabil = m_sourceinfo.is_streaming && !m_fir->radio && !softwareVideo;
-#endif
-#if HAVE_HDS_PCDEC
-		m_fir->decodor_recuperabil = eHdsDrm::ecran().activ() && !m_fir->radio && !softwareVideo;
 #endif
 		m_fir->poarta = m_poarta;
 		m_fir->cale = m_ref.path;
@@ -4039,7 +3999,7 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 
 			for (i = 0; i < n_text; i++)
 			{
-				gchar *g_codec = NULL, *g_lang = NULL, *g_name = NULL;
+				gchar *g_codec = NULL, *g_lang = NULL;
 				g_signal_emit_by_name (m_gst_playbin, "get-text-tags", i, &tags);
 				subtitleStream subs;
 //				int ret;
@@ -4048,25 +4008,13 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 				{
 					gst_tag_list_get_string(tags, GST_TAG_LANGUAGE_CODE, &g_lang);
 					gst_tag_list_get_string(tags, GST_TAG_SUBTITLE_CODEC, &g_codec);
-					gst_tag_list_get_string(tags, GST_TAG_TITLE, &g_name);
 					gst_tag_list_unref(tags);
 				}
 				if ( !g_lang )
 					g_lang = g_strdup("und");
 
 				subs.language_code = std::string(g_lang);
-				/* RBX2212A: only the name of the track tells the whole subtitle from the forced one or the one for the deaf */
-				if ( g_name )
-				{
-					gchar *mic = g_utf8_casefold(g_name, -1);
-					if ( strstr(mic, "forced") )
-						subs.hds_kind = 2;
-					else if ( strstr(mic, "sdh") || strstr(mic, "hearing") || strstr(mic, "[cc]") || strstr(mic, "(cc)") )
-						subs.hds_kind = 1;
-					g_free (mic);
-				}
-				eDebug("eServiceMP3::subtitle stream=%i language=%s codec=%s kind=%i", i, g_lang, g_codec ? g_codec : "-", subs.hds_kind);
-				g_free (g_name);
+				eDebug("eServiceMP3::subtitle stream=%i language=%s codec=%s", i, g_lang, g_codec ? g_codec : "-");
 				
 				GstPad* pad = 0;
 				g_signal_emit_by_name (m_gst_playbin, "get-text-pad", i, &pad);
@@ -5838,16 +5786,13 @@ PyObject *eServiceMP3::getSubtitleList()
 			break;
 		default:
 		{
-			/* the 6th field, only when there is something to say: 1 = for the deaf, 2 = forced */
-			ePyObject tuple = PyTuple_New(IterSubtitleStream->hds_kind ? 6 : 5);
+			ePyObject tuple = PyTuple_New(5);
 //			eDebug("eServiceMP3::getSubtitleList idx=%i type=%i, code=%s", stream_idx, int(type), (IterSubtitleStream->language_code).c_str());
 			PyTuple_SET_ITEM(tuple, 0, PyLong_FromLong(2));
 			PyTuple_SET_ITEM(tuple, 1, PyLong_FromLong(stream_idx));
 			PyTuple_SET_ITEM(tuple, 2, PyLong_FromLong(int(type)));
 			PyTuple_SET_ITEM(tuple, 3, PyLong_FromLong(0));
 			PyTuple_SET_ITEM(tuple, 4, PyUnicode_FromString((IterSubtitleStream->language_code).c_str()));
-			if (IterSubtitleStream->hds_kind)
-				PyTuple_SET_ITEM(tuple, 5, PyLong_FromLong(IterSubtitleStream->hds_kind));
 			PyList_Append(l, tuple);
 			Py_DECREF(tuple);
 		}

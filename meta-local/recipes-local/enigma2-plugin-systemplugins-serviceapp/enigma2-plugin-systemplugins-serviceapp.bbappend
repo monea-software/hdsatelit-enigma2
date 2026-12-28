@@ -75,3 +75,6 @@ PR = "r22"
 RDEPENDS:${PN}:append = " enigma2-hdsatelit (>= 0.8.0+git57) gstplayer"
 CXXFLAGS:remove = "-std=c++11"
 PACKAGE_ARCH = "${MACHINE_ARCH}"
+# MOD2212A (24.12.2026, PUB2112A): g++ in gnu++ mode defines the word "mips" as 1 on MIPS, and hdsvtuner.h of the 0.8.2 image has a parameter with this name: ServiceApp did not compile on
+# vuduo2 and the feed would have kept the one of 0.8.0, which falls beside the 0.8.2 interface (5001, 5002). Same source, same PR: this package was never published for 0.8.2 on MIPS.
+CXXFLAGS:append:mipsel = " -Umips"

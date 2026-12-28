@@ -80,10 +80,7 @@ def cauta(IO=None):
 def porneste(arg, IO=None):
 	IO = _io(IO)
 	i = IO.imagine_online
-	if "modele" in arg:
-		pornit = arg.get("confirmat") in ("0", "1") and i.raspunde_model(arg["modele"], arg["confirmat"] == "1")
-	else:
-		pornit = i.porneste(versiune=arg.get("versiune") or "", oferta=arg.get("oferta") or "")
+	pornit = i.porneste(versiune=arg.get("versiune") or "", oferta=arg.get("oferta") or "")
 	rez = stare(IO)
 	rez.update({"result": bool(pornit), "message": "" if pornit else i.mesaj})
 	return rez
@@ -229,8 +226,6 @@ def pagina_text(stil, config_pagina, limba="ro", IO=None):
 		"__T_LOCAL__": _e(_t("Instalează o imagine de pe USB")),
 		"__T_DA__": _e(_t(IO.T_DA)),
 		"__T_OPRESTE__": _e(_t("Oprește")),
-		"__T_NU_MODEL__": _e(_t("Nu")),
-		"__T_DA_MODEL__": _e(_t("Da, instalează acum")),
 		"__T_STANDBY__": _e(_t(IO.T_STANDBY)),
 	}
 	# single pass: a name coming from the browser (in __CONFIG__) cannot be taken as an __X__ mark
@@ -268,8 +263,6 @@ PAGINA = u"""<!DOCTYPE html>
 <p class="pas" id="pas"></p>
 <button id="da" class="da" type="button" hidden>__T_DA__</button>
 <button id="opreste" type="button" hidden>__T_OPRESTE__</button>
-<button id="nuModel" type="button" hidden>__T_NU_MODEL__</button>
-<button id="daModel" class="da" type="button" hidden>__T_DA_MODEL__</button>
 </section>
 <div id="straine"></div>
 <section class="card"><a id="imagineLocala" href="/update">__T_LOCAL__</a></section>
@@ -283,7 +276,6 @@ var CFG = __CONFIG__;
 var T = __TEXTE__;
 var versiune = "";
 var oferta = "";
-var modele = "";
 var stranieVazute = null;
 function $(id){ return document.getElementById(id); }
 function adresa(cale){
@@ -307,13 +299,6 @@ function arata(d){
   var text = d.text || d.text_rezultat || "";
   if(d.faza === "caut" || d.faza === "scriu"){ text = d.pas; }
   if(!d.loc_bun){ text = d.text_loc; }
-  var intrebare = d.faza === "model" ? d.modele : "";
-  $("nuModel").hidden = $("daModel").hidden = !intrebare;
-  if(intrebare){
-    text = d.pas;
-    if(intrebare !== modele){ $("nuModel").focus(); }
-  }
-  modele = intrebare;
   $("text").textContent = text;
   $("pas").textContent = lucrez ? d.pas : (d.message || d.mesaj || "");
   $("da").hidden = !(liber && d.versiune && d.loc_bun);
@@ -370,13 +355,6 @@ function citeste(){
 $("da").addEventListener("click", function(){
   cerere("/api/image-online-start?versiune=" + encodeURIComponent(versiune) + "&oferta=" + encodeURIComponent(oferta), "POST").then(arata);
 });
-function raspundeModel(da){
-  if(modele){
-    cerere("/api/image-online-start?modele=" + encodeURIComponent(modele) + "&confirmat=" + da, "POST").then(arata);
-  }
-}
-$("nuModel").addEventListener("click", function(){ raspundeModel("0"); });
-$("daModel").addEventListener("click", function(){ raspundeModel("1"); });
 $("opreste").addEventListener("click", function(){ cerere("/api/image-online-stop", "POST").then(arata); });
 $("standby").addEventListener("change", function(){
   cerere("/api/image-online-standby?valoare=" + encodeURIComponent(this.value), "POST").then(arata);

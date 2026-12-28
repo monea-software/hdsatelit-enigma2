@@ -5,12 +5,7 @@
 receptorului (Screens/HdsReteaWifiReceptor.py), si fereastra de logare a acelei retele (portal): verificarile de
 internet ale telefoanelor legate la receptor primesc pagina afisajului (/display), ca telefonul s-o deschida singur.
 Lucrul il face Components/HdsReteaWifiReceptor.py (HSP1512A, 0.8.2)."""
-import builtins
-
-
-def _(text):
-	"""The language of the interface, put in builtins by Components/Language.py. gettext.gettext asks a catalogue that does not exist: nothing was translated."""
-	return getattr(builtins, "_", str)(text)
+from gettext import gettext as _
 
 
 def _client(request):

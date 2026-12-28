@@ -188,13 +188,6 @@ class Framebuffer(object):
 			self._fd = os.open(self._cale, os.O_RDONLY)
 		return os.pread(self._fd, octeti, y_abs * stride)
 
-	def pagina(self):
-		"""First row of the page shown now (osd_flux.py), or None."""
-		try:
-			return int(_citesteText(os.path.join(self._cale_sys, "pan")).split(",")[1])
-		except (ValueError, IndexError):
-			return None
-
 	def inchide(self):
 		fd, self._fd = self._fd, None
 		if fd is not None:

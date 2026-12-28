@@ -6,7 +6,8 @@ the rest installs itself on the stick; 60% used is then the target (a warning ab
 80 MiB stay free. The smaller models keep the 50% rule.
 The SH4 receivers (JFFS2 root of 119 MiB, form "jffs2") have their own list and the gate of 104 MiB written in recipes-spark/hdsatelit-image.bbappend.
   hds-nand-budget.py forma ROOTFS CAPACITY_MIB FACTOR EXTRA_MIB auto|da|nu SIZE_TOOL     prints "intreg ..." or "jumatate ..."
-  hds-nand-budget.py SIZE CAPACITY_MIB PREVIOUS_LIMIT_MIB [FORMA_FILE]                   the exact check of the final payload
+  hds-nand-budget.py SIZE CAPACITY_MIB PREVIOUS_LIMIT_MIB [FORMA_FILE] [TOLERANCE]       the exact check of the final payload; TOLERANCE = percent over
+                                                                                        the 50% rule, for a model that has a word for it
 """
 import importlib.util
 import os
@@ -26,7 +27,7 @@ def form(estimate, capacity, choice='auto'):
     return 'intreg' if capacity - estimate >= max(capacity * FREE_PERCENT / 100, FREE_MIB) else 'jumatate'
 
 
-def check(size, capacity, previous_limit, name=''):
+def check(size, capacity, previous_limit, name='', tolerance=0):
     if min(size, capacity, previous_limit) <= 0:
         raise ValueError('missing NAND size')
     if name == 'intreg':
@@ -38,10 +39,10 @@ def check(size, capacity, previous_limit, name=''):
     elif name == 'jffs2':
         budget = (capacity - FREE_JFFS2_MIB) * MIB
     else:
-        budget = capacity * MIB // 2
+        budget = capacity * MIB * (50 + tolerance) // 100
     budget = min(budget, (previous_limit - 4) * MIB)
     if size > budget:
-        raise ValueError('NAND: %d bytes > %d (form %s of %d MiB, and 4 MiB below previous limit)' % (size, budget, name or '50%', capacity))
+        raise ValueError('NAND: %d bytes > %d (form %s of %d MiB, and 4 MiB below previous limit)' % (size, budget, name or '%d%%' % (50 + tolerance), capacity))
     return budget - size
 
 
@@ -60,7 +61,7 @@ def main(a):
     if len(a) > 3 and os.path.isfile(a[3]):
         with open(a[3], encoding='utf-8') as f:
             name = f.read().split(':')[0].strip()
-    print('NAND margin in bytes:', check(int(a[0]), int(a[1]), int(a[2]), name))
+    print('NAND margin in bytes:', check(int(a[0]), int(a[1]), int(a[2]), name, int(a[4]) if len(a) > 4 else 0))
     if name == 'jumatate' and int(a[0]) * 100 > int(a[1]) * MIB * HALF_LARGE_PERCENT:
         with open(a[3], 'a', encoding='utf-8') as f:
             f.write('ATENTIE: the reduced system has %.1f MiB of %s, over the target of %d%%\n' % (int(a[0]) / MIB, a[1], HALF_LARGE_PERCENT))
