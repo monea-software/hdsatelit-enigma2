@@ -187,11 +187,6 @@ BAD_RECOMMENDATIONS:remove:h17 = "kernel-module-wireguard kernel-module-wireguar
 # test_zhs0512a_h17_loc_080 (disk.img facut pe PC cu comenzile clasei: valid, sgdisk -v fara probleme).
 IMAGE_ROOTFS_SIZE:h17 = "1048576"
 EMMC_IMAGE_SIZE:h17 = "1414144"
-# Edision OS mio+ 4K, OS mio 4K, OS mini 4K (VAL2412A, 26.12.2026): edision-arm.inc has IMAGE_OVERHEAD_FACTOR 1.0, so the ext4 of the recovery image was as
-# big as the files and mkfs.ext4 found no block for the last ones (0.8.2). 1 GiB, as above; the root partition has 1726 MiB (osmio4k-emmcimg.bbclass).
-IMAGE_ROOTFS_SIZE:osmio4kplus = "1048576"
-IMAGE_ROOTFS_SIZE:osmio4k = "1048576"
-IMAGE_ROOTFS_SIZE:osmini4k = "1048576"
 # Dreambox DM900 si DM920 (MDM dm900 wireguard, 12.11.2026; meta-dream, linux-dreambox 3.14-1.17): defconfig-urile
 # dm900 si dm920 nu au CONFIG_WIREGUARD, deci modulul din afara nucleului intra (wireguard-linux-compat merge de la 3.10);
 # CONFIG_TUN=m, deci kernel-module-tun ramane.
@@ -293,10 +288,8 @@ HDS_VENDOR_PACHETE_INCHISE[dm900] = "dreambox-dvb-modules-dm900 dreambox-dvb-mod
 HDS_VENDOR_PACHETE_INCHISE[dm920] = "dreambox-dvb-modules-dm920 dreambox-dvb-modules-dm920-lcd dreambox-dvb-modules-dm920-stb-core firmware-mn8847x flash-scripts libvc5dream libvc5driver tpmd"
 # Dreambox Two si One (DMT0312A/DRB0412A, catalog MOD0512A 05.12.2026): referinta din surse (pregateste-vendor-dreambox.py,
 # sursele aduse de bitbake -c fetch in coada CNS0412A), --acoperire la prima constructie
-# DTU1812A (18.12.2026): Dreambox One/Two join HDS_XBOX_MASINI, so hdsatelit-tunere-usb brings the closed firmware-mn8847x
-# into the image; its catalog entry is the one of dm900 (allarch, same recipe and package).
-HDS_VENDOR_PACHETE_INCHISE[dreamtwo] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core firmware-mn8847x flash-scripts meson-mali tpmd"
-HDS_VENDOR_PACHETE_INCHISE[dreamone] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core firmware-mn8847x flash-scripts meson-mali tpmd"
+HDS_VENDOR_PACHETE_INCHISE[dreamtwo] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core flash-scripts meson-mali tpmd"
+HDS_VENDOR_PACHETE_INCHISE[dreamone] = "bcm4356-bt-firmware bcmdhd-firmware dreambox-dvb-modules-meson64 dreambox-dvb-modules-meson64-early dreambox-dvb-modules-meson64-firmware dreambox-dvb-modules-meson64-fp dreambox-dvb-modules-meson64-lcd dreambox-dvb-modules-meson64-stb-core flash-scripts meson-mali tpmd"
 # Dreambox DM520 (DMB0312A/DRB0412A 04.12.2026): referinta din surse (pregateste-vendor-dreambox.py), --acoperire la prima constructie
 HDS_VENDOR_PACHETE_INCHISE[dm520] = "dreambox-dvb-modules-dm520 dreambox-dvb-modules-dm520-stb-core dreambox-secondstage-dm520 firmware-rtl8192cu flash-scripts libvc5dream tpmd"
 HDS_VENDOR_PACHETE_INCHISE[gbquad4kpro] = "firmware-aic8800d80 firmware-mn8847x gb-v3ddriver-gb7252pro gigablue-platform-util-gb7252pro"
@@ -1993,7 +1986,10 @@ HDS_FLASH_MIC_MAXIM_MIB ?= "158"
 HDS_FLASH_MIC_MAXIM_MIB:vuduo2 = "400"
 # Formuler F1 (MDC1912B): NAND of 512 MB, rootfs mtd2 = all after 0xb00000 (formuler_partition_layout.patch), ~501 MiB; 350 MiB
 # leaves ~150 MiB for settings, channels, EPG and packages (to be adjusted when a tester sends /proc/mtd)
-HDS_FLASH_MIC_MAXIM_MIB:formuler1 = "350"
+# VAL2712A (28.12.2026): 350 was an estimate from before the rule of 21.12 for the 400-505 MiB models (hds-nand-budget.py): the system
+# stays whole while 20% and 80 MiB of the partition are free. 0.8.2 has 364 MiB of 501, 137 free (27%), and the build had chosen the
+# whole form; the old number stopped it. 400 = 80% of 501, the exact check keeps 4 MiB below it.
+HDS_FLASH_MIC_MAXIM_MIB:formuler1 = "400"
 # Hitube 4K / Combo (u55, HTB1912A): NAND with the UBI volume of the system at 427.7 MiB in df on the receivers in Algeria
 # (AS661), where an HD Satelit 0.8.0 built from our source used 333 MiB (78%); 0.8.1 is ~20% bigger than 0.8.0 (V20:
 # 509.6 -> 611.0 MiB of files). 380 MiB of rootfs.bin leaves ~45-50 MiB for settings, channels, EPG and packages; a build
