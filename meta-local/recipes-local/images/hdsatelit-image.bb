@@ -50,7 +50,7 @@ do_rootfs[depends] += "${@'tesseract:do_package_write_ipk leptonica:do_package_w
 
 # Build the driver IPKs alongside small NAND images, without installing them in flash.
 # The signed offline subset is added to the installation media during packaging.
-do_image_complete[depends] += "${@'hdsatelit-drivere-feed:do_build' if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') and d.getVar('MACHINE') in ('vusolo2', 'vuzero', 'vusolose') else ''}"
+do_build[depends] += "${@'hdsatelit-drivere-feed:do_build' if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') and d.getVar('MACHINE') in ('vusolo2', 'vuzero', 'vusolose') else ''}"
 # LMB1: numai modelele cu flash mic au mai putine limbi. Pe cele mari continutul
 # ramane acelasi, dar si nativele au pachete proprii, dezinstalabile separat.
 IMAGE_INSTALL:append = "${@' ' + ' '.join('enigma2-hdsatelit-po-' + l for l in (d.getVar('HDS_LIMBI_NATIVE') or '').split()) if 'hdsflashmic' not in (d.getVar('OVERRIDES') or '').split(':') else ''}"
@@ -2024,7 +2024,6 @@ HDS_FLASH_MIC_MAXIM_MIB:formuler1 = "350"
 # 509.6 -> 611.0 MiB of files). 380 MiB of rootfs.bin leaves ~45-50 MiB for settings, channels, EPG and packages; a build
 # above it stops here (what to leave out then is for Eduard to decide, not cut here).
 HDS_FLASH_MIC_MAXIM_MIB:u55 = "380"
-HDS_NAND_TOLERANTA ?= "0"
 hds_paza_marime_flash_mic() {
 	zip_imagine="${DEPLOY_DIR_IMAGE}/${HDS_MARCAJ_ZIP}"
 	octeti=$(unzip -l "$zip_imagine" "${IMAGEDIR}/${ROOTFS_FILE}" | awk -v f="${IMAGEDIR}/${ROOTFS_FILE}" '$4 == f { print $1 }')
@@ -2032,7 +2031,7 @@ hds_paza_marime_flash_mic() {
 	mib=$(expr "$octeti" / 1048576)
 	[ "$mib" -le "${HDS_FLASH_MIC_MAXIM_MIB}" ] || \
 		bbfatal "paza marimii: sistemul are $mib MiB (${ROOTFS_FILE}), peste ${HDS_FLASH_MIC_MAXIM_MIB} MiB: nu ar mai ramane loc pentru setari si canale"
-	python3 ${HDS_NAND_BUDGET} "$octeti" "${HDS_NAND_CAPACITY}" "${HDS_FLASH_MIC_MAXIM_MIB}" "${HDS_NAND_FORMA}" "${HDS_NAND_TOLERANTA}" || bbfatal "NAND capacity exceeded"
+	python3 ${HDS_NAND_BUDGET} "$octeti" "${HDS_NAND_CAPACITY}" "${HDS_FLASH_MIC_MAXIM_MIB}" "${HDS_NAND_FORMA}" || bbfatal "NAND capacity exceeded"
 	if grep -q ^ATENTIE ${HDS_NAND_FORMA} 2>/dev/null; then bbwarn "NAND ${MACHINE}: $(tail -n 1 ${HDS_NAND_FORMA})"; fi
 	bbnote "paza marimii: ${ROOTFS_FILE} are $octeti octeti ($mib MiB, limita ${HDS_FLASH_MIC_MAXIM_MIB} MiB)"
 }
@@ -2300,9 +2299,6 @@ IMAGE_CMD:ubi:prepend:vusolo = "install -m 0644 ${HDS_SPLASH_VUPLUS} ${DEPLOY_DI
 # 128 MB NAND: plafon conservator, de masurat la prima constructie.
 # Daca baza il depaseste, constructia se opreste; limita nu se relaxeaza.
 HDS_FLASH_MIC_MAXIM_MIB:vusolo = "80"
-# The coordinator, 26.12.2026, 17:12: the 2% that the rule has at the large models, here too: 0.8.2 takes 51.3% (59.5 of 116 MiB), 56.5 MiB stay free, and nothing
-# is moved or left out.
-HDS_NAND_TOLERANTA:vusolo = "2"
 # Match the measured zlib image without changing the BSP erase geometry.
 MKUBIFS_ARGS:remove:vusolo:hdsflashmic = "-x favor_lzo -X 1"
 MKFS_EXTRA:vusolo:hdsflashmic = "-F -xzlib"

@@ -246,16 +246,16 @@ contact@hdsatelit.com
 | `vuduo4kse` | `vuduo4kse` | `v0.8.2-sf8008` | `c90c7a7051ce` | `6fef39070d3c` |
 | `vusolo` | `vusolo` | `v0.8.2-vusolo` | `90f38edf1eb7` | `06875734021d` |
 | `vusolo-nand` | `vusolo-nand` | `v0.8.2-vusolo` | `90f38edf1eb7` | `06875734021d` |
-| `vusolo2` | `vusolo2` | `v0.8.2-vusolo2-usb` | `90f38edf1eb7` | `0638daba231b` |
-| `vusolo2-usb` | `vusolo2-usb` | `v0.8.2-vusolo2-usb` | `90f38edf1eb7` | `0638daba231b` |
+| `vusolo2` | `vusolo2` | `v0.8.2-vusolo2` | `90f38edf1eb7` | `7cf221030d2e` |
+| `vusolo2-usb` | `vusolo2-usb` | `v0.8.2-vusolo2` | `90f38edf1eb7` | `7cf221030d2e` |
 | `vusolo4k` | `vusolo4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `vusolose` | `vusolose` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `vusolose-usb` | `vusolose-usb` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `vuultimo4k` | `vuultimo4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `vuuno4k` | `vuuno4k` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `vuuno4kse` | `vuuno4kse` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
-| `vuzero` | `vuzero` | `v0.8.2-vusolo2-usb` | `90f38edf1eb7` | `0638daba231b` |
-| `vuzero-usb` | `vuzero-usb` | `v0.8.2-vusolo2-usb` | `90f38edf1eb7` | `0638daba231b` |
+| `vuzero` | `vuzero` | `v0.8.2-vusolo2` | `90f38edf1eb7` | `7cf221030d2e` |
+| `vuzero-usb` | `vuzero-usb` | `v0.8.2-vusolo2` | `90f38edf1eb7` | `7cf221030d2e` |
 | `vuzero4k` | `vuzero4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `xcyber` | `xcyber` | `v0.8.2-xcyber` | `c90c7a7051ce` | `e04f8b54ed55` |
 | `zgemmah17combo` | `zgemmah17combo` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
@@ -276,7 +276,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
-| `meta-local` | `61d9312d301fed23de9f352b2d858cf4036ff082` |
+| `meta-local` | `dd257cc9e84a7fa5842fec78a7061bfa97a2d14a` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
