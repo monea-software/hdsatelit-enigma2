@@ -249,7 +249,7 @@ contact@hdsatelit.com
 | `vusolo2` | `vusolo2` | `v0.8.2-vusolo2` | `90f38edf1eb7` | `7cf221030d2e` |
 | `vusolo2-usb` | `vusolo2-usb` | `v0.8.2-vusolo2` | `90f38edf1eb7` | `7cf221030d2e` |
 | `vusolo4k` | `vusolo4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
-| `vusolose` | `vusolose` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
+| `vusolose` | `vusolose` | `v0.8.2-vusolose` | `90f38edf1eb7` | `fb58d17e3c38` |
 | `vusolose-usb` | `vusolose-usb` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `vuultimo4k` | `vuultimo4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `vuuno4k` | `vuuno4k` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
@@ -276,7 +276,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
-| `meta-local` | `dd257cc9e84a7fa5842fec78a7061bfa97a2d14a` |
+| `meta-local` | `152ca7731b3e440e358ea77c52cffc53967332ef` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
