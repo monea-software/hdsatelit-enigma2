@@ -1,0 +1,19 @@
+loaded: 1079 modules with code, 37.6 MB
+  2.4 MB   29  the board: other images in slots, writing an image, the updates of the receiver
+               HdsActualizari 404, HdsPornireMultipla 322, HdsImagineOnline 246, HdsStandbyTv 242, HdsAfisajDate 187, HdsAfisaj 167, HdsProcesor 141, HdsPazaModel 130, HdsHdmiDate 102
+  2.2 MB   45  satellite: motor, search of the signal, scan, DiSEqC, DAB on T2
+               pornire 208, ScanerSatelit 204, HdsGasireSemnal 192, NimManager 189, HdsMotorPozitie 169, HdsMotorComenzi 157, server8001 116, Satconfig 80, lamedb 80
+  0.7 MB    7  access modules, CI, their diagnosis
+               HdsModuleAcces 265, HdsStreamRelay 136, HdsDiagnosticAcces 127, Ci 102, HdsEcm 32, HdsAdaptorModule 26, HdsEcmTema 16
+  1.2 MB    6  remote help, reports, beta testers
+               HdsBetaTester 307, HdsAsistentaControl 279, HdsAsistenta 260, HdsAsistentaBroker 179, HdsAsistentaSemn 149, HdsAsistentaCatalog 12
+  5.4 MB  253  the web interface and its server
+               plugin 416, aplicatii_web 274, cadru_web 163, SSL 156, extensions 152, interfaces 134, tv_web 133, http 132, _make 111
+  2.3 MB   41  the receiver as a server for others: tuner, streams, network disks, VPN
+               HdsVpn 446, HdsTransmisie 247, Harddisk 209, HdsMontareDiscuri 161, HdsStocareRetea 148, tuner 124, HdsSwap 97, plugin 95, texte 85
+  1.6 MB   11  copies of the settings, import from other images, old Python plugins
+               HdsCopieSetari 433, HdsPython2Traducere 270, HdsEditorCanale 258, HdsImportSurse 246, HdsPluginExtern 149, HdsEditorCanaleDate 63, HdsEditorCanaleUnelte 62, HdsPycCompat 50, HdsPython2 44
+  1.1 MB   14  HbbTV, browser, subtitles by OCR, translation
+               HdsTraducereSubtitrari 436, HdsHbbtvPornire 306, HdsOcrSubtitrari 133, HdsTraducereEpg 82, HdsOcrModele 80, HdsHbbtv 38, HdsNavigator 37, HdsTraducereLocala 21, setari 21
+ 20.7 MB  673  what remains
+               HdsExtensiiLucru 564, ChannelSelection 447, InfoBarGenerics 332, HdsCommon 328, enigma 313, skin 253, HdsBazaCanale 234, HdsPachete 201, HdsIndexCanale 196, HdsPaznic 189, typing_extensions 175, HdsInfo 162, HdsPisteCanale 161, config 158, Menu 158, HdsAnalizaFlux 154, HdsEcranNegru 152, HdsIptvSurse 151, HdsPisteLimbi 148, HdsStartWizard 148, HdsCautaSetari 139, HdsIptvClient 137, HdsSubtitrariFilm 134, HdsCautareCanale 131

@@ -1,0 +1,5 @@
+{
+  "id": "com.hdsatelit.e2.service",
+  "description": "HD Satelit E2",
+  "services": [{"name": "com.hdsatelit.e2.service", "description": "Enigma2"}]
+}

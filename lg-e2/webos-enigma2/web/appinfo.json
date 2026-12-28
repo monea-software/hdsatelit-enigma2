@@ -1,0 +1,16 @@
+{
+  "id": "com.hdsatelit.e2",
+  "type": "web",
+  "main": "index.html",
+  "version": "0.8.3",
+  "vendor": "HD Satelit",
+  "title": "HD Satelit E2",
+  "icon": "icon.png",
+  "largeIcon": "large.png",
+  "splashBackground": "splash.jpg",
+  "bgColor": "#000000",
+  "resolution": "1920x1080",
+  "requiredMemory": 300,
+  "disableBackHistoryAPI": true,
+  "transparent": false
+}

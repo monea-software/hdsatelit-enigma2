@@ -1,0 +1,6 @@
+{
+  "name": "com.hdsatelit.e2.service",
+  "version": "0.8.3",
+  "main": "index.js",
+  "description": "HD Satelit E2"
+}

@@ -1,0 +1,15 @@
+{
+	"meniu": {"ro": "HD Satelit pe televizor", "en": "HD Satelit on the television"},
+	"ramane": {"ro": "Rămâne pornit când ieși din aplicație", "en": "Stays on when you leave the application"},
+	"ramane_ce": {"ro": "Da: se deschide imediat data viitoare. Nu: eliberează memoria televizorului.", "en": "Yes: it opens at once next time. No: it frees the memory of the television."},
+	"tunere": {"ro": "HD Satelit nu are un tuner aici", "en": "HD Satelit has no tuner here"},
+	"tunere_ce": {"ro": "Canalele de pe internet sunt în lista de canale.\nLista ta o adaugi din Meniu, IPTV.", "en": "The internet channels are in the channel list.\nYou add your own list in Menu, IPTV."},
+	"tunere_lipsa": {"ro": "Pentru asta e nevoie de un tuner, iar HD Satelit nu are unul aici. Canalele de pe internet sunt în lista de canale. Lista ta o adaugi din Meniu, IPTV.", "en": "This needs a tuner, and HD Satelit has none here. The internet channels are in the channel list. You add your own list in Menu, IPTV."},
+	"nu_merge": {"ro": "Aplicația asta nu merge pe televizor.", "en": "This application does not work on the television."},
+	"iesi": {"ro": "Ieși din HD Satelit?", "en": "Leave HD Satelit?"},
+	"notificare": {"ro": "Rămâne pregătit. Ca să-l închizi de tot: Meniu, Standby și repornire, Oprire completă.", "en": "It stays ready. To close it completely: Menu, Standby and restart, Full shutdown."},
+	"prima": {"ro": "Pregătim aplicația, durează un minut sau două. Data viitoare se deschide mai repede.", "en": "Preparing the application, it takes a minute or two. Next time it opens faster."},
+	"porneste": {"ro": "HD Satelit pornește...", "en": "HD Satelit is starting..."},
+	"loc": {"ro": "Nu este destul loc pe televizor: HD Satelit are nevoie de încă %d MB. Șterge o aplicație pe care nu o folosești, apoi deschide din nou HD Satelit.", "en": "There is not enough space on the television: HD Satelit needs %d MB more. Delete an application you do not use, then open HD Satelit again."},
+	"oprit": {"ro": "HD Satelit s-a oprit. Deschide din nou aplicația. Dacă se repetă, scrie-ne pe hdsatelit.com.", "en": "HD Satelit has stopped. Open the application again. If it happens again, write to us at hdsatelit.com."}
+}

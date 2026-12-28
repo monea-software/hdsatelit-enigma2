@@ -1,0 +1,16 @@
+config.usage.numberMode=2
+config.misc.firstrun=False
+config.epg.maxdays=100
+config.epg.histminutes=1440
+config.usage.correct_invalid_epgdata=2
+config.misc.videowizardenabled=False
+config.misc.initialchannelselection=False
+config.misc.do_overscanwizard=False
+config.skin.primary_skin=HDSatelit/skin.xml
+config.tv.lastservice=4097:0:1:E2A1:1:1:0:0:0:0:https%3a//dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8:DW English
+config.tv.lastroot=1:7:1:0:0:0:0:0:0:0:FROM BOUQUET "bouquets.tv" ORDER BY bouquet;1:7:1:0:0:0:0:0:0:0:FROM BOUQUET "userbouquet.favourites.tv" ORDER BY bouquet;
+config.usage.hds_ok_privire=lista
+config.hds_buttons.info_short=infobar_fixed
+config.hds_buttons.list_short=channellist
+config.mediaplayer.defaultDir=/media/hdd/movie/
+config.hds_buttons.info_long=epg_multi

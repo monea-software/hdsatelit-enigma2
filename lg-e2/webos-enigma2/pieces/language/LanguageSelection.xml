@@ -1,0 +1,8 @@
+	<screen name="LanguageSelection" position="72,40" size="1776,1000" backgroundColor="hdsPanelDialog" flags="wfNoBorder">
+		<panel name="HdsCadru1776" />
+		<widget source="languages" render="Listbox" conditional="languages" position="32,100" size="1712,760" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" backgroundColorSelected="hdsBrand" foregroundColorSelected="white" transparent="1" scrollbarMode="showNever" zPosition="2">
+			<convert type="HdsLanguageGrid">{"template": [MultiContentEntryText(pos=(0, 0), size=(400, 80), font=0, text=1)], "fonts": [gFont("HdsRegular", 36)], "itemHeight": 80}</convert>
+		</widget>
+		<widget name="description" conditional="description" position="32,868" size="1712,48" font="HdsRegular;28" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="2" />
+		<widget name="flag" conditional="flag" position="0,0" size="1,1" transparent="1" zPosition="0" />
+	</screen>

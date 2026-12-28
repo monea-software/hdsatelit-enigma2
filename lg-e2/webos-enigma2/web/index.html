@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920">
+<title>HD Satelit E2</title>
+<script>
+/* The service is asked before anything else is loaded: it needs about 2 s to start, and so does the page (app.js takes over the answers). */
+var HDS_FIRST = { got: [], at: performance.now() };
+if (!window.HDS_PROBE) {
+	HDS_FIRST.bridge = new (window.PalmServiceBridge || window.WebOSServiceBridge)();
+	HDS_FIRST.bridge.onservicecallback = function (r) { if (HDS_FIRST.answer) { HDS_FIRST.answer(r); } else { HDS_FIRST.got.push(r); } };
+	HDS_FIRST.bridge.call('luna://' + (window.HDS_SERVICE || 'com.hdsatelit.e2.service') + '/start', JSON.stringify({ subscribe: true, params: { language: navigator.language } }));
+}
+</script>
+<style>
+/* the start looks as on a receiver, at the same places: the picture, the panel of the loading bar (Components/HdsBaraPornire.py), the line with the version and the
+   sites and the corner (Components/HdsSemnaturaPornire.py, lib/gdi/ecranpornire.cpp) */
+@font-face{font-family:Hds;src:url(HdsRegular.ttf)}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#000;cursor:none}
+video,canvas,#art{position:absolute;left:0;top:0;width:1920px;height:1080px}
+video{background:#000}
+#art{background:#000 url(splash.jpg) 0 0/1920px 1080px no-repeat;font:30px/56px Hds,sans-serif;color:rgb(240,246,252)}
+#panel{position:absolute;left:500px;top:760px;width:920px;height:128px;border-radius:20px;background:rgba(10,14,26,.69)}
+#done,#step{position:absolute;left:40px}
+#done{top:14px}
+#step{top:44px}
+#percent{position:absolute;right:40px;top:44px;font-size:28px;line-height:38px}
+#track{position:absolute;left:40px;top:96px;width:840px;height:12px;border-radius:6px;overflow:hidden;background:rgb(60,72,96)}
+#bar{width:0;height:12px;background:rgb(80,190,255)}
+#sign,#corner{position:absolute;bottom:40px;height:56px;padding:0 32px;border-radius:28px;background:rgba(10,14,26,.72);white-space:nowrap}
+#sign{left:50%;transform:translateX(-50%)}
+#corner{right:48px}
+</style>
+<video id="video" autoplay></video>
+<div id="art"><div id="start"><div id="panel"><img id="done" alt=""><img id="step" alt=""><span id="percent"></span><div id="track"><div id="bar"></div></div></div>
+<div id="sign"></div><div id="corner">Enigma2 is starting...</div></div></div>
+<canvas id="osd" width="1920" height="1080" hidden></canvas>
+<script src="steps.js"></script>
+<script src="app.js"></script>
+</html>
