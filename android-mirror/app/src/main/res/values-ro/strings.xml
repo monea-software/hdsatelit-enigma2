@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="searching">Caut receptorul în casă…</string>
+    <string name="none_found">Niciun receptor cu HD Satelit găsit. Trebuie să fie pornit, în aceeași rețea cu televizorul.</string>
+    <string name="which">Care receptor?</string>
+    <string name="search_again">Caută din nou</string>
+    <string name="type_address">Scrie adresa</string>
+    <string name="address_hint">de exemplu 192.168.0.20</string>
+    <string name="nobody_there">La adresa %s nu răspunde niciun receptor Enigma2.</string>
+    <string name="asks_password">Receptorul %s cere parolă</string>
+    <string name="locked">Cere parola</string>
+    <string name="user">Utilizator</string>
+    <string name="password">Parola</string>
+    <string name="another_receiver">Alt receptor</string>
+    <string name="about">Despre</string>
+    <string name="about_text">Versiune alfa, de probă.</string>
+    <string name="license_text">Program liber, sub GNU GPL, numai versiunea 2. Ca excepție, titularii drepturilor de autor permit legarea lui cu bibliotecile de mai jos și distribuirea rezultatului. Pentru tot restul se aplică GPL.</string>
+    <string name="libraries">Biblioteci, neschimbate:</string>
+    <string name="source_code">Codul sursă:</string>
+    <string name="new_version">Versiune nouă: %s</string>
+    <string name="open_on_phone">Televizorul acesta nu are navigator. Deschide adresa pe telefon sau pe calculator:\n\n%s</string>
+    <string name="no_webview">Televizorul acesta nu are Android System WebView sau tocmai îl actualizează.</string>
+    <string name="leave_name">Ieșire</string>
+    <string name="screen_hint">Ține OK pentru butoane · Ține Înapoi ca să ieși</string>
+    <string name="leave">Ies</string>
+    <string name="stay">Rămân</string>
+    <string name="receiver_full">Receptorul trimite deja imaginea către alte aparate și nu o mai poate trimite la încă unul. Închide-o pe unul dintre ele; aici pornește singură.</string>
+    <string name="signal_lost">Receptorul nu are semnal acum și îl caută; dacă antena are motor, poate dura un minut sau două. Imaginea pornește singură.</string>
+    <string name="no_answer">%s nu răspunde. Îl caut…</string>
+    <string name="try_again">Încearcă din nou</string>
+    <string name="back">Înapoi</string>
+    <string name="no_sound_decoder">Televizorul acesta nu poate decoda sunetul canalului (%s).</string>
+    <string name="other_image">Am găsit un receptor cu altă imagine. Aplicația merge cu HD Satelit: stb.hdsatelit.com</string>
+    <string name="no_answer_which">%s nu răspunde. Alt receptor?</string>
+    <string name="lost">Receptorul nu răspunde acum. Dacă repornește, ecranul lui se deschide singur aici.</string>
+    <string name="update_first">Actualizează receptorul din meniu: Actualizare software. Ecranul lui se deschide apoi singur aici.</string>
+    <string name="leave_app">Ieși din HD Satelit Mirror?</string>
+</resources>

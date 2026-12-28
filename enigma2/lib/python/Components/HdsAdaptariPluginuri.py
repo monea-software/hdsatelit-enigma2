@@ -17,9 +17,51 @@
 ETICHETA = "[HdsAdaptariPluginuri]"
 
 
+def _firE2iPlayer(modul):
+	"""Older conversions changed callers of isAlive, but not the plugin's own task class."""
+	task = getattr(modul, "AsyncCall", None)
+	if isinstance(task, type) and not hasattr(task, "is_alive") and callable(getattr(task, "isAlive", None)):
+		task.is_alive = task.isAlive
+
+
+def cadruE2iPlayer(element):
+	"""Keep the visible part of playlist labels inside the window before scaling, without editing cached XML."""
+	import copy
+	try:
+		width, height = map(int, element.get("size", "").split(","))
+	except ValueError:
+		return element
+	result = element
+	for index, child in enumerate(element):
+		if child.tag not in ("widget", "ePixmap", "eLabel"):
+			continue
+		try:
+			x, y = map(int, child.get("position", "").split(","))
+			w, h = map(int, child.get("size", "").split(","))
+		except ValueError:
+			continue
+		if not (0 <= x < width and 0 <= y < height and w > 0 and h > 0):
+			continue
+		if x + w > width or y + h > height:
+			if result is element:
+				result = copy.deepcopy(element)
+			result[index].set("size", "%d,%d" % (min(w, width - x), min(h, height - y)))
+	return result
+
+
 def pregatesteE2iPlayer(path):
 	"""List of optional skins can be empty; extension files remain original."""
 	import os
+	import sys
+	# A directory restored by an installer can retain its previous mtime. Refresh
+	# only this plugin's finders so new .py files take precedence over old bytecode.
+	from importlib.machinery import FileFinder
+	for folder in (path, os.path.join(path, "components")):
+		finder = sys.path_importer_cache.get(folder)
+		if isinstance(finder, FileFinder):
+			finder.invalidate_caches()
+		elif finder is None:
+			sys.path_importer_cache.pop(folder, None)
 	cale = os.path.join(path, "skins")
 	try:
 		os.mkdir(cale)
@@ -1417,6 +1459,12 @@ def _exista(cale):
 
 def e2iplayer(_modul, config=None, liber=None, exista=None):
 	"""E2iPlayer: live HLS direct, without disk buffer, when no space for it and user hasn't chosen (HLB0312A)."""
+	if getattr(_modul, "__name__", None) == "Plugins.Extensions.IPTVPlayer.plugin":
+		import sys
+		from Components.HdsEnigmaCompat import dupaImport
+		name = "Plugins.Extensions.IPTVPlayer.components.asynccall"
+		if not any(getattr(f, "nume", None) == name for f in sys.meta_path):
+			dupaImport(name, _firE2iPlayer)
 	if config is None:
 		from Components.config import config
 	liber = _locLiberMb if liber is None else liber

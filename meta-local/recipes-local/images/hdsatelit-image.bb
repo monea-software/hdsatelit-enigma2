@@ -54,6 +54,20 @@ do_build[depends] += "${@'hdsatelit-drivere-feed:do_build' if 'hdsflashmic' in (
 # LMB1: numai modelele cu flash mic au mai putine limbi. Pe cele mari continutul
 # ramane acelasi, dar si nativele au pachete proprii, dezinstalabile separat.
 IMAGE_INSTALL:append = "${@' ' + ' '.join('enigma2-hdsatelit-po-' + l for l in (d.getVar('HDS_LIMBI_NATIVE') or '').split()) if 'hdsflashmic' not in (d.getVar('OVERRIDES') or '').split(':') else ''}"
+# VAL2712A (27.12.2026): the packages that an image asks from its feed for the stick (HDS_COMPLETARI_AUTOMATE_STICK) and that its own build did not make: the feed takes the packages of
+# a model from its own build (poarta_feed_intreg.py). Beside the image, nothing of them goes in the flash. The Vu+ with a small memory, and the STi7111 receivers with the system in NAND.
+HDS_LANGA_IMAGINE_TOATE = "hds-calibration-assets hdsatelit-ajutor hdsatelit-cauta-dictionar"
+HDS_LANGA_IMAGINE_VUPLUS = "${HDS_LANGA_IMAGINE_TOATE} hds-navigator wpewebkit ttf-dejavu libepoxy libxkbcommon libxslt woff2 brotli"
+def hds_langa_imagine_stick(d):
+    masina = d.getVar('MACHINE')
+    if masina in ('vusolo', 'vusolo2', 'vuzero', 'vusolose') and 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':'):
+        r = d.getVar('HDS_LANGA_IMAGINE_VUPLUS')
+    elif masina in ('spark', 'spark7162'):
+        r = d.getVar('HDS_LANGA_IMAGINE_TOATE')
+    else:
+        return ''
+    return ' '.join(x + ':do_package_write_ipk' for x in r.split())
+do_build[depends] += "${@hds_langa_imagine_stick(d)}"
 
 # fara arhiva de localizari si fara limbi in plus: interfata are traducerile ei in enigma2-hdsatelit
 IMAGE_LINGUAS = ""
@@ -195,6 +209,11 @@ BAD_RECOMMENDATIONS:remove:h17 = "kernel-module-wireguard kernel-module-wireguar
 # test_zhs0512a_h17_loc_080 (disk.img facut pe PC cu comenzile clasei: valid, sgdisk -v fara probleme).
 IMAGE_ROOTFS_SIZE:h17 = "1048576"
 EMMC_IMAGE_SIZE:h17 = "1414144"
+# Edision OS mio+ 4K, OS mio 4K, OS mini 4K (VAL2412A, 26.12.2026): edision-arm.inc has IMAGE_OVERHEAD_FACTOR 1.0, so the ext4 of the recovery image was as
+# big as the files and mkfs.ext4 found no block for the last ones (0.8.2). 1 GiB, as above; the root partition has 1726 MiB (osmio4k-emmcimg.bbclass).
+IMAGE_ROOTFS_SIZE:osmio4kplus = "1048576"
+IMAGE_ROOTFS_SIZE:osmio4k = "1048576"
+IMAGE_ROOTFS_SIZE:osmini4k = "1048576"
 # Dreambox DM900 si DM920 (MDM dm900 wireguard, 12.11.2026; meta-dream, linux-dreambox 3.14-1.17): defconfig-urile
 # dm900 si dm920 nu au CONFIG_WIREGUARD, deci modulul din afara nucleului intra (wireguard-linux-compat merge de la 3.10);
 # CONFIG_TUN=m, deci kernel-module-tun ramane.
@@ -1014,6 +1033,7 @@ hds_reguli_model:og2s4k() {
 	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
 	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
 	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+	[ -z "${HDS_MODEL_ALTA_PLACA}" ] || printf 'alta_placa=%s\n' "${HDS_MODEL_ALTA_PLACA}"
 }
 # Octagon SX88V2 4K DUAL OS si SX988 4K DUAL OS (V19, 14.11.2026): aceeasi asezare a partitiilor ca la SF8008 (linuxkernel1 si
 # userdata, sistemul in userdata/linuxrootfs1), alte numere (sx88v2 p12/p16 ca SF8008, sx988 p15/p19), deci exact corpul
@@ -1969,7 +1989,25 @@ HDS_MARCAJ_ZIP:multiboxse = "${IMAGE_NAME}_multi.zip"
 HDS_MARCAJ_ZIP:multibox = "${IMAGE_NAME}_multi.zip"
 # Zgemma H9 TWIN SE si H9 COMBO SE (MHS): aceeasi ${IMAGE_NAME}_multi.zip din airdigital-emmc.inc
 HDS_MARCAJ_ZIP:h9combose = "${IMAGE_NAME}_multi.zip"
-IMAGE_CMD:zgemmafastboot8gb:append = " hds_marcaj_model_zip; "
+# VAL2712A (27.12.2026): the archives of the Zgemma H9 have <dir>/uImage, the name that the stick menu of the maker looks for. A receiver with 0.8.0 takes the new image from the
+# internet only from an archive that has kernel.bin ("arhiva nu are pachetul"; the repair, 291674fe0, came after their 0.8.0, dad40e19f4), so the same kernel is in it under that name too.
+# The image itself is the same; 7 MB more to download. teste/test_val2712a_imagine_online_baza082.py runs that way on the code of 0.8.0. The PULSe have uImage too and do not need it:
+# their 0.8.0 (e9be9f5688) already takes that name, proved by the same test on their archives.
+hds_nucleu_si_kernel_bin() {
+	zip_imagine="${DEPLOY_DIR_IMAGE}/${HDS_MARCAJ_ZIP}"
+	dosar="${WORKDIR}/hds-kernel-bin"
+	rm -rf "$dosar"
+	mkdir -p "$dosar/${IMAGEDIR}"
+	unzip -p "$zip_imagine" "${IMAGEDIR}/${KERNEL_FILE}" > "$dosar/${IMAGEDIR}/kernel.bin"
+	[ -s "$dosar/${IMAGEDIR}/kernel.bin" ] || bbfatal "kernel.bin: ${IMAGEDIR}/${KERNEL_FILE} is not in $zip_imagine"
+	(cd "$dosar" && zip -q -X "$zip_imagine" "${IMAGEDIR}/kernel.bin") || bbfatal "kernel.bin did not enter $zip_imagine"
+	unzip -p "$zip_imagine" "${IMAGEDIR}/kernel.bin" | cmp -s - "$dosar/${IMAGEDIR}/kernel.bin" || bbfatal "kernel.bin in the archive differs"
+}
+HDS_SI_KERNEL_BIN = ""
+HDS_SI_KERNEL_BIN:h9combo = "hds_nucleu_si_kernel_bin;"
+HDS_SI_KERNEL_BIN:h9combose = "hds_nucleu_si_kernel_bin;"
+HDS_SI_KERNEL_BIN:h9se = "hds_nucleu_si_kernel_bin;"
+IMAGE_CMD:zgemmafastboot8gb:append = " ${HDS_SI_KERNEL_BIN} hds_marcaj_model_zip; "
 # Novaler Multibox 4K PRO (MNP): IMAGE_CMD:maxytecfastboot8gb:append din maxytec-hisil-3798mv200.inc (meta-maxytec) face
 # ${IMAGE_NAME}_recovery_emmc.zip (al producatorului, nu-l atingem) si ${IMAGE_NAME}_multi.zip cu
 # ${IMAGEDIR}/{uImage,rootfs.tar.bz2,imageversion}; randul retetei vine dupa al masinii, deci marcajul intra in zip-ul inchis.
@@ -2017,8 +2055,6 @@ HDS_MARCAJ_ZIP:formuler1 = "${IMAGE_NAME}_usb.zip"
 # Hitube 4K / Combo (u55, HTB1912A): IMAGE_CMD:ubi:append of dinobot-ubi.inc makes ${IMAGE_NAME}_usb.zip with dinobot/u55
 # (uImage + rootfs.bin = UBI) and removes the folder; our line comes after it, as on Solo SE
 HDS_MARCAJ_ZIP:u55 = "${IMAGE_NAME}_usb.zip"
-# dinobot-ubi.inc writes imageversion from IMAGEVERSION, which nobody sets (the eMMC file of the same maker uses IMAGE_VER_STRING): the file was empty
-IMAGEVERSION:u55 = "${IMAGE_VER_STRING}"
 IMAGE_CMD:ubi:append = " hds_marcaj_model_zip; hds_paza_marime_flash_mic; "
 # Hitube 4K / Combo (u55): the kernel partition (mtd10) has 8 MiB (kernel_kib=8192 of the guard, the 0.8.0 built from our
 # source runs with it), against 32 MiB on u57; a uImage bigger than the partition would not fit when written, so the
@@ -2084,12 +2120,16 @@ HDS_FLASH_MIC_MAXIM_MIB ?= "158"
 HDS_FLASH_MIC_MAXIM_MIB:vuduo2 = "400"
 # Formuler F1 (MDC1912B): NAND of 512 MB, rootfs mtd2 = all after 0xb00000 (formuler_partition_layout.patch), ~501 MiB; 350 MiB
 # leaves ~150 MiB for settings, channels, EPG and packages (to be adjusted when a tester sends /proc/mtd)
-HDS_FLASH_MIC_MAXIM_MIB:formuler1 = "350"
+# VAL2712A (28.12.2026): 350 was an estimate from before the rule of 21.12 for the 400-505 MiB models (hds-nand-budget.py): the system
+# stays whole while 20% and 80 MiB of the partition are free. 0.8.2 has 364 MiB of 501, 137 free (27%), and the build had chosen the
+# whole form; the old number stopped it. 400 = 80% of 501, the exact check keeps 4 MiB below it.
+HDS_FLASH_MIC_MAXIM_MIB:formuler1 = "400"
 # Hitube 4K / Combo (u55, HTB1912A): NAND with the UBI volume of the system at 427.7 MiB in df on the receivers in Algeria
 # (AS661), where an HD Satelit 0.8.0 built from our source used 333 MiB (78%); 0.8.1 is ~20% bigger than 0.8.0 (V20:
 # 509.6 -> 611.0 MiB of files). 380 MiB of rootfs.bin leaves ~45-50 MiB for settings, channels, EPG and packages; a build
 # above it stops here (what to leave out then is for Eduard to decide, not cut here).
 HDS_FLASH_MIC_MAXIM_MIB:u55 = "380"
+HDS_NAND_TOLERANTA ?= "0"
 hds_paza_marime_flash_mic() {
 	zip_imagine="${DEPLOY_DIR_IMAGE}/${HDS_MARCAJ_ZIP}"
 	octeti=$(unzip -l "$zip_imagine" "${IMAGEDIR}/${ROOTFS_FILE}" | awk -v f="${IMAGEDIR}/${ROOTFS_FILE}" '$4 == f { print $1 }')
@@ -2097,7 +2137,7 @@ hds_paza_marime_flash_mic() {
 	mib=$(expr "$octeti" / 1048576)
 	[ "$mib" -le "${HDS_FLASH_MIC_MAXIM_MIB}" ] || \
 		bbfatal "paza marimii: sistemul are $mib MiB (${ROOTFS_FILE}), peste ${HDS_FLASH_MIC_MAXIM_MIB} MiB: nu ar mai ramane loc pentru setari si canale"
-	python3 ${HDS_NAND_BUDGET} "$octeti" "${HDS_NAND_CAPACITY}" "${HDS_FLASH_MIC_MAXIM_MIB}" "${HDS_NAND_FORMA}" || bbfatal "NAND capacity exceeded"
+	python3 ${HDS_NAND_BUDGET} "$octeti" "${HDS_NAND_CAPACITY}" "${HDS_FLASH_MIC_MAXIM_MIB}" "${HDS_NAND_FORMA}" "${HDS_NAND_TOLERANTA}" || bbfatal "NAND capacity exceeded"
 	if grep -q ^ATENTIE ${HDS_NAND_FORMA} 2>/dev/null; then bbwarn "NAND ${MACHINE}: $(tail -n 1 ${HDS_NAND_FORMA})"; fi
 	bbnote "paza marimii: ${ROOTFS_FILE} are $octeti octeti ($mib MiB, limita ${HDS_FLASH_MIC_MAXIM_MIB} MiB)"
 }
@@ -2366,6 +2406,9 @@ IMAGE_CMD:ubi:prepend:vusolo = "install -m 0644 ${HDS_SPLASH_VUPLUS} ${DEPLOY_DI
 # 128 MB NAND: plafon conservator, de masurat la prima constructie.
 # Daca baza il depaseste, constructia se opreste; limita nu se relaxeaza.
 HDS_FLASH_MIC_MAXIM_MIB:vusolo = "80"
+# The coordinator, 26.12.2026, 17:12: the 2% that the rule has at the large models, here too: 0.8.2 takes 51.3% (59.5 of 116 MiB), 56.5 MiB stay free, and nothing
+# is moved or left out.
+HDS_NAND_TOLERANTA:vusolo = "2"
 # Match the measured zlib image without changing the BSP erase geometry.
 MKUBIFS_ARGS:remove:vusolo:hdsflashmic = "-x favor_lzo -X 1"
 MKFS_EXTRA:vusolo:hdsflashmic = "-F -xzlib"
