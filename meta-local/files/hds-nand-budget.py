@@ -4,7 +4,6 @@ CAN2112A (coordinator, 21.12.2026; Eduard 20.12 20:22): the 400-505 MiB models (
 the version inside, at least 20% of the root partition and at least 80 MiB stay free. Only below that they keep the essentials and
 the rest installs itself on the stick; 60% used is then the target (a warning above it) and the build stops only when less than
 80 MiB stay free. The smaller models keep the 50% rule.
-The SH4 receivers (JFFS2 root of 119 MiB, form "jffs2") have their own list and the gate of 104 MiB written in recipes-spark/hdsatelit-image.bbappend.
   hds-nand-budget.py forma ROOTFS CAPACITY_MIB FACTOR EXTRA_MIB auto|da|nu SIZE_TOOL     prints "intreg ..." or "jumatate ..."
   hds-nand-budget.py SIZE CAPACITY_MIB PREVIOUS_LIMIT_MIB [FORMA_FILE] [TOLERANCE]       the exact check of the final payload; TOLERANCE = percent over
                                                                                         the 50% rule, for a model that has a word for it
@@ -15,7 +14,6 @@ import sys
 
 MIB = 1048576
 FREE_PERCENT, FREE_MIB, HALF_LARGE_PERCENT, TOLERANCE_PERCENT = 20, 80, 60, 2
-FREE_JFFS2_MIB = 15          # SH4, 119 MiB root (STU2112A): the packages of hds-nand-mica-spark.txt go to the stick, about 77 MiB stay; the gate is 104
 
 
 def form(estimate, capacity, choice='auto'):
@@ -36,8 +34,6 @@ def check(size, capacity, previous_limit, name='', tolerance=0):
         budget = int((capacity - room) * MIB)
     elif name == 'jumatate':
         budget = (capacity - FREE_MIB) * MIB
-    elif name == 'jffs2':
-        budget = (capacity - FREE_JFFS2_MIB) * MIB
     else:
         budget = capacity * MIB * (50 + tolerance) // 100
     budget = min(budget, (previous_limit - 4) * MIB)

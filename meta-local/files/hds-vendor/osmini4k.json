@@ -101,35 +101,27 @@
    "source_sha256": "fe1ff81acf6a9e06ee3e3964b66c6d92b471b5b209dff7cf76ca3aaab4159461",
    "source": "github.com.edision-open.linux-firmware.git@824e8de5b7a048eaf49221f7ba788dbb79123715",
    "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/linux-firmware-dvb-fe-avl62x1_1.8.27679.bb",
-   "version": "1.8.27679-r0.1",
+   "version": "1.8.27679-r0",
    "version_inputs": [
     {
      "path": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/linux-firmware-dvb-fe-avl62x1_1.8.27679.bb",
      "sha256": "129d8fea810b43ec1139e770bb90c863e750e4dc07a47c454d115076ab1e49c7"
-    },
-    {
-     "path": "meta-oe-alliance/meta-oe/recipes-kernel/linux/linux-%.bbappend",
-     "sha256": "caf20152a5a5dcc404911cfa8568010b13e9b8079668f081b7e2c52a9521a58f"
     }
    ],
-   "version_source": "PR .= \".1\" of linux-%.bbappend, which takes every recipe named linux-*; read in the first build (27.12.2026, osmio4k)"
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
   },
   "linux-firmware-dvb-fe-avl68x2": {
    "source_sha256": "fe1ff81acf6a9e06ee3e3964b66c6d92b471b5b209dff7cf76ca3aaab4159461",
    "source": "github.com.edision-open.linux-firmware.git@824e8de5b7a048eaf49221f7ba788dbb79123715",
    "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/linux-firmware-dvb-fe-avl68x2_2.19.27531.bb",
-   "version": "2.19.27531-r0.1",
+   "version": "2.19.27531-r0",
    "version_inputs": [
     {
      "path": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/linux-firmware-dvb-fe-avl68x2_2.19.27531.bb",
      "sha256": "bf5cc120957c7645550f57de2882ad6e486dc487193faf485a9112e7abe04883"
-    },
-    {
-     "path": "meta-oe-alliance/meta-oe/recipes-kernel/linux/linux-%.bbappend",
-     "sha256": "caf20152a5a5dcc404911cfa8568010b13e9b8079668f081b7e2c52a9521a58f"
     }
    ],
-   "version_source": "PR .= \".1\" of linux-%.bbappend, which takes every recipe named linux-*; read in the first build (27.12.2026, osmio4k)"
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
   }
  },
  "files": [

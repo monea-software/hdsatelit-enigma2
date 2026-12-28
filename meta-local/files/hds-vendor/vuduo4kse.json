@@ -34,13 +34,6 @@
    "files": [
     "/lib/firmware/dvb-usb-id5580.fw"
    ]
-  },
-  {
-   "package": "firmware-dvb-usb-tbs5927",
-   "reason": "firmware public al stickului USB TBS 5927 (pachetul OE-Alliance tbs-tuner-firmwares, arhiva publica TBS, nemodificat), adus de hdsatelit-drivere-feed prin tbs-usb-bridge-5927 (TBS1412A, 14.12.2026) ca stickul sa mearga din prima pe Vu+ Duo4K SE; exclus din catalog la lansarea 0.8.1 (FIN1412A, ca TBS 5580 in b8429037b6), fixarea sumelor in catalog in 0.8.2 (TODO)",
-   "files": [
-    "/lib/firmware/dvb-usb-tbsqbox-id5927.fw"
-   ]
   }
  ],
  "sources": [
