@@ -51,11 +51,13 @@ From here on, the page is about the source code: what is in this repository and 
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
+| `android-mirror/` | HD Satelit Mirror, the app for Android TV and Google TV: its source and how to build it ([README](android-mirror/README.md)) |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `6696a7fc23da400a79a80e27161aced29665b227`,
-the same as the one that was built (`git rev-parse HEAD:enigma2`).
-Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
-at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
+The branch `main` has the newest published code of the image and, in `meta-local/`, the build layers of all the published
+models together, each file at its newest version. The git tree of the `enigma2/` folder is `ce2802b81147a9641631207292fcab589e12fa3d`,
+the same as the one that was built (`git rev-parse HEAD:enigma2`). Every published build has its own tag, with exactly
+the files it was made from. The table [Published models and variants](#published-models-and-variants),
+at the end of this page, says which tag belongs to which model: to build a model exactly as it was published, start from its tag and from the README there.
 
 ## Building
 
@@ -288,8 +290,8 @@ contact@hdsatelit.com
 
 | Directory | Git tree |
 |---|---|
-| `enigma2` | `6696a7fc23da400a79a80e27161aced29665b227` |
-| `meta-local` | `c5d4333b813b41e704ee14bb767a8c1e4e4455a6` |
+| `enigma2` | `ce2802b81147a9641631207292fcab589e12fa3d` |
+| `meta-local` | `4b7167fef538e6e30333298e5b1723c98cc72380` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
