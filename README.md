@@ -170,8 +170,8 @@ contact@hdsatelit.com
 |---|---|---|---|---|
 | `8100s` | `8100s` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
 | `amikoalien` | `amikoalien` | `v0.8.2-amikoalien` | `90f38edf1eb7` | `c785eb1b8e10` |
-| `atevio7500` | `atevio7500` | `v0.8.2-atevio7500-usb` | `90f38edf1eb7` | `62c36d1802d2` |
-| `atevio7500-usb` | `atevio7500-usb` | `v0.8.2-atevio7500-usb` | `90f38edf1eb7` | `62c36d1802d2` |
+| `atevio7500` | `atevio7500` | `v0.8.2-skylink7111-usb` | `90f38edf1eb7` | `62c36d1802d2` |
+| `atevio7500-usb` | `atevio7500-usb` | `v0.8.2-skylink7111-usb` | `90f38edf1eb7` | `62c36d1802d2` |
 | `ax51` | `ax51` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
 | `bre2ze4k` | `bre2ze4k` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
 | `dagsmv200` | `dagsmv200` | `v0.8.2-dagsmv200` | `aab6d9be0841` | `a931953073fb` |
@@ -237,6 +237,8 @@ contact@hdsatelit.com
 | `pulse4kmini` | `pulse4kmini` | `v0.8.2-pulse4kmini` | `9f291fee2986` | `5cc59aed7f93` |
 | `sf8008` | `sf8008` | `v0.8.2-strat-51544cb2eb13` | `aab6d9be0841` | `51544cb2eb13` |
 | `sf8008m` | `sf8008m` | `v0.8.2-strat-51544cb2eb13` | `aab6d9be0841` | `51544cb2eb13` |
+| `skylink7111` | `skylink7111` | `v0.8.2-skylink7111-usb` | `90f38edf1eb7` | `62c36d1802d2` |
+| `skylink7111-usb` | `skylink7111-usb` | `v0.8.2-skylink7111-usb` | `90f38edf1eb7` | `62c36d1802d2` |
 | `spark` | `spark` | `v0.8.2-amikoalien` | `90f38edf1eb7` | `c785eb1b8e10` |
 | `spark7162` | `spark7162` | `v0.8.2-amikoalien` | `90f38edf1eb7` | `c785eb1b8e10` |
 | `starnet-twin4000` | `starnet-twin4000` | `v0.8.2-starnet-twin4000-r2` | `c90c7a7051ce` | `6925a2fc1489` |
@@ -287,7 +289,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
-| `meta-local` | `e7304c1bbd23a11b39e6c45dffde903d88623e43` |
+| `meta-local` | `ef5e6d3369138384d94574b4a82dbd5ef10bcd82` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
