@@ -51,13 +51,11 @@ From here on, the page is about the source code: what is in this repository and 
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
-| `android-mirror/` | HD Satelit Mirror, the app for Android TV and Google TV: its source and how to build it ([README](android-mirror/README.md)) |
 
-The branch `main` has the newest published code of the image and, in `meta-local/`, the build layers of all the published
-models together, each file at its newest version. The git tree of the `enigma2/` folder is `ae933949c5a94d22e9b3ef654ce1ae668f9ad2f8`,
-the same as the one that was built (`git rev-parse HEAD:enigma2`). Every published build has its own tag, with exactly
-the files it was made from. The table [Published models and variants](#published-models-and-variants),
-at the end of this page, says which tag belongs to which model: to build a model exactly as it was published, start from its tag and from the README there.
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `6696a7fc23da400a79a80e27161aced29665b227`,
+the same as the one that was built (`git rev-parse HEAD:enigma2`).
+Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
+at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
 
 ## Building
 
@@ -114,7 +112,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-22 19:58:41 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2026-12-28 11:07:48 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`
@@ -217,7 +215,7 @@ contact@hdsatelit.com
 | `h9combose` | `h9combose` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
 | `h9se` | `h9se` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
 | `hd51` | `hd51` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
-| `hds-ceas-pornire` | `hds-ceas-pornire` | `v0.8.2-strat-273b1e2e4ab2-r2` | `d9b6269a4f7b` | `273b1e2e4ab2` |
+| `hds-ceas-pornire` | `hds-ceas-pornire` | `v0.8.2-strat-d2724c1997ed` | `ba148f208614` | `d2724c1997ed` |
 | `hitube4k` | `hitube4k` | `v0.8.2-hitube4k` | `9f291fee2986` | `c54b96892114` |
 | `hitube4kplus` | `hitube4kplus` | `v0.8.2-hitube4kplus` | `9f291fee2986` | `6282c6fada45` |
 | `hitube4kpro` | `hitube4kpro` | `v0.8.2-hitube4kplus` | `9f291fee2986` | `6282c6fada45` |
@@ -290,8 +288,8 @@ contact@hdsatelit.com
 
 | Directory | Git tree |
 |---|---|
-| `enigma2` | `ae933949c5a94d22e9b3ef654ce1ae668f9ad2f8` |
-| `meta-local` | `646212d4e357a9f21b4ee08c4a0fe72f539cddbc` |
+| `enigma2` | `6696a7fc23da400a79a80e27161aced29665b227` |
+| `meta-local` | `c5d4333b813b41e704ee14bb767a8c1e4e4455a6` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

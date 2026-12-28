@@ -2089,6 +2089,10 @@ class InfoBarMenu:
 		vechi = self._hdsMeniuPregatit
 		if vechi is not None and self._hdsMeniuCheie == self._hdsMeniuSemn():
 			return
+		if vechi is not None and (vechi is self.session.current_dialog or any(d[0] is vechi for d in self.session.dialog_stack)):
+			# AS2503: the menu is still open under a settings screen that has just changed its look: deleted now, EXIT back to it
+			# ended the interface ('MainMenu' object has no attribute '_modDale'). mainMenuClosed starts the preparation again.
+			return
 		self._hdsMeniuPregatit = None
 		if vechi is not None:
 			self.session.deleteDialog(vechi)
