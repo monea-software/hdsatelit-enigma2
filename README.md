@@ -169,6 +169,7 @@ contact@hdsatelit.com
 | Key | Machine | Tag | Image | Layer |
 |---|---|---|---|---|
 | `8100s` | `8100s` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
+| `amikoalien` | `amikoalien` | `v0.8.2-amikoalien` | `90f38edf1eb7` | `c785eb1b8e10` |
 | `atevio7500` | `atevio7500` | `v0.8.2-atevio7500-usb` | `90f38edf1eb7` | `62c36d1802d2` |
 | `atevio7500-usb` | `atevio7500-usb` | `v0.8.2-atevio7500-usb` | `90f38edf1eb7` | `62c36d1802d2` |
 | `ax51` | `ax51` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
@@ -203,7 +204,7 @@ contact@hdsatelit.com
 | `gbue4k` | `gbue4k` | `v0.8.2-gbquad4k` | `90f38edf1eb7` | `770d8820949b` |
 | `gbx34k` | `gbx34k` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `gi11000` | `gi11000` | `v0.8.2-gi11000` | `90f38edf1eb7` | `34546d6c3dc9` |
-| `gis8120` | `gis8120` | `v0.8.2-gis8120` | `90f38edf1eb7` | `c785eb1b8e10` |
+| `gis8120` | `gis8120` | `v0.8.2-amikoalien` | `90f38edf1eb7` | `c785eb1b8e10` |
 | `gtcombo` | `gtcombo` | `v0.8.2-gtcombo-r2` | `c90c7a7051ce` | `b7bfce284605` |
 | `h17` | `h17` | `v0.8.2-zgemmah17twin` | `90f38edf1eb7` | `cbe3700d461c` |
 | `h7` | `h7` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
@@ -235,7 +236,8 @@ contact@hdsatelit.com
 | `pulse4kmini` | `pulse4kmini` | `v0.8.2-pulse4kmini` | `9f291fee2986` | `5cc59aed7f93` |
 | `sf8008` | `sf8008` | `v0.8.2-strat-51544cb2eb13` | `aab6d9be0841` | `51544cb2eb13` |
 | `sf8008m` | `sf8008m` | `v0.8.2-strat-51544cb2eb13` | `aab6d9be0841` | `51544cb2eb13` |
-| `spark` | `spark` | `v0.8.2-gis8120` | `90f38edf1eb7` | `c785eb1b8e10` |
+| `spark` | `spark` | `v0.8.2-amikoalien` | `90f38edf1eb7` | `c785eb1b8e10` |
+| `spark7162` | `spark7162` | `v0.8.2-amikoalien` | `90f38edf1eb7` | `c785eb1b8e10` |
 | `starnet-twin4000` | `starnet-twin4000` | `v0.8.2-starnet-twin4000-r2` | `c90c7a7051ce` | `6925a2fc1489` |
 | `starnet_twin4000` | `starnet_twin4000` | `v0.8.2-starnet-twin4000-r2` | `c90c7a7051ce` | `6925a2fc1489` |
 | `u53` | `u53` | `v0.8.2-u53` | `9f291fee2986` | `06197866e049` |
@@ -284,7 +286,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
-| `meta-local` | `6b42f12d8e85067a1c914db1bad4f000015a9058` |
+| `meta-local` | `1a84e53e64abaec5af860a5945b863d0d55443c4` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

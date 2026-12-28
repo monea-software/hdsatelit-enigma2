@@ -66,3 +66,11 @@ RDEPENDS:${PN}:u57 = "linux-firmware-dib0700 firmware-mn8847x"
 RDEPENDS:${PN}:u571 = "linux-firmware-dib0700 firmware-mn8847x"
 PR:append:u57 = ".1"
 PR:append:u571 = ".1"
+
+# RTL2012A (20.12.2026): on Dreambox One/Two the RTL2832U sticks come with the USB tuner package too (image and feed),
+# from hdsatelit-tunere-rtl (modules of linux-meson64 .xbd2). With :append on the machine, so the other machines keep
+# their signatures.
+RDEPENDS:${PN}:append:dreamone = " hdsatelit-tunere-rtl"
+RDEPENDS:${PN}:append:dreamtwo = " hdsatelit-tunere-rtl"
+PR:append:dreamone = ".rtl1"
+PR:append:dreamtwo = ".rtl1"
