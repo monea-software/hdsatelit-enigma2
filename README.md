@@ -178,10 +178,12 @@ contact@hdsatelit.com
 | `dm500hd` | `dm500hd` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `dm500hd-nand` | `dm500hd-nand` | `v0.8.1-strat-57be9cd1a693` | `f378e3981e2e` | `57be9cd1a693` |
 | `dm520` | `dm520` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
+| `dm7080` | `dm7080` | `v0.8.2-dm7080` | `90f38edf1eb7` | `4a096ab67ab1` |
 | `dm800` | `dm800` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `dm800se` | `dm800se` | `v0.8.2-vuduo4klite` | `90f38edf1eb7` | `cbe3700d461c` |
 | `dm800se-nand` | `dm800se-nand` | `v0.8.1-strat-57be9cd1a693` | `f378e3981e2e` | `57be9cd1a693` |
 | `dm800sev2` | `dm800sev2` | `v0.8.1-strat-3dc99e4dd792` | `f378e3981e2e` | `3dc99e4dd792` |
+| `dm820` | `dm820` | `v0.8.2-dm7080` | `90f38edf1eb7` | `4a096ab67ab1` |
 | `dm900` | `dm900` | `v0.8.2-strat-f3c3282ba853` | `90f38edf1eb7` | `f3c3282ba853` |
 | `dm920` | `dm920` | `v0.8.2-strat-f3c3282ba853` | `90f38edf1eb7` | `f3c3282ba853` |
 | `dreamone` | `dreamone` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
@@ -276,7 +278,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
-| `meta-local` | `2898572ab16848b2903b1146e1e50589678d7496` |
+| `meta-local` | `475b306aca3dfffe4142607b11796a93a160cb63` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

@@ -50,11 +50,7 @@ do_rootfs[depends] += "${@'tesseract:do_package_write_ipk leptonica:do_package_w
 
 # Build the driver IPKs alongside small NAND images, without installing them in flash.
 # The signed offline subset is added to the installation media during packaging.
-do_build[depends] += "${@'hdsatelit-drivere-feed:do_build' if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') and d.getVar('MACHINE') in ('vusolo2', 'vuzero', 'vusolose') else ''}"
-# VAL2712A (27.12.2026): the packages that this image asks from its feed for the stick (HDS_COMPLETARI_AUTOMATE_STICK) and that only the build of the stick
-# form made: the feed takes the packages of a model from its own build (poarta_feed_intreg.py). Beside the image, nothing of them goes in the flash.
-HDS_LANGA_IMAGINE_STICK = "hds-calibration-assets hdsatelit-ajutor hdsatelit-cauta-dictionar hds-navigator wpewebkit ttf-dejavu libepoxy libxkbcommon libxslt woff2 brotli"
-do_build[depends] += "${@' '.join(r + ':do_package_write_ipk' for r in d.getVar('HDS_LANGA_IMAGINE_STICK').split()) if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') and d.getVar('MACHINE') in ('vusolo2', 'vuzero', 'vusolose') else ''}"
+do_image_complete[depends] += "${@'hdsatelit-drivere-feed:do_build' if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') and d.getVar('MACHINE') in ('vusolo2', 'vuzero', 'vusolose') else ''}"
 # LMB1: numai modelele cu flash mic au mai putine limbi. Pe cele mari continutul
 # ramane acelasi, dar si nativele au pachete proprii, dezinstalabile separat.
 IMAGE_INSTALL:append = "${@' ' + ' '.join('enigma2-hdsatelit-po-' + l for l in (d.getVar('HDS_LIMBI_NATIVE') or '').split()) if 'hdsflashmic' not in (d.getVar('OVERRIDES') or '').split(':') else ''}"
