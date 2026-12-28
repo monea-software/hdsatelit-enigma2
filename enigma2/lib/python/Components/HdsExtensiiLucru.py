@@ -34,6 +34,7 @@ import shlex
 import shutil
 import stat
 import tempfile
+from functools import lru_cache
 
 try:
 	from Components import HdsPachete as P
@@ -213,17 +214,23 @@ def varstaLista(catalog, nume):
 
 # ---------------------------------------------------------------- sources
 
-def felFeed(catalog, nume, adresa):
-	"""FEED_HDS, FEED_EXTERN or None (a user-added source or other source: separate row in Sources tab). A user-added source
-	remains theirs, even with the address of a known feed (that's how they can delete it)."""
-	if catalog.configurare.e_a_utilizatorului(nume):
-		return None
+@lru_cache(maxsize=256)
+def _felAdresa(adresa):
+	"""TAS2412A: asked for every package of the Available tab, thousands of times for a few addresses"""
 	# first the external feed: its reserve is on stb.hdsatelit.com (0.7.4), but it remains the external feed, not the HD Satelit one
 	if _X().e_feed_extern(adresa):
 		return FEED_EXTERN
 	if P.sursa_hdsatelit(adresa):
 		return FEED_HDS
 	return None
+
+
+def felFeed(catalog, nume, adresa):
+	"""FEED_HDS, FEED_EXTERN or None (a user-added source or other source: separate row in Sources tab). A user-added source
+	remains theirs, even with the address of a known feed (that's how they can delete it)."""
+	if catalog.configurare.e_a_utilizatorului(nume):
+		return None
+	return _felAdresa(adresa)
 
 
 class Feed(object):
@@ -597,8 +604,14 @@ def pacheteLimbi(catalog):
 		key=lambda p: (titluPachet(p).casefold(), p.nume))
 
 
+@lru_cache(maxsize=4096)
+def _ascunsa(nume):
+	"""TAS2412A: a few regular expressions on the name, for every package of the catalog, several times at each opening of Extensions"""
+	return P.esteLimba(nume) or P.pachetTehnic(nume)
+
+
 def extensieVizibila(p):
-	return p is None or (not P.esteLimba(p.nume) and not P.pachetTehnic(p.nume))
+	return p is None or not _ascunsa(p.nume)
 
 
 def pluginNeincarcat(p, plugins=None):
@@ -691,6 +704,34 @@ def descriptoriiPluginului(plugin, plugins=None):
 		return []
 	toti = [x for x in (getattr(_componenta(plugins), 'pluginList', None) or ()) if x is not plugin and _dosar(x) == d]
 	return [x for x in toti if x == plugin] + [x for x in toti if not x == plugin]
+
+
+def variantaE2iPlayer(catalog, e):
+	# The plugin directory is IPTVPlayer. The reported owner can be a helper
+	# such as python3-e2icjson, which cannot restore the application itself.
+	kind = e.get('fel')
+	message = e.get('mesaj') or ''
+	module = e.get('modul') or ''
+	if not (kind in ('alt_python', 'fara_plugins') or
+			kind == 'incompatibil' and 'Python' in message or
+			kind == 'import' and (module == 'Plugins.Extensions.IPTVPlayer.components' or
+				module.startswith('Plugins.Extensions.IPTVPlayer.components.') or
+				"Missing parentheses in call to 'print'" in message)):
+		return None
+	p = catalog.pachete.get('enigma2-plugin-extensions-e2iplayer')
+	if p is None or not p.disponibil or p.python2 or not dinFeedulExtern(catalog, p):
+		return None
+	from copy import copy
+	v = copy(p)
+	if v.versiune_instalata:
+		v.stare_instalare = 'missing-files'
+	return v
+
+
+def variantaDinFeed(catalog, e, p=None):
+	if (e or {}).get('nume') == 'IPTVPlayer' and posixpath.normpath(e.get('path') or '').endswith('/Extensions/IPTVPlayer'):
+		return variantaE2iPlayer(catalog, e)
+	return None
 
 
 def indisponibile(plugins):
@@ -975,14 +1016,18 @@ def _areActualizare(rand):
 	return p is not None and bool(p.actualizare)
 
 
-def nrInstalate(catalog, pluginuri, plugins):
-	"""number on the Installed tab: only rows with something installed"""
-	return sum(1 for r in randuriInstalate(catalog, pluginuri, plugins) if r[0] in RANDURI_CU_PACHET)
+def nrInstalate(catalog, pluginuri, plugins, randuri_=None):
+	"""number on the Installed tab: only rows with something installed; randuri_ = the rows of the tab, when they are already made"""
+	return sum(1 for r in (randuriInstalate(catalog, pluginuri, plugins) if randuri_ is None else randuri_) if r[0] in RANDURI_CU_PACHET)
+
+
+def _nedescarcate(catalog):
+	return (p for p in catalog.pachete.values() if p.disponibil and not p.instalat and extensieVizibila(p))
 
 
 def deDescarcat(catalog):
 	"""Available tab: what can be taken from sources and is not on the receiver, of any type; type is chosen from filter"""
-	rez = [p for p in catalog.pachete.values() if p.disponibil and not p.instalat and extensieVizibila(p)]
+	rez = list(_nedescarcate(catalog))
 	rez.sort(key=lambda p: (titluPachet(p).lower(), p.nume))
 	return rez
 
@@ -1180,8 +1225,8 @@ def textGolDisponibile(catalog):
 def file(catalog, nrInstalate, nrFisiere=None):
 	"""The three permanent tabs, in the same order on TV and web. The number of files comes from background
 	search; None means the first search has not finished. Feed sources opens with the green key."""
-	return [('instalate', _t('Installed plugins'), nrInstalate), ('disponibile', _t('Disponibile'), len(deDescarcat(catalog))),
-		('fisiere', _t(ETICHETA_FISIERE), nrFisiere), ('limbi', _t('Limbi'), len(pacheteLimbi(catalog)))]
+	return [('instalate', _t('Installed plugins'), nrInstalate), ('disponibile', _t('Disponibile'), sum(1 for _p in _nedescarcate(catalog))),
+		('fisiere', _t(ETICHETA_FISIERE), nrFisiere), ('limbi', _t('Limbi'), sum(1 for p in catalog.pachete.values() if P.esteLimba(p.nume)))]
 
 
 _SEMN_LOCURI = {'rezultat': None, 'lucru': None, 'la': -1000.0}
@@ -1776,7 +1821,11 @@ def detalii(catalog, fel, obj, extra):
 		d['etichete'] = [a for a, b in rand if b]
 		d['valori'] = [b for a, b in rand if b]
 		d['descriere'] = chr(10).join(x for x in (obj['mesaj'], obj.get('sugestie')) if x)
-		ind = [_t('OK repornește interfața acum') if obj['fel'] == 'repornire' else _t('OK arată motivul')]
+		v = variantaDinFeed(catalog, obj, p)
+		if v is not None:
+			ind = [_t('OK reinstalează') if v.incomplet else _t('OK instalează')]
+		else:
+			ind = [_t('OK repornește interfața acum') if obj['fel'] == 'repornire' else _t('OK arată motivul')]
 		if p is not None and p.se_poate_sterge:
 			ind.append(_t('Roșu șterge'))
 		d['indiciu'] = ' · '.join(ind)
@@ -6153,6 +6202,7 @@ class Lucrare(object):
 		self.faza = 'lucru'
 		self.ultimaLinie = self.pornita = time.time()
 		STARE['lucrare'] = self
+		P._INTRERUPTA['text'] = ''       # COR2412A: the web page no longer speaks of the job a power cut stopped
 		self.plan.setdefault('titluri', {})
 		eroare = _locInstalare(self.radacina, self.plan)
 		if eroare:
@@ -6501,7 +6551,12 @@ class Lucrare(object):
 
 		def asteapta():
 			scriitor = getattr(P, '_scriitorJurnale', None)
-			return scriitor.asteapta(ASTEPTARE_JURNAL_S) if scriitor is not None else True
+			scris = scriitor.asteapta(ASTEPTARE_JURNAL_S) if scriitor is not None else True
+			if self.schimbat:
+				# COR2412A: the last thing before the result, after the plugin list was read again: that writes .pyc files, and a
+				# power cut 3 s after "done" left them empty
+				P.pe_disc(self.radacina)
+			return scris
 
 		def dupa(_scris):
 			if self.faza != 'gata':       # a single publication, even if clock ticks again

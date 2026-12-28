@@ -26,6 +26,8 @@ class ServiceInfo(Converter, object):
 	IS_HLG = 19
 	IS_SDR = 20
 	IS_SOFTCSA = 21
+	# AS1655: a converter that derives from this one may not call its __init__ (HdsConvertoareStraine, the converters of the themes), and destroy() asks for it
+	_gamma_nav = None
 
 
 	def __init__(self, type):
