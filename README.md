@@ -51,13 +51,11 @@ From here on, the page is about the source code: what is in this repository and 
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
-| `android-mirror/` | HD Satelit Mirror, the app for Android TV and Google TV: its source and how to build it ([README](android-mirror/README.md)) |
 
-The branch `main` has the newest published code of the image and, in `meta-local/`, the build layers of all the published
-models together, each file at its newest version. The git tree of the `enigma2/` folder is `b3a5d3ada3ea715f54508bde09d087000339fe43`,
-the same as the one that was built (`git rev-parse HEAD:enigma2`). Every published build has its own tag, with exactly
-the files it was made from. The table [Published models and variants](#published-models-and-variants),
-at the end of this page, says which tag belongs to which model: to build a model exactly as it was published, start from its tag and from the README there.
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `99548bdff9f4097304e272a75254eb500e511d1e`,
+the same as the one that was built (`git rev-parse HEAD:enigma2`).
+Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
+at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
 
 ## Building
 
@@ -114,7 +112,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-29 00:13:32 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2026-12-22 19:58:41 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`
@@ -290,8 +288,8 @@ contact@hdsatelit.com
 
 | Directory | Git tree |
 |---|---|
-| `enigma2` | `b3a5d3ada3ea715f54508bde09d087000339fe43` |
-| `meta-local` | `4b7167fef538e6e30333298e5b1723c98cc72380` |
+| `enigma2` | `99548bdff9f4097304e272a75254eb500e511d1e` |
+| `meta-local` | `673e83cbb9b3570b78c59c644061bf0c0d266db8` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

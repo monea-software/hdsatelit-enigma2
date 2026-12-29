@@ -34,6 +34,12 @@ HDS_XBOX_IN_IMAGINE = "${@' hdsatelit-tunere-usb' if d.getVar('HDS_XBOX_DISPONIB
 # Pe 4.4.35 (h9se, h9combo, h9combose) AUTOSELECT nu e pus si TDA18250 ramane y: acolo nu se schimba nimic.
 HDS_XBOX_TDA_MODUL:append:h7 = " h7"
 HDS_XBOX_TDA_MODUL:append:h17 = " h17"
+# VAL2712A (29.12.2026): the boards of the old Zgemma receivers (sh1: Star S, 2S, H1, H2; lc: Star LC; h3: H.S, H.2S, H.2H, H3 AC) are on the same linux-airdigital 4.10.12 as h7 and h17, with the
+# same defconfig lines (MEDIA_SUBDRV_AUTOSELECT=y, DVB_USB_DIB0700=m, MEDIA_TUNER_TDA18250=y), so TDA18250 comes out as a module there too;
+# do_hds_xbox_config asked for =y and stopped zgemmass on 29.12 at 05:00.
+HDS_XBOX_TDA_MODUL:append:sh1 = " sh1"
+HDS_XBOX_TDA_MODUL:append:lc = " lc"
+HDS_XBOX_TDA_MODUL:append:h3 = " h3"
 # FCP1412A (14.12.2026, feedul complet 0.8.1): vusolo2 si vuzero (linux-vuplus 3.13.5), dagsmv200 (linux-dags 4.4.35) si et1x000
 # (linux-etxx00 4.1.37) lipseau din lista, desi defconfig-urile lor din meta-oe-alliance au DVB_USB_DIB0700=m si DVB_USB_V2=m:
 # vusolo2/vuzero identice cu vuduo2/vusolose (care sunt in lista, cu TDA18250 modul) la toate optiunile tunerului Xbox

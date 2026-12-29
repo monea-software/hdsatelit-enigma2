@@ -273,7 +273,7 @@ hds_lib_python_Components_install_PYTHON = \
 	lib/python/Components/HdsTranscodareInfo.py lib/python/Components/HdsQrRapoarte.py \
 	lib/python/Components/HdsForumReceptor.py lib/python/Components/HdsForumCont.py lib/python/Components/HdsContReceptor.py \
 	lib/python/Components/HdsCapturi.py lib/python/Components/HdsLocul.py \
-	lib/python/Components/HdsLocImagine.py lib/python/Components/HdsLocuriDate.py lib/python/Components/HdsLoculInternet.py \
+	lib/python/Components/HdsLocuriDate.py lib/python/Components/HdsLoculInternet.py \
 	lib/python/Components/HdsGrade.py lib/python/Components/HdsCalitateImagine.py \
 	lib/python/Components/HdsReglajeImagine.py lib/python/Components/HdsProfilCuloare.py lib/python/Components/HdsFurnizori.py \
 	lib/python/Components/HdsVarianteCanal.py lib/python/Components/HdsEpgSalvare.py \
@@ -308,7 +308,7 @@ hds_lib_python_Components_install_PYTHON = \
 	lib/python/Components/HdsGhidInternet.py lib/python/Components/HdsGhidGrila.py \
 	lib/python/Components/HdsLimbiTraducere.py lib/python/Components/HdsDublaj.py lib/python/Components/HdsVorbire.py lib/python/Components/HdsVorbireTV.py lib/python/Components/HdsVorbireSunet.py \
 	lib/python/Components/HdsVorbireLocala.py lib/python/Components/HdsVorbireModele.py lib/python/Components/HdsVorbireCasa.py lib/python/Components/HdsTraducereLocala.py \
-	lib/python/Components/HdsDublajAudio.py lib/python/Components/HdsDublajPiper.py lib/python/Components/HdsSunetVoce.py lib/python/Components/HdsDublajPaul.py lib/python/Components/HdsVorbireAudio.py lib/python/Components/Opkg.py
+	lib/python/Components/HdsDublajAudio.py lib/python/Components/HdsDublajPiper.py lib/python/Components/HdsDublajPaul.py lib/python/Components/HdsVorbireAudio.py lib/python/Components/Opkg.py
 
 # 0.8.0 (OPK1): dead foreign opkg sources skipped at update, waiting for the opkg lock (Components/Ipkg.py)
 hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsSurseOpkg.py

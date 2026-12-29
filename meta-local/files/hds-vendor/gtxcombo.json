@@ -15,6 +15,19 @@
     "/usr/lib/gtx-venc/libgtxhevc.so.1",
     "/usr/lib/gtx-venc/libvpcodec.so"
    ]
+  },
+  {
+   "package": "firmware-dvb-fe-si2168",
+   "reason": "public firmware for the Silicon Labs Si2168 demodulator and the Si2141/Si2158 tuners (binary, no source; LicenseRef-Proprietary through conf/license/license-close.inc), OE-Alliance recipe meta-oe/recipes-kernel/linux-firmwares/firmware-dvb-fe-si2168.bb, archive firmware-si2158.zip of the OE-Alliance layer, allarch 1.0-r0, unchanged; recommended by the machine (gtxcombo.conf, MACHINE_EXTRA_RRECOMMENDS) for the T680CI and used by USB sticks with Si2168; left out of the catalog as on X-CYBER and with the other tuner firmware (VAL2712A, 29.12.2026)",
+   "files": [
+    "/lib/firmware/dvb-demod-si2168-02.fw",
+    "/lib/firmware/dvb-demod-si2168-a20-01.fw",
+    "/lib/firmware/dvb-demod-si2168-a30-01.fw",
+    "/lib/firmware/dvb-demod-si2168-b40-01.fw",
+    "/lib/firmware/dvb-demod-si2168-d60-01.fw",
+    "/lib/firmware/dvb-tuner-si2141-a10-01.fw",
+    "/lib/firmware/dvb-tuner-si2158-a20-01.fw"
+   ]
   }
  ],
  "sources": [
