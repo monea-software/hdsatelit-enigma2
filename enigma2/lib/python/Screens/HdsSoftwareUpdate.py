@@ -3404,7 +3404,7 @@ class HdsSoftwareUpdate(Screen):
 
 	# -------------------------------------------------------------- phase 3: verification (ofgwrite -n)
 
-	def _porneesteVerificare(self, cale_pachet):
+	def _porneesteVerificare(self, cale_pachet, loc_masurat=False):
 		self._pornireVerificata = None
 		refuz = self._refuzMediu(cale_pachet)
 		if refuz:
@@ -3441,6 +3441,8 @@ class HdsSoftwareUpdate(Screen):
 			self._eroareInapoiLaLista(str(eroare))
 			return
 		self._tintaSimulata = tinta
+		if not loc_masurat and self._masoaraLocul(cale_pachet, argumente):
+			return
 		self._argumenteVerificate = argumente
 		self._cmdlineVerificare = cmdline
 		self._faza = "verificare"
@@ -3465,6 +3467,41 @@ class HdsSoftwareUpdate(Screen):
 		self._ecranInainte = citesteEcranul()
 		self._pornestePas(PAS_SIMULARE)
 		self._console.ePopen(comanda, self._verificareGata, ("simulare", self._simulareNr))
+
+	def _masoaraLocul(self, cale_pachet, argumente):
+		"""Room for the new system, asked before the one that runs is erased (VAL2712A, Components/HdsLocImagine.py). False: surely enough
+		room, the simulation starts at once, as before. True: the archive is read once to its end, on a separate thread, with the
+		percentage of step 2 and EXIT as at the sums; the verification goes on by itself, from its beginning, only when it fits."""
+		try:
+			from Components.HdsLocImagine import sigur, text, verifica
+			if sigur(argumente, cale_pachet):
+				return False
+		except Exception as eroare:
+			print("[HdsSoftwareUpdate] locul sistemului nou: %s" % eroare)
+			return False
+		self._ocupat = True
+		self._opreste = False
+		progres = {}
+		self._pornestePas(PAS_SUME, progres)
+		self._buton("key_green", "")
+		self._buton("key_yellow", "")
+		self._lucrare = HdsPazaModel.LucrareFundal(
+			lambda: text(verifica(argumente, cale_pachet, None, self._oprit, lambda n, total: progres.update(gata=n, total=total),
+				jurnal=lambda rand: print("[HdsSoftwareUpdate] %s" % rand))),
+			lambda motiv, eroare: self._loculGata(cale_pachet, motiv, eroare))
+		return True
+
+	def _loculGata(self, cale_pachet, motiv, eroare):
+		self._opresteePas()
+		self._lucrare = None
+		self._ocupat = False
+		if eroare:
+			print("[HdsSoftwareUpdate] locul sistemului nou nu s-a putut masura: %s" % eroare)
+		if motiv:
+			self._arataCorect = False
+			self._eroareInapoiLaLista(motiv)
+			return
+		self._porneesteVerificare(cale_pachet, True)
 
 	def _alegereIntreg(self, cale_pachet):
 		"""Express choice "entire partition" (MBW0912A, LOCATION WITHOUT rootsubdir), only for this package: (cmdline, package)

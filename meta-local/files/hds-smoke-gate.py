@@ -358,8 +358,6 @@ def archive_entries(artifact, ubi_reader='ubireader_extract_files', jffs2_reader
         ubi_names = ('rootfs.ubi', 'rootfs.ubifs', 'root_cfe_auto.bin', 'rootfs.bin')
         jffs2_names = ('rootfs.jffs2', 'root_cfe_auto.jffs2', 'e2jffs2.img')  # e2jffs2.img: Spark (GI S8120), arhiva USB
         payloads = [info for info in archive.infolist() if info.filename.rsplit('/', 1)[-1] in tar_names + ubi_names + jffs2_names]
-        if len(payloads) == 2:
-            payloads = [rescue_pair(archive, payloads)]
         nfis = [info for info in archive.infolist() if '/' not in info.filename and info.filename.endswith('.nfi')]
         if not payloads and len(nfis) == 1:
             return nfi_entries(archive, nfis[0], jffs2_reader, unsquashfs, ubi_reader), nfis[0].filename
@@ -456,36 +454,6 @@ def rockchip_entries(archive, info, debugfs='debugfs'):
         if completed.returncode != 0 or diagnostics.strip():
             raise ValueError('debugfs: inconclusive data on the raw image: ' + diagnostics.decode('utf-8', 'replace').strip()[:300])
         return root_entries(output)
-
-
-RESCUE_MODELS = ('dm820', 'dm7080')
-
-
-def rescue_pair(archive, payloads):
-    """VAL2712A (27.12.2026): DM820 and DM7080 carry the root twice, <model>/rootfs.tar.bz2 for the update and <model>/rootfs.tar.xz for
-    the Rescue Mode of Dreambox (hds-dm820-rescue.py). Both builds of 0.8.2 stopped here, at the count. The pair is accepted only when the
-    bz2 is the root of the marker of the model and both hold the same tar, byte for byte; then the bz2 is the one that is checked."""
-    names = sorted(info.filename for info in payloads)
-    model = names[0].split('/', 1)[0]
-    if model not in RESCUE_MODELS or names != [model + '/rootfs.tar.bz2', model + '/rootfs.tar.xz']:
-        raise ValueError('arhiva nu are un singur rootfs verificabil')
-    import bz2
-
-    def stream_digest(stream):
-        h = hashlib.sha256()
-        for block in iter(lambda: stream.read(1024 * 1024), b''):
-            h.update(block)
-        return h.hexdigest()
-
-    marker = dict(line.split('=', 1) for line in archive.read(model + '/hdsatelit-model').decode().splitlines()
-                  if '=' in line and not line.startswith('#'))
-    with archive.open(names[0]) as raw:
-        if marker.get('machinebuild') != model or stream_digest(raw) != marker.get('rootfs_sha256'):
-            raise ValueError('radacina din arhiva nu este cea din marcajul modelului')
-    with archive.open(names[0]) as first, archive.open(names[1]) as second:
-        if stream_digest(bz2.BZ2File(first)) != stream_digest(lzma.LZMAFile(second)):
-            raise ValueError('radacina pentru Rescue Mode difera de cea din marcaj')
-    return next(info for info in payloads if info.filename == names[0])
 
 
 def committed_source(repo, revision, directory):

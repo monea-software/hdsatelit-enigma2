@@ -28,7 +28,6 @@ private:
 	int m_texture_w, m_texture_h;
 	std::mutex m_lock;
 	void exec(const gOpcode *opcode);
-	void noteazaDesenul(gOpcode::Opcode op);
 
 	gSurface m_surface;
 
@@ -40,7 +39,6 @@ private:
 	enum event {
 		EV_SET_VIDEO_MODE,
 		EV_FLIP,
-		EV_PREDARE,
 		EV_QUIT,
 	};
 
@@ -55,8 +53,6 @@ private:
 	std::vector<uint8_t> m_video_frame; /* last frame, I420 (Y, then U, then V, no padding) */
 	bool m_video_new;
 	std::mutex m_video_lock;        /* PCX1112A: video frame only; setVideoFrame does not wait for menu drawing (m_lock) */
-	eRect m_desenat;                /* direct screen: what was drawn since the last flush */
-	bool m_desenat_tot, m_doar_rotita;
 	std::atomic<bool> m_flip_cerut; /* an EV_FLIP is already in the queue: no other is placed until it is taken */
 	static gSDLDC *s_instance;
 
@@ -64,8 +60,7 @@ public:
 	void setResolution(int xres, int yres);
 	gSDLDC();
 	virtual ~gSDLDC();
-	int islocked();
-	static void laPredare(bool cedat);
+	int islocked() { return 0; }
 	/* PCX1112A: called from the decoder thread; copies the frame and requests drawing. w,h even. */
 	static void setVideoFrame(const uint8_t *i420, int w, int h);
 	static void clearVideoFrame();

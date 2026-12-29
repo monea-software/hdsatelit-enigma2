@@ -7,5 +7,4 @@
 # in the background, waited for at most 60 seconds. The vendor script for this family is the same text as the Octagon
 # mv300 one (resize2fs p16, mount p3 on /boot, libreader 720P_50), so ours is the same as octagon-libreader-hisi3798mv300.sh.
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-# hds2: the model guard before the board program; nothing of the host in a NeoBoot guest (SPX2512A)
-PR:append = ".hds3"
+PR:append = ".hds1"

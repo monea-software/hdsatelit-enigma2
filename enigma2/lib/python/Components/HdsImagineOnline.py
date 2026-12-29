@@ -2842,7 +2842,25 @@ class ImagineOnline(object):
 		semn, text = verifica_pachetul(pachet, imagine, RADACINA, self._oprit)
 		if text:
 			return None, None, text
+		text = self._locul_sistemului(pachet, imagine)
+		if text:
+			return None, None, text
 		return pachet, semn, None
+
+	def _locul_sistemului(self, pachet, imagine):
+		"""Room for the new system, asked before the one that runs is erased (VAL2712A, Components/HdsLocImagine.py): the text that
+		stops the installation, or "". The sum of the archive was verified, so the sizes of the signed list are those of its system."""
+		def progres(n, total):
+			self.progres = (n, total)
+			self.pas = _t(P_VERIFIC_PROGRES) % (n * 100 // max(1, total), n // (1024 * 1024), total // (1024 * 1024))
+		try:
+			L = _modul("HdsLocImagine")
+			rez = L.verifica((self._tinta or {}).get("argumente"), pachet, None if imagine.get("straina") else imagine,
+				self._oprit, progres, RADACINA or "/", _jurnal)
+			return _t(T_OPRIT) if rez["fel"] == L.OPRIT else L.text(rez)
+		except Exception as e:
+			_jurnal("locul sistemului nou: %s: %s" % (type(e).__name__, e))
+			return ""
 
 	def _dupa_stick(self, rez, eroare):
 		self._lucrare = None
