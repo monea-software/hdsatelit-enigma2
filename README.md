@@ -195,6 +195,7 @@ contact@hdsatelit.com
 | `enigma2-plugin-systemplugins-serviceapp` | `enigma2-plugin-systemplugins-serviceapp` | `v0.8.2-serviceapp-vuduo2` | `c90c7a7051ce` | `8b287fbd2782` |
 | `et1x000` | `et1x000` | `v0.8.2-gi11000` | `90f38edf1eb7` | `34546d6c3dc9` |
 | `formuler1` | `formuler1` | `v0.8.2-formuler1` | `90f38edf1eb7` | `401a370fa99d` |
+| `fulanspark` | `fulanspark` | `v0.8.2-fulanspark` | `90f38edf1eb7` | `33174d2e2bf9` |
 | `gb7252` | `gb7252` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `gb72604` | `gb72604` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `gbmv200` | `gbmv200` | `v0.8.2-gbtrio4kpro` | `aab6d9be0841` | `79318b0041d9` |
@@ -244,7 +245,7 @@ contact@hdsatelit.com
 | `sh1` | `sh1` | `v0.8.2-zgemmah2s` | `90f38edf1eb7` | `19f9a703ca4f` |
 | `skylink7111` | `skylink7111` | `v0.8.2-skylink7111-usb` | `90f38edf1eb7` | `62c36d1802d2` |
 | `skylink7111-usb` | `skylink7111-usb` | `v0.8.2-skylink7111-usb` | `90f38edf1eb7` | `62c36d1802d2` |
-| `spark` | `spark` | `v0.8.2-amikoalien` | `90f38edf1eb7` | `c785eb1b8e10` |
+| `spark` | `spark` | `v0.8.2-fulanspark` | `90f38edf1eb7` | `33174d2e2bf9` |
 | `spark7162` | `spark7162` | `v0.8.2-amikoalien` | `90f38edf1eb7` | `c785eb1b8e10` |
 | `starnet-twin4000` | `starnet-twin4000` | `v0.8.2-starnet-twin4000-r2` | `c90c7a7051ce` | `6925a2fc1489` |
 | `starnet_twin4000` | `starnet_twin4000` | `v0.8.2-starnet-twin4000-r2` | `c90c7a7051ce` | `6925a2fc1489` |
@@ -297,7 +298,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
-| `meta-local` | `8314aa0d14e6867b6b2f6cccc815f4efd95a4d3c` |
+| `meta-local` | `084a09a9d2f10dae7afd5ff53ee7a4031dee9d44` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
