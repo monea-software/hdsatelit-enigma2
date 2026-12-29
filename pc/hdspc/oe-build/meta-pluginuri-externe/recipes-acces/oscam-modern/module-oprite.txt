@@ -1,0 +1,8 @@
+# Optiunile oprite in enigma2-plugin-softcams-oscam-modern, din cele pe care le ofera config.sh al sursei
+# (oscam-modern r1532: addons, protocols, readers, card_readers). Un rand pe optiune: NUME  motivul.
+# Toate celelalte sunt pornite (modulele se compileaza COMPLETE, Eduard 26.10.2026).
+CARDREADER_STAPI   cere biblioteca inchisa a ST (liboscam_stapi.a), care nu exista pentru procesorul receptorului (HiSilicon)
+CARDREADER_STAPI5  cere biblioteca inchisa a ST (liboscam_stapi5.a), care nu exista pentru procesorul receptorului (HiSilicon)
+# Nu sunt optiuni ale config.sh (sunt optiuni cmake), oprite ca la oscam: HAVE_PCSC=0 (cititor PC/SC: pcsc-lite nu e pe
+# receptor) si HAVE_LIBUSB=0 (SmartReader prin USB: libusb nu e pe receptor). WITH_SIGNING, WITH_NEUTRINO si WEBIF_WIKI
+# nu exista in config.sh-ul acestei surse.

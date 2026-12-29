@@ -18,7 +18,10 @@ class eRCDeviceInputDev: public eRCDevice
 	void masoaraTasta(const struct input_event *ev);
 	/* HDSatelit (DIG1312A): repetarea unei taste neapasate devine apasare (lib/driver/hdstaste.h) */
 	hdstaste::Forma m_forma;
+	static bool s_windowKeyboards;
 public:
+	/* OSL2812A: the SDL window (HD Satelit OS, Linux, HK1) gives the keys of the keyboards, see handleCode */
+	static void windowTakesKeyboards() { s_windowKeyboards = true; }
 	void handleCode(long code);
 	eRCDeviceInputDev(eRCInputEventDriver *driver);
 	const char *getDescription() const;

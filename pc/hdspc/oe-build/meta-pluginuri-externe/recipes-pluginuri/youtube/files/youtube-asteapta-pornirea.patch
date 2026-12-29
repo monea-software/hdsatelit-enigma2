@@ -1,0 +1,19 @@
+YouTube: keep the player open while the previous channel is still current
+
+AS286, Vu+ Solo 4K, 0.8.0: the channel check can run before the movie's
+service start event. Wait for that event before invoking the image's
+channel-switch handler. The same movie always stays open; a different
+service after startup still uses the existing handler.
+
+Upstream-Status: Inappropriate [image compatibility helper]
+
+--- a/src/YouTubeUi.py
++++ b/src/YouTubeUi.py
+@@ -193,4 +193,7 @@
+ 		if hds_same_service(self.session.nav.getCurrentlyPlayingServiceReference(), self.hds_service):
+ 			self.hdsCanalPeste = False
+ 			return
++		# The previous service can still be current while playService starts the new film.
++		if not getattr(self, "started", False):
++			return
+ 		MoviePlayer.hdsVerificaCanalul(self)

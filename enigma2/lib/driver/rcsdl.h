@@ -9,11 +9,14 @@
 #include <lib/driver/rc.h>
 
 #include <SDL.h>
+#include <map>
 
 class eSDLInputDevice : public eRCDevice
 {
 private:
 	bool m_escape;
+	bool m_keyboard;
+	std::map<SDL_Keycode, int> m_pressed;
 	int translateKey(SDL_Keycode key);
 
 public:
@@ -23,6 +26,7 @@ public:
 	virtual void handleCode(long arg);
 	void handleText(const char *utf8);
 	virtual const char *getDescription() const;
+	virtual bool isKeyboard() const { return m_keyboard; }
 };
 
 class eSDLInputDriver : public eRCDriver

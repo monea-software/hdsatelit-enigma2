@@ -1,0 +1,1 @@
+require oscam-pc.inc

@@ -1,12 +1,7 @@
 # Copyright (C) 2026 moneasoftware.com and hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
 """/tailscale, the pair of Menu > Network & Internet > Tailscale (Screens/HdsTailscale.py)."""
-import builtins
-
-
-def _(text):
-	"""The language of the interface, put in builtins by Components/Language.py. gettext.gettext asks a catalogue that does not exist: nothing was translated."""
-	return getattr(builtins, "_", str)(text)
+from gettext import gettext as _
 
 
 def rute(baza, resource):

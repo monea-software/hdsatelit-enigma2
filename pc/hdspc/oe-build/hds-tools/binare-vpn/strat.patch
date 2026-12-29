@@ -1,0 +1,42 @@
+diff --git a/receptor/imagine-hdsatelit/oe-build/meta-local/conf/distro/hdsatelit.conf b/receptor/imagine-hdsatelit/oe-build/meta-local/conf/distro/hdsatelit.conf
+index 323817856c..a510559631 100644
+--- a/receptor/imagine-hdsatelit/oe-build/meta-local/conf/distro/hdsatelit.conf
++++ b/receptor/imagine-hdsatelit/oe-build/meta-local/conf/distro/hdsatelit.conf
+@@ -160,6 +160,10 @@ HDS_COMPLETARI_AUTOMATE_STICK:append:hdsflashmic = " enigma2-hdsatelit-afisaj-ta
+ # GIS2012 (20.12.2026): on the Dreambox nand-mica variant (files/hds-nand-mica-<machine>.txt, section 7) Edge TTS and
+ # PyGObject/pycairo are cut from the 52 MiB NAND root; like the packages above they come back automatically on external storage.
+ HDS_COMPLETARI_AUTOMATE_STICK:append:hdsnandmica = " hds-edge-tts python3-pygobject python3-pycairo"
++# ZTT2112A (21.12.2026): Tailscale comes by itself on the stick where the memory is small (packagegroups/hdsatelit-base.bb leaves it
++# out there), and ZeroTier too on the 60 MiB NAND variant. SH4 is not in hdsflashmic and has no Tailscale.
++HDS_COMPLETARI_AUTOMATE_STICK:append:hdsflashmic = " hdsatelit-tailscale"
++HDS_COMPLETARI_AUTOMATE_STICK:append:hdsnandmica = " hdsatelit-zerotier"
+ # Afisajul color (/usr/share/enigma2/HDSatelit/afisaj-color, 13,8 MB) sta numai in imaginile receptoarelor cu LCD color
+ # (Components/HdsAfisajColor.py, MODELE; hotararea A din 10.11.2026): Vu+ Solo 4K, Duo 4K, Duo 4K SE si Uno 4K SE.
+ # MODELE mai are gbquad4kpro (400x240), pe care nu-l construim inca: cand intra, primeste si el randul lui aici.
+diff --git a/receptor/imagine-hdsatelit/oe-build/meta-local/recipes-local/packagegroups/hdsatelit-base.bb b/receptor/imagine-hdsatelit/oe-build/meta-local/recipes-local/packagegroups/hdsatelit-base.bb
+index 2c4b8c32f8..4ca0d575fa 100644
+--- a/receptor/imagine-hdsatelit/oe-build/meta-local/recipes-local/packagegroups/hdsatelit-base.bb
++++ b/receptor/imagine-hdsatelit/oe-build/meta-local/recipes-local/packagegroups/hdsatelit-base.bb
+@@ -3,7 +3,7 @@ DESCRIPTION = "Baza OE-Alliance, driverele masinii, enigma2 HDSatelit si feedul
+ LICENSE = "MIT"
+ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
+ PV = "0.1.0"
+-PR = "r4.hsp1"
++PR = "r4.hsp1.ztt1"
+ 
+ PACKAGE_ARCH = "${MACHINE_ARCH}"
+ inherit packagegroup
+@@ -278,3 +278,13 @@ RRECOMMENDS:${PN}:remove:hdsflashmic = "hds-navigator"
+ # router Wi-Fi de obicei nu are nici internet pe receptor ca s-o aduca din feed. Pe NAND mica (hdsflashmic) numai din feed.
+ RRECOMMENDS:${PN} += "hdsatelit-retea-wifi-receptor"
+ RRECOMMENDS:${PN}:remove:hdsflashmic = "hdsatelit-retea-wifi-receptor"
++
++# ZTT2112A (21.12.2026, Eduard 21:13: „ZeroTier si Tailscale sa fie si astea in 0.8.2”): both private networks in the image, off until the
++# user turns them on. ZeroTier takes 0.7-1.5 MB, so it is in the image; only the 60 MiB NAND variant gets it on the stick.
++# Tailscale takes 4.5 MB (20 MB on MIPS, before the compression of UBIFS): on the receivers with little memory it comes by itself on
++# the stick (HDS_COMPLETARI_AUTOMATE_STICK). Neither is on SH4 (Go has no port, and ZeroTier was never built there) nor on hdspc: the
++# menu hides them there too (SystemInfo.py).
++RRECOMMENDS:${PN} += "${@'hdsatelit-zerotier' if d.getVar('TARGET_ARCH') in ('arm', 'aarch64', 'mipsel') else ''}"
++RRECOMMENDS:${PN}:remove:hdsnandmica = "hdsatelit-zerotier"
++RRECOMMENDS:${PN} += "${@'hdsatelit-tailscale' if d.getVar('TARGET_ARCH') in ('arm', 'aarch64', 'mipsel') else ''}"
++RRECOMMENDS:${PN}:remove:hdsflashmic = "hdsatelit-tailscale"

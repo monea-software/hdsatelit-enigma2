@@ -1,0 +1,167 @@
+From: HD Satelit <dev@hdsatelit.local>
+Subject: [PATCH] Preserve pipe frames and native callback values
+Upstream-Status: Inappropriate [native integration]
+
+--- a/plugin/subtitles.py
++++ b/plugin/subtitles.py
+@@ -2871,7 +2871,7 @@
+         self.log = SimpleLogger('SubsSearchProcess', SimpleLogger.LOG_INFO)
+         self.toRead = None
+         self.pPayload = None
+-        self.data = ""
++        self.data = b""
+         self.__stopping = False
+         self.appContainer = eConsoleAppContainer()
+         self.stdoutAvail_conn = eConnectCallback(self.appContainer.stdoutAvail, self.dataOutCB)
+@@ -2879,50 +2879,32 @@
+         self.appContainer_conn = eConnectCallback(self.appContainer.appClosed, self.finishedCB)
+ 
+     def recieveMessages(self, data):
+-        def getMessage(data):
+-            mSize = int(data[:7])
+-            mPayload = data[7:mSize]
+-            mPart = mSize > len(data)
+-            return mSize, mPayload, mPart
+-
+-        def readMessage(payload):
++        # Pipe reads may split any header or payload, or contain many frames.
++        if isinstance(data, str):
++            data = data.encode('utf-8')
++        self.data = getattr(self, 'data', b'') + data
++        while len(self.data) >= 7:
++            header = self.data[:7]
++            if not all(48 <= char <= 57 for char in header):
++                self.data = b''
++                self.log.debug('invalid message header')
++                return
++            size = int(header)
++            if size < 7:
++                self.data = b''
++                self.log.debug('invalid message length')
++                return
++            if len(self.data) < size:
++                return
++            payload = self.data[7:size]
++            self.data = self.data[size:]
+             try:
+                 message = json.loads(payload)
+-            except EOFError:
+-                pass
+-            except Exception:
++            except (ValueError, UnicodeError):
+                 self.log.debug('data is not in JSON format')
+             else:
+                 self.log.debug('message successfully recieved')
+-                self.toRead = None
+-                self.pPayload = None
+                 self.handleMessage(message)
+-
+-        def readStart(data):
+-            mSize, mPayload, mPart = getMessage(data)
+-            if not mPart:
+-                data = data[mSize:]
+-                readMessage(mPayload)
+-                if len(data) > 0:
+-                    readStart(data)
+-            else:
+-                self.toRead = mSize - len(data)
+-                self.pPayload = mPayload
+-
+-        def readContinue(data):
+-            nextdata = data[:self.toRead]
+-            self.pPayload += nextdata
+-            data = data[len(nextdata):]
+-            self.toRead -= len(nextdata)
+-            if self.toRead == 0:
+-                readMessage(self.pPayload)
+-                if len(data) > 0:
+-                    readStart(data)
+-
+-        if self.pPayload is not None:
+-            readContinue(data)
+-        else:
+-            readStart(data)
+ 
+     def handleMessage(self, data):
+         self.log.debug('handleMessage')
+@@ -4246,7 +4228,8 @@
+         def choosefileCB(subFiles, resultCB):
+             choiceTitle = _("There are more subtitles in unpacked archive\n please select which one do you want to use")
+             choiceList = [(os.path.basename(subfile), subfile) for subfile in subFiles]
+-            self.session.openWithCallback(resultCB, ChoiceBox, choiceTitle, choiceList)
++            self.session.openWithCallback(lambda choice: resultCB(choice[1] if choice else None),
++                                          ChoiceBox, choiceTitle, choiceList)
+ 
+         def overwriteCB(subfile, resultCB):
+             overwriteText = _("Subtitles with this name already exist\nDo you want to overwrite them") + "?"
+--- a/plugin/e2_utils.py
++++ b/plugin/e2_utils.py
+@@ -302,17 +302,7 @@
+         del self.picLoad
+ 
+     def save(self):
+-        Password = self['text'].getText()
+-        code = str(Password)
+-        #with open(LINKFILE, "a") as f: f.write(Password)
+-        Distnt = '/tmp/'
+-        Path = '/tmp/code'
+-        if pathExists(Distnt):
+-            Password = self['text'].getText()
+-            if Password != '':
+-                file = open(Path, 'w')
+-                file.write(Password.replace(' ', ''))
+-                file.close()
++        self.close(self['text'].getText())
+ 
+ 
+ class DelayMessageBox(MessageBox):
+--- a/plugin/seekers/Titulky/service.py
++++ b/plugin/seekers/Titulky/service.py
+@@ -26,8 +26,6 @@
+ from six.moves import html_parser
+ from ..seeker import SubtitlesDownloadError, SubtitlesErrors
+ 
+-
+-LINKFILE = '/tmp/code'
+ 
+ timestamp = str(calendar.timegm(time.gmtime()))
+ 
+@@ -75,32 +73,15 @@
+         img_file.close()
+ 
+         solution = captcha_cb(os.path.join(tmp_sub_dir, 'image.png'))
+-        if os.path.exists(LINKFILE):
+-           f = open(LINKFILE, 'r')
+-           for line in f.readlines():
+-               id = line.strip('\n')
+-               try:
+-                   code = "{0}".format(id)
+-               except:
+-                   pass
+-        #s.headers.update({'downkod': code})
+-        content = client.get_subtitle_page2(content, code, subtitle_id)
+-        control_img2 = client.get_control_image(content)
+-        print('[subssupport:download_subtitles] details omitted')
+-        if solution == None:
+-        #if solution:
+-            log(__name__, 'Solution provided: [omitted]')
+-            #content = client.get_subtitle_page2(content,solution,subtitle_id)
+-            #control_img2 = client.get_control_image(content)
+-            if not control_img2 == None:
+-                log(__name__, 'Invalid control text')
+-                raise SubtitlesDownloadError(SubtitlesErrors.CAPTCHA_RETYPE_ERROR, "Invalid control text")
+-                #xbmc.executebuiltin("XBMC.Notification(%s,%s,1000,%s)" % (__scriptname__,"Invalid control text",os.path.join(__cwd__,'icon.png')))
+-                return True, subtitles_list[pos]['language_name'], ""
+-        else:
++        if solution is None:
+             log(__name__, 'Dialog was canceled')
+             log(__name__, 'Control text not confirmed, returning in error')
+             return True, subtitles_list[pos]['language_name'], ""
++        log(__name__, 'Solution provided: [omitted]')
++        content = client.get_subtitle_page2(content, solution, subtitle_id)
++        if client.get_control_image(content) is not None:
++            log(__name__, 'Invalid control text')
++            raise SubtitlesDownloadError(SubtitlesErrors.CAPTCHA_RETYPE_ERROR, "Invalid control text")
+ 
+     wait_time = client.get_waittime(content)
+     cannot_download = client.get_cannot_download_error(content)

@@ -1,0 +1,1860 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Monea Software <contact@moneasoftware.com>
+Date: Tue, 15 Dec 2026 15:05:24 +0200
+Subject: [PATCH 4/4] HD Satelit: Romanian translation of the plugin (441
+ texts, the language of the receiver is picked by the plugin when locale/ro
+ exists)
+
+---
+ locale/ro.po | 1842 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 1842 insertions(+)
+ create mode 100644 locale/ro.po
+
+diff --git a/locale/ro.po b/locale/ro.po
+new file mode 100644
+index 0000000..b0fb7a4
+--- /dev/null
++++ b/locale/ro.po
+@@ -0,0 +1,1842 @@
++# SOME DESCRIPTIVE TITLE.
++# This file is put in the public domain.
++# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
++#
++msgid ""
++msgstr ""
++"Project-Id-Version: enigma2-plugin-extension-archivczsk\n"
++"Report-Msgid-Bugs-To: \n"
++"POT-Creation-Date: 2026-12-02 09:37+0100\n"
++"PO-Revision-Date: 2026-12-02 09:37+0100\n"
++"Last-Translator: HD Satelit <contact@hdsatelit.com>\n"
++"Language-Team: Romanian\n"
++"Language: ro\n"
++"MIME-Version: 1.0\n"
++"Content-Type: text/plain; charset=UTF-8\n"
++"Content-Transfer-Encoding: 8bit\n"
++"X-Generator: Poedit 3.10\n"
++
++#: src/gui/icon.py:44
++#, python-brace-format
++msgid "Send donation {price} from Czech republic"
++msgstr "Trimite donație {price} din Cehia"
++
++#: src/gui/icon.py:45
++#, python-brace-format
++msgid "Send donation {price} from Slovakia"
++msgstr "Trimite donație {price} din Slovacia"
++
++#: src/gui/icon.py:46
++#, python-brace-format
++msgid "Send donation {price} from EU"
++msgstr "Trimite donație {price} din UE"
++
++#: src/gui/icon.py:49
++msgid "Donation for ArchivCZSK project"
++msgstr "Donație pentru proiectul ArchivCZSK"
++
++#: src/gui/icon.py:51
++msgid "Why donate?"
++msgstr "De ce să donezi?"
++
++#: src/gui/icon.py:52
++msgid "Development, maintenance and addons functionality improvement is very time consuming process. Your donation allows project continuation."
++msgstr "Dezvoltarea, întreținerea și îmbunătățirea suplimentelor necesită mult timp. Donația ta permite continuarea proiectului."
++
++#: src/gui/icon.py:54
++msgid "How much to donate?"
++msgstr "Cât să donezi?"
++
++#: src/gui/icon.py:55
++#, python-brace-format
++msgid "For the symbolic sum {sum_czk}/{sum_eur} per 30 days you will get \"Supporter\" status for your receiver."
++msgstr "Pentru suma simbolică de {sum_czk}/{sum_eur} pe 30 de zile primești statutul \"Susținător\" pe receptor."
++
++#: src/gui/icon.py:57
++msgid "Will I get any bonus?"
++msgstr "Primesc vreun bonus?"
++
++#: src/gui/icon.py:58
++msgid "Basic functionality is available for free. Supporters will get bonus functionality and addons, which will gradually expand."
++msgstr "Funcționalitatea de bază este gratuită. Susținătorii primesc funcții și suplimente bonus, care se vor extinde treptat."
++
++#: src/gui/icon.py:60
++msgid "I am interested. How to donate?"
++msgstr "Sunt interesat. Cum donez?"
++
++#: src/gui/icon.py:61
++msgid "Using the menu bellow, display unique payment QR code for your receiver. \"Supporter\" status will be automatically activated after crediting the payment to the bank account."
++msgstr "Din meniul de mai jos, afișează codul QR unic de plată pentru receptorul tău. Statutul \"Susținător\" se activează automat după creditarea plății în contul bancar."
++
++#: src/gui/icon.py:63
++msgid "Select how do you want to send donation"
++msgstr "Alege cum dorești să trimiți donația"
++
++#: src/gui/icon.py:65
++msgid "\"Supporter\" status:"
++msgstr "Statut \"Susținător\":"
++
++#: src/gui/icon.py:66
++msgid "Active"
++msgstr "Activ"
++
++#: src/gui/icon.py:92
++msgid "Error"
++msgstr "Eroare"
++
++#: src/gui/icon.py:93
++msgid "Reinstall ArchivCZSK to resolve problem"
++msgstr "Reinstalează ArchivCZSK pentru a rezolva problema"
++
++#: src/gui/icon.py:99
++#, python-brace-format
++msgid "(Bonuses activated until {date})"
++msgstr "(Bonusuri activate până la {date})"
++
++#: src/gui/icon.py:105
++msgid "Inactive"
++msgstr "Inactiv"
++
++#: src/gui/icon.py:111 src/gui/icon.py:113
++msgid "ArchivCZSK Donate"
++msgstr "Donație ArchivCZSK"
++
++#: src/gui/icon.py:165
++msgid "It is compatible with slovak bank applications."
++msgstr "Compatibil cu aplicațiile bancare slovace."
++
++#: src/gui/icon.py:167
++msgid "It is compatible with czech bank applications."
++msgstr "Compatibil cu aplicațiile bancare cehe."
++
++#: src/gui/icon.py:169
++msgid "It is compatible bank applications supporting EPC/GiroCode format."
++msgstr "Compatibil cu aplicațiile bancare ce suportă formatul EPC/GiroCode."
++
++#: src/gui/icon.py:171
++msgid "Scan this QR code using your bank application on your mobile phone."
++msgstr "Scanează acest cod QR cu aplicația bancară de pe telefonul mobil."
++
++#: src/gui/icon.py:173
++msgid "Supporter status will be automatically activated after receiving payment. If you send instant payment, it will be activated within an hour. If you send standard transfer, it will be activated on next business day."
++msgstr "Statutul de Susținător se activează automat după primirea plății. La plată instant, activarea durează până la o oră. La transfer standard, se activează în următoarea zi lucrătoare."
++
++#: src/gui/icon.py:202
++msgid "Payment information"
++msgstr "Informații plată"
++
++#: src/gui/archivcsfd.py:168
++msgid "Search results for"
++msgstr "Rezultate căutare pentru"
++
++#: src/gui/archivcsfd.py:179
++msgid "List"
++msgstr "Listă"
++
++#: src/gui/archivcsfd.py:180 src/gui/archivcsfd.py:426
++msgid "Film info"
++msgstr "Info film"
++
++#: src/gui/archivcsfd.py:310
++msgid "Searching for"
++msgstr "Căutare pentru"
++
++#: src/gui/archivcsfd.py:322
++msgid "Download complete for"
++msgstr "Descărcare finalizată pentru"
++
++#: src/gui/archivcsfd.py:516
++msgid "Comments"
++msgstr "Comentarii"
++
++#: src/gui/search.py:31
++msgid "Change search expression"
++msgstr "Schimbă expresia de căutare"
++
++#: src/gui/search.py:32
++msgid "Remove diacritic"
++msgstr "Elimină diacriticele"
++
++#: src/gui/search.py:33
++msgid "Choose from EPG"
++msgstr "Alege din EPG"
++
++#: src/gui/search.py:35
++msgid "Search in addon:"
++msgstr "Caută în supliment:"
++
++#: src/gui/search.py:51
++msgid "ArchivCZSK Search"
++msgstr "Căutare ArchivCZSK"
++
++#: src/gui/search.py:80
++msgid "Set your search expression"
++msgstr "Introdu expresia de căutare"
++
++#: src/gui/choicebox.py:17
++msgid "Choice"
++msgstr "Alegere"
++
++#: src/gui/exception.py:39
++msgid "Unknown Error"
++msgstr "Eroare necunoscută"
++
++#: src/gui/exception.py:40
++msgid "Unknown Warning"
++msgstr "Avertisment necunoscut"
++
++#: src/gui/exception.py:41
++msgid "Unknown Info"
++msgstr "Info necunoscut"
++
++#: src/gui/exception.py:61
++msgid "Bug report was send."
++msgstr "Raportul de eroare a fost trimis."
++
++#: src/gui/exception.py:75
++msgid "Addon error"
++msgstr "Eroare supliment"
++
++#: src/gui/exception.py:76
++msgid "Addon warning"
++msgstr "Avertisment supliment"
++
++#: src/gui/exception.py:77
++msgid "Addon info"
++msgstr "Info supliment"
++
++#: src/gui/exception.py:114 src/gui/exception.py:118 src/gui/exception.py:125
++#: src/gui/exception.py:129 src/gui/exception.py:133 src/gui/exception.py:137
++#: src/gui/exception.py:141 src/gui/exception.py:145 src/gui/exception.py:149
++#: src/gui/exception.py:153 src/gui/exception.py:200 src/gui/exception.py:203
++#: src/gui/exception.py:217 src/gui/exception.py:220
++msgid "Error in loading"
++msgstr "Eroare la încărcare"
++
++#: src/gui/exception.py:114 src/gui/exception.py:125 src/gui/exception.py:200
++#: src/gui/exception.py:217
++msgid "HTTP Error"
++msgstr "Eroare HTTP"
++
++#: src/gui/exception.py:118 src/gui/exception.py:203 src/gui/exception.py:220
++msgid "URL Error"
++msgstr "Eroare URL"
++
++#: src/gui/exception.py:129
++msgid "Connection to server timed out"
++msgstr "Conexiunea la server a expirat"
++
++#: src/gui/exception.py:133
++msgid "Waiting for data from server timed out"
++msgstr "Așteptarea datelor de la server a expirat"
++
++#: src/gui/exception.py:137
++msgid "Unable to establish SSL connection to server"
++msgstr "Nu s-a putut stabili conexiunea SSL cu serverul"
++
++#: src/gui/exception.py:141 src/gui/exception.py:145 src/gui/exception.py:149
++msgid "Connection to server failed"
++msgstr "Conexiunea la server a eșuat"
++
++#: src/gui/exception.py:153
++msgid "Timeout was exceeded"
++msgstr "Timpul de așteptare a expirat"
++
++#: src/gui/exception.py:157
++msgid "System error occured"
++msgstr "A apărut o eroare de sistem"
++
++#: src/gui/exception.py:163
++msgid "You reached the limit of concurrent connections to remote server. Restart your receiver to solve the problem."
++msgstr "Ai atins limita de conexiuni simultane la server. Repornește receptorul pentru a rezolva problema."
++
++#: src/gui/exception.py:171
++msgid ""
++"An unhandled error occurred while calling the addon. Should I send bug report to addon authors?\n"
++"Report will contain part of log file, informations about your system and addon settings needed for problem analysis."
++msgstr "A apărut o eroare neașteptată în supliment. Trimiți raportul de eroare autorilor?\nRaportul va conține o parte din jurnal, informații despre sistem și setările suplimentului."
++
++#: src/gui/exception.py:173
++msgid "An unhandled error occurred while calling the addon. Update addon to the latest available version."
++msgstr "A apărut o eroare neașteptată în supliment. Actualizează suplimentul la ultima versiune."
++
++#: src/gui/exception.py:175
++msgid "An unhandled error occurred while calling the addon. Enable addons update in plugin settings to get the latest addon version."
++msgstr "A apărut o eroare neașteptată în supliment. Activează actualizarea suplimentelor în setări pentru a primi ultima versiune."
++
++#: src/gui/exception.py:177
++msgid "An unhandled error occurred while calling the addon. Please report a bug so it can be fixed."
++msgstr "A apărut o eroare neașteptată în supliment. Raportează eroarea pentru a putea fi remediată."
++
++#: src/gui/exception.py:188
++msgid "Download error"
++msgstr "Eroare descărcare"
++
++#: src/gui/exception.py:189
++msgid "Download warning"
++msgstr "Avertisment descărcare"
++
++#: src/gui/exception.py:190
++msgid "Download info"
++msgstr "Info descărcare"
++
++#: src/gui/exception.py:197
++msgid "protocol is not supported"
++msgstr "protocolul nu este suportat"
++
++#: src/gui/exception.py:209
++msgid "Updater error"
++msgstr "Eroare actualizare"
++
++#: src/gui/exception.py:210
++msgid "Updater warning"
++msgstr "Avertisment actualizare"
++
++#: src/gui/exception.py:211
++msgid "Updater info"
++msgstr "Info actualizare"
++
++#: src/gui/exception.py:226
++msgid "Play error"
++msgstr "Eroare redare"
++
++#: src/gui/exception.py:227
++msgid "Play warning"
++msgstr "Avertisment redare"
++
++#: src/gui/exception.py:228
++msgid "Play info"
++msgstr "Info redare"
++
++#: src/gui/exception.py:235
++msgid "Video url doesnt exist"
++msgstr "Adresa URL a videoclipului nu există"
++
++#: src/gui/config.py:31 src/gui/config.py:207 src/gui/download.py:286
++#: src/gui/menu.py:47
++msgid "Cancel"
++msgstr "Anulează"
++
++#: src/gui/config.py:32 src/gui/menu.py:46
++msgid "Save"
++msgstr "Salvează"
++
++#: src/gui/config.py:33
++msgid "Sort by"
++msgstr "Sortează după"
++
++#: src/gui/config.py:34
++msgid "Toggle selection"
++msgstr "Comută selecția"
++
++#: src/gui/config.py:36
++msgid "Press OK to toggle the selection"
++msgstr "Apasă OK pentru a comuta selecția"
++
++#: src/gui/config.py:48
++msgid "Select values"
++msgstr "Selectează valorile"
++
++#: src/gui/config.py:66
++msgid "Alphabet"
++msgstr "Alfabetic"
++
++#: src/gui/config.py:66
++msgid "Reverse list"
++msgstr "Listă inversată"
++
++#: src/gui/config.py:66
++msgid "Standard list"
++msgstr "Listă standard"
++
++#: src/gui/config.py:78
++msgid "Select sort method:"
++msgstr "Alege metoda de sortare:"
++
++#: src/gui/config.py:83 src/gui/config.py:185
++msgid "Use LEFT/RIGHT keys to change the value"
++msgstr "Folosește tastele STÂNGA/DREAPTA pentru a schimba valoarea"
++
++#: src/gui/config.py:143
++msgid "Press OK to open selection"
++msgstr "Apasă OK pentru a deschide selecția"
++
++#: src/gui/config.py:163
++msgid "Use number keys to enter value"
++msgstr "Folosește tastele numerice pentru a introduce valoarea"
++
++#: src/gui/config.py:206
++msgid "Apply"
++msgstr "Aplică"
++
++#: src/gui/common.py:199
++msgid "Finished:"
++msgstr "Finalizat:"
++
++#: src/gui/common.py:211 src/gui/download.py:119
++msgid "Size:"
++msgstr "Dimensiune:"
++
++#: src/gui/download.py:49 src/gui/download.py:53 src/gui/download.py:59
++msgid "ArchivCZSK - Download:"
++msgstr "ArchivCZSK - Descărcare:"
++
++#: src/gui/download.py:50
++msgid "successfully finished."
++msgstr "finalizată cu succes."
++
++#: src/gui/download.py:54
++msgid "finished with errors."
++msgstr "finalizată cu erori."
++
++#: src/gui/download.py:60
++msgid "started."
++msgstr "pornită."
++
++#: src/gui/download.py:77
++msgid "You've to change download filename. Try again.."
++msgstr "Trebuie să schimbi numele fișierului descărcat. Încearcă din nou.."
++
++#: src/gui/download.py:79 src/gui/download.py:106 src/gui/download.py:354
++msgid "The file"
++msgstr "Fișierul"
++
++#: src/gui/download.py:79
++msgid "already exists"
++msgstr "există deja"
++
++#: src/gui/download.py:79
++msgid "Try to use another name..."
++msgstr "Încearcă un alt nume..."
++
++#: src/gui/download.py:98
++msgid "Rename filename"
++msgstr "Redenumește fișierul"
++
++#: src/gui/download.py:102
++msgid "Download is already running"
++msgstr "Descărcarea este deja în curs"
++
++#: src/gui/download.py:106
++msgid "already exist"
++msgstr "există deja"
++
++#: src/gui/download.py:107
++msgid "Override existing file"
++msgstr "Suprascrie fișierul existent"
++
++#: src/gui/download.py:108
++msgid "Rename file"
++msgstr "Redenumește fișierul"
++
++#: src/gui/download.py:116
++msgid "Download progress"
++msgstr "Progres descărcare"
++
++#: src/gui/download.py:121
++msgid "Path:"
++msgstr "Cale:"
++
++#: src/gui/download.py:123
++msgid "Start time:"
++msgstr "Ora începerii:"
++
++#: src/gui/download.py:125
++msgid "Finish time:"
++msgstr "Ora finalizării:"
++
++#: src/gui/download.py:127
++msgid "State:"
++msgstr "Stare:"
++
++#: src/gui/download.py:129
++msgid "Speed:"
++msgstr "Viteză:"
++
++#: src/gui/download.py:204
++msgid "not finished"
++msgstr "nefinalizat"
++
++#: src/gui/download.py:229 src/engine/downloader.py:249
++#: src/engine/downloader.py:277
++msgid "unknown"
++msgstr "necunoscut"
++
++#: src/gui/download.py:229 src/gui/download.py:231
++msgid "downloaded"
++msgstr "descărcat"
++
++#: src/gui/download.py:262
++msgid "Show recent downloads"
++msgstr "Arată descărcările recente"
++
++#: src/gui/download.py:263
++msgid "ArchivCZSK changelog"
++msgstr "Jurnal modificări ArchivCZSK"
++
++#: src/gui/download.py:268
++msgid "show download list"
++msgstr "arată lista de descărcări"
++
++#: src/gui/download.py:287 src/engine/handlers/media.py:262
++#: src/engine/handlers/media.py:477
++msgid "Play"
++msgstr "Redă"
++
++#: src/gui/download.py:288 src/gui/download.py:401
++#: src/engine/handlers/category.py:45 src/engine/handlers/addon.py:339
++msgid "Remove"
++msgstr "Elimină"
++
++#: src/gui/download.py:295
++msgid "Recent downloads"
++msgstr "Descărcări recente"
++
++#: src/gui/download.py:326
++msgid "Do you want to cancel"
++msgstr "Dorești să anulezi"
++
++#: src/gui/download.py:338 src/gui/download.py:431
++#: src/engine/handlers/category.py:62 src/engine/handlers/addon.py:377
++msgid "Do you want to remove"
++msgstr "Dorești să elimini"
++
++#: src/gui/download.py:339
++msgid "from disk"
++msgstr "de pe disc"
++
++#: src/gui/download.py:354
++msgid "is not downloaded yet. Do you want to play it anyway?"
++msgstr "nu este încă descărcat. Dorești să îl redai oricum?"
++
++#: src/gui/download.py:393
++msgid "Sort alphabetically"
++msgstr "Sortează alfabetic"
++
++#: src/gui/download.py:394
++msgid "Sort by date"
++msgstr "Sortează după dată"
++
++#: src/gui/download.py:395
++msgid "Sort by size"
++msgstr "Sortează după dimensiune"
++
++#: src/gui/download.py:396
++msgid "Sort by state"
++msgstr "Sortează după stare"
++
++#: src/gui/download.py:405 src/gui/content.py:716
++#: src/engine/handlers/addon.py:224
++msgid "Downloads"
++msgstr "Descărcări"
++
++#: src/gui/shortcuts.py:28 src/gui/content.py:717
++#: src/engine/handlers/addon.py:228
++msgid "Shortcuts"
++msgstr "Scurtături"
++
++#: src/gui/shortcuts.py:29
++msgid "Remove shortcut"
++msgstr "Elimină scurtătura"
++
++#: src/gui/shortcuts.py:50
++msgid "Do you want to delete"
++msgstr "Dorești să ștergi"
++
++#: src/gui/context.py:194
++msgid "Select category"
++msgstr "Selectează categoria"
++
++#: src/gui/updater.py:20
++msgid "Looking for updates. Please wait ..."
++msgstr "Se caută actualizări. Așteaptă..."
++
++#: src/gui/updater.py:28
++msgid "Updating ArchivCZSK"
++msgstr "Actualizare ArchivCZSK"
++
++#: src/gui/info.py:117 src/client/seeker.py:257
++msgid "Show CSFD info failed."
++msgstr "Afișarea info CSFD a eșuat."
++
++#: src/gui/info.py:131
++msgid "changelog"
++msgstr "jurnal modificări"
++
++#: src/gui/info.py:198
++msgid "Genre: "
++msgstr "Gen: "
++
++#: src/gui/info.py:199
++msgid "Year: "
++msgstr "An: "
++
++#: src/gui/info.py:200
++msgid "Rating: "
++msgstr "Evaluare: "
++
++#: src/gui/content.py:63
++msgid "Unlock protected content"
++msgstr "Deblochează conținutul protejat"
++
++#: src/gui/content.py:70
++msgid "Loading..."
++msgstr "Se încarcă..."
++
++#: src/gui/content.py:212
++msgid "Developer mode is activated"
++msgstr "Modul dezvoltator este activat"
++
++#: src/gui/content.py:217 src/gui/content.py:464
++msgid "show menu of current addon"
++msgstr "arată meniul suplimentului curent"
++
++#: src/gui/content.py:238
++msgid "Restore ordering"
++msgstr "Restabilește ordinea"
++
++#: src/gui/content.py:240
++msgid "Repositories"
++msgstr "Depozite"
++
++#: src/gui/content.py:266 src/gui/content.py:287
++msgid "enabled"
++msgstr "activat"
++
++#: src/gui/content.py:272
++msgid "broken"
++msgstr "defect"
++
++#: src/gui/content.py:275
++msgid "deprecated"
++msgstr "învechit"
++
++#: src/gui/content.py:281
++msgid "disabled"
++msgstr "dezactivat"
++
++#: src/gui/content.py:312 src/gui/content.py:649
++msgid "Version: "
++msgstr "Versiune: "
++
++#: src/gui/content.py:389
++msgid "Do you want to restore addons default order?"
++msgstr "Dorești să restabilești ordinea implicită a suplimentelor?"
++
++#: src/gui/content.py:399
++msgid "Disable move"
++msgstr "Dezactivează mutarea"
++
++#: src/gui/content.py:399
++msgid "Enable move"
++msgstr "Activează mutarea"
++
++#: src/gui/content.py:446
++msgid "List of enabled repositories was updated. Changes will be applied after new ArchivCZSK start."
++msgstr "Lista depozitelor activate a fost actualizată. Modificările se vor aplica la următoarea pornire ArchivCZSK."
++
++#: src/gui/content.py:454
++msgid "Enabling third-party repositories may cause security risks. The authors of ArchivCZSK bear no responsibility for addons distributed through these repositories. You do so at your own risk. Do you want to continue?"
++msgstr "Activarea depozitelor terțe poate prezenta riscuri de securitate. Autorii ArchivCZSK nu își asumă răspunderea pentru suplimentele din aceste depozite. Continui pe propriul risc?"
++
++#: src/gui/content.py:459
++msgid "Third-party repositories"
++msgstr "Depozite terțe"
++
++#: src/gui/content.py:496
++msgid "Add Category"
++msgstr "Adaugă categorie"
++
++#: src/gui/content.py:517
++msgid "Manager"
++msgstr "Manager"
++
++#: src/gui/content.py:518
++msgid "Support us"
++msgstr "Susține-ne"
++
++#: src/gui/content.py:519 src/gui/content.py:715 src/gui/menu.py:45
++#: src/engine/handlers/addon.py:221 src/engine/handlers/addon.py:335
++msgid "Changelog"
++msgstr "Jurnal modificări"
++
++#: src/gui/content.py:520 src/gui/content.py:718 src/gui/menu.py:225
++#: src/engine/handlers/addon.py:218 src/engine/handlers/addon.py:332
++msgid "Settings"
++msgstr "Setări"
++
++#: src/gui/content.py:612
++msgid "Set category name"
++msgstr "Setează numele categoriei"
++
++#: src/gui/content.py:663 src/gui/content.py:904
++msgid "Canceling..."
++msgstr "Se anulează..."
++
++#: src/gui/content.py:666 src/gui/content.py:907
++msgid "Aborting..."
++msgstr "Se întrerupe..."
++
++#: src/gui/content.py:676
++msgid "Do you want to exit ArchivCZSK?"
++msgstr "Dorești să ieși din ArchivCZSK?"
++
++#: src/gui/content.py:690
++msgid "show info in CSFD"
++msgstr "arată info în CSFD"
++
++#: src/gui/content.py:691
++msgid "show additional info"
++msgstr "arată info suplimentare"
++
++#: src/gui/content.py:692
++msgid "show menu of current item"
++msgstr "arată meniul elementului curent"
++
++#: src/gui/captcha.py:53
++msgid "Type text of picture"
++msgstr "Introdu textul din imagine"
++
++#: src/gui/menu.py:48
++msgid "Next"
++msgstr "Următorul"
++
++#: src/gui/menu.py:164
++msgid "Main"
++msgstr "Principal"
++
++#: src/gui/menu.py:165
++msgid "Player"
++msgstr "Player"
++
++#: src/gui/menu.py:166
++msgid "Protection"
++msgstr "Protecție"
++
++#: src/gui/menu.py:167
++msgid "Path"
++msgstr "Cale"
++
++#: src/gui/menu.py:168
++msgid "Misc"
++msgstr "Diverse"
++
++#: src/gui/menu.py:185
++msgid "Configuration"
++msgstr "Configurare"
++
++#: src/gui/menu.py:196
++#, python-brace-format
++msgid "Please enter PIN code ({ramaining_tries})"
++msgstr "Introdu codul PIN ({ramaining_tries})"
++
++#: src/plugin.py:10
++msgid "ArchivCZSK"
++msgstr "ArchivCZSK"
++
++#: src/plugin.py:11
++msgid "Playing CZ/SK archives"
++msgstr "Redare arhive CZ/SK"
++
++#: src/plugin.py:123
++msgid "Open archive for current channel using ArchivCZSK addon"
++msgstr "Deschide arhiva canalului curent cu suplimentul ArchivCZSK"
++
++#: src/plugin.py:123
++msgid "When current channel is managed by ArchivCZSK addon, then it opens archive for it"
++msgstr "Când canalul curent este gestionat de un supliment ArchivCZSK, deschide arhiva acestuia"
++
++#: src/plugin.py:132
++msgid "Search in ArchivCZSK"
++msgstr "Caută în ArchivCZSK"
++
++#: src/client/shortcut.py:31
++msgid "Run addon fatal error."
++msgstr "Eroare fatală la rularea suplimentului."
++
++#: src/client/shortcut.py:68
++#, python-brace-format
++msgid "Running shortcut: {shortcut_name}"
++msgstr "Se rulează scurtătura: {shortcut_name}"
++
++#: src/client/shortcut.py:84
++msgid "Cannot run shortcut, ArchivCZSK is not installed"
++msgstr "Nu se poate rula scurtătura, ArchivCZSK nu este instalat"
++
++#: src/client/shortcut.py:90 src/client/seeker.py:107
++msgid "Unknown error"
++msgstr "Eroare necunoscută"
++
++#: src/client/shortcut.py:133
++msgid "Error while trying to retrieve content list"
++msgstr "Eroare la obținerea listei de conținut"
++
++#: src/client/shortcut.py:149
++#, python-brace-format
++msgid "Running shortcut using {addon_name} addon ..."
++msgstr "Se rulează scurtătura cu suplimentul {addon_name}..."
++
++#: src/client/shortcut.py:167
++msgid "You cannot run ArchivCZSK again because it is already running"
++msgstr "Nu poți porni ArchivCZSK din nou deoarece rulează deja"
++
++#: src/client/seeker.py:58
++msgid "Empty search expression"
++msgstr "Expresie de căutare goală"
++
++#: src/client/seeker.py:66
++msgid "Search fatal error."
++msgstr "Eroare fatală la căutare."
++
++#: src/client/seeker.py:101
++msgid "Cannot search, ArchivCZSK is not installed"
++msgstr "Nu se poate căuta, ArchivCZSK nu este instalat"
++
++#: src/client/seeker.py:137
++msgid "Error while trying to retrieve search list"
++msgstr "Eroare la obținerea listei de căutare"
++
++#: src/client/seeker.py:158
++msgid "You cannot search, ArchivCZSK Search is already running"
++msgstr "Nu poți căuta, Căutare ArchivCZSK rulează deja"
++
++#: src/client/seeker.py:173
++msgid "Cannot find searcher"
++msgstr "Motorul de căutare nu a fost găsit"
++
++#: src/reload.py:53
++msgid "Loading ArchivCZSK"
++msgstr "Se încarcă ArchivCZSK"
++
++#: src/reload.py:105
++msgid "Stopping old version of ArchivCZSK"
++msgstr "Se oprește versiunea veche ArchivCZSK"
++
++#: src/reload.py:111
++msgid "Old version not running"
++msgstr "Versiunea veche nu rulează"
++
++#: src/reload.py:135
++msgid "Old version stopped"
++msgstr "Versiunea veche a fost oprită"
++
++#: src/reload.py:138
++msgid "Initialising new version of ArchivCZSK"
++msgstr "Se inițializează noua versiune ArchivCZSK"
++
++#: src/settings.py:113
++msgid "Data path"
++msgstr "Cale date"
++
++#: src/settings.py:114
++msgid "Temp path"
++msgstr "Cale fișiere temporare"
++
++#: src/settings.py:115
++msgid "Downloads path"
++msgstr "Cale descărcări"
++
++#: src/settings.py:116
++msgid "Posters path"
++msgstr "Cale postere"
++
++#: src/settings.py:118
++msgid "Log path"
++msgstr "Cale jurnale"
++
++#: src/settings.py:135
++msgid "info"
++msgstr "info"
++
++#: src/settings.py:135
++msgid "debug"
++msgstr "depanare"
++
++#: src/settings.py:154
++msgid "Debug mode"
++msgstr "Mod depanare"
++
++#: src/settings.py:155
++msgid "Allow sending bug reports on addon error"
++msgstr "Permite trimiterea rapoartelor la erori de supliment"
++
++#: src/settings.py:156
++msgid "Allow preloading of addons on start"
++msgstr "Permite preîncărcarea suplimentelor la pornire"
++
++#: src/settings.py:157
++msgid "Confirm exit when closing plugin"
++msgstr "Confirmă ieșirea la închiderea pluginului"
++
++#: src/settings.py:158
++msgid "Show broken addons"
++msgstr "Arată suplimentele defecte"
++
++#: src/settings.py:159
++msgid "Show not supported addons"
++msgstr "Arată suplimentele nesuportate"
++
++#: src/settings.py:160
++msgid "On update remove broken and not supported addons"
++msgstr "La actualizare elimină suplimentele defecte și nesuportate"
++
++#: src/settings.py:161
++msgid "Show video source selection"
++msgstr "Arată selecția sursei video"
++
++#: src/settings.py:162
++msgid "Convert captcha images to 8bit"
++msgstr "Convertește imaginile captcha la 8 biți"
++
++#: src/settings.py:163
++msgid "Internal HTTP server listen port"
++msgstr "Port ascultare server HTTP intern"
++
++#: src/settings.py:164
++msgid "Run HTTP only for internal addons usage"
++msgstr "Rulează HTTP doar pentru suplimentele interne"
++
++#: src/settings.py:168
++msgid "Allow sending anonymous usage statistics"
++msgstr "Permite trimiterea statisticilor anonime de utilizare"
++
++#: src/settings.py:194 src/resources/repositories/config.py:58
++msgid "Automaticaly"
++msgstr "Automat"
++
++#: src/settings.py:194 src/resources/repositories/config.py:58
++msgid "Czech"
++msgstr "Cehă"
++
++#: src/settings.py:194 src/resources/repositories/config.py:58
++msgid "Slovak"
++msgstr "Slovacă"
++
++#: src/settings.py:194 src/resources/repositories/config.py:58
++msgid "English"
++msgstr "Engleză"
++
++#: src/settings.py:200
++msgid "Don't change"
++msgstr "Nu schimba"
++
++#: src/settings.py:215
++msgid "Stable"
++msgstr "Stabil"
++
++#: src/settings.py:215
++msgid "Testing"
++msgstr "Testare"
++
++#: src/settings.py:250
++msgid "Internal"
++msgstr "Intern"
++
++#: src/settings.py:250
++msgid "CSFD"
++msgstr "CSFD"
++
++#: src/settings.py:250
++msgid "CSFDLite"
++msgstr "CSFDLite"
++
++#: src/settings.py:259
++msgid "Enable developer mode (use only for developing addons)"
++msgstr "Activează modul dezvoltator (doar pentru dezvoltare suplimente)"
++
++#: src/settings.py:261
++msgid "Plugin language"
++msgstr "Limba pluginului"
++
++#: src/settings.py:262
++msgid "Use background color and transparency from system"
++msgstr "Folosește culoarea și transparența de fundal din sistem"
++
++#: src/settings.py:264
++msgid "Background transparency (in %)"
++msgstr "Transparență fundal (în %)"
++
++#: src/settings.py:265
++msgid "Background color (RGB format)"
++msgstr "Culoare fundal (format RGB)"
++
++#: src/settings.py:266
++msgid "Font size in lists (in %)"
++msgstr "Dimensiune font în liste (în %)"
++
++#: src/settings.py:267
++msgid "Enable colored items"
++msgstr "Activează elemente colorate"
++
++#: src/settings.py:268
++msgid "Default category"
++msgstr "Categorie implicită"
++
++#: src/settings.py:269
++msgid "Allow update check of ArchivCZSK and addons"
++msgstr "Permite verificarea actualizărilor ArchivCZSK și suplimente"
++
++#: src/settings.py:271
++msgid "Enable automatic updates on background"
++msgstr "Activează actualizările automate în fundal"
++
++#: src/settings.py:273
++msgid "Update repository"
++msgstr "Depozit actualizări"
++
++#: src/settings.py:274
++msgid "Update channel"
++msgstr "Canal actualizări"
++
++#: src/settings.py:275
++msgid "Enable update without enigma restart"
++msgstr "Permite actualizarea fără repornirea Enigma"
++
++#: src/settings.py:276
++msgid "Show changelog after update"
++msgstr "Arată jurnalul modificărilor după actualizare"
++
++#: src/settings.py:277
++msgid "Check addons integrity"
++msgstr "Verifică integritatea suplimentelor"
++
++#: src/settings.py:278
++msgid "Update timeout"
++msgstr "Timp expirare actualizare"
++
++#: src/settings.py:282
++msgid "Show movie poster"
++msgstr "Arată posterul filmului"
++
++#: src/settings.py:284
++msgid "Poster maximum processing size (in kB)"
++msgstr "Dimensiune maximă procesare poster (în kB)"
++
++#: src/settings.py:285
++msgid "Max posters on HDD"
++msgstr "Număr maxim postere pe HDD"
++
++#: src/settings.py:289
++msgid "Add to extensions menu"
++msgstr "Adaugă în meniul de extensii"
++
++#: src/settings.py:290
++msgid "Add to main menu"
++msgstr "Adaugă în meniul principal"
++
++#: src/settings.py:291
++msgid "Add archive enter shortcut to extensions menu"
++msgstr "Adaugă scurtătura arhivei în meniul de extensii"
++
++#: src/settings.py:292
++msgid "Add search option in epg menu"
++msgstr "Adaugă opțiunea de căutare în meniul EPG"
++
++#: src/settings.py:293
++msgid "Integrate into EPG viewer (need restart)"
++msgstr "Integrează în vizualizatorul EPG (necesită repornire)"
++
++#: src/settings.py:295
++msgid "Number of history days in EPG viewer (need restart)"
++msgstr "Număr de zile istoric în EPG (necesită repornire)"
++
++#: src/settings.py:296
++msgid "Add shortcut into OpenWebIf"
++msgstr "Adaugă scurtătura în OpenWebIf"
++
++#: src/settings.py:300
++msgid "CSFD plugin"
++msgstr "Plugin CSFD"
++
++#: src/settings.py:318
++msgid "Choose automatically"
++msgstr "Alege automat"
++
++#: src/settings.py:337
++msgid "Player used for video playback"
++msgstr "Player folosit pentru redare video"
++
++#: src/settings.py:338
++msgid "Replace installed exteplayer3 with ArchivCZSK version"
++msgstr "Înlocuiește exteplayer3 instalat cu versiunea ArchivCZSK"
++
++#: src/settings.py:339
++msgid "RTMP Timeout"
++msgstr "Timp expirare RTMP"
++
++#: src/settings.py:340
++msgid "RTMP Buffer"
++msgstr "Buffer RTMP"
++
++#: src/settings.py:341
++msgid "Confirm exit when closing player"
++msgstr "Confirmă ieșirea la închiderea playerului"
++
++#: src/settings.py:342
++msgid "Allow automatically changing audio track"
++msgstr "Permite schimbarea automată a pistei audio"
++
++#: src/settings.py:366
++msgid "Change parental control settings"
++msgstr "Schimbă setările controlului parental"
++
++#: src/settings.py:368
++msgid "Your PIN code is set to default 0000. Please change it to your own value."
++msgstr "Codul tău PIN este cel implicit 0000. Schimbă-l cu o valoare proprie."
++
++#: src/settings.py:370
++msgid "Enable parental control"
++msgstr "Activează controlul parental"
++
++#: src/settings.py:371
++msgid "Change parental control PIN"
++msgstr "Schimbă PIN control parental"
++
++#: src/settings.py:372
++msgid "Show adult content"
++msgstr "Arată conținut pentru adulți"
++
++#: src/settings.py:373
++msgid "Show posters for adult content"
++msgstr "Arată postere pentru conținut pentru adulți"
++
++#: src/archivczsk.py:512
++msgid "You need to restart E2. Do you want to restart it now?"
++msgstr "Trebuie să repornești E2. Dorești să repornești acum?"
++
++#: src/archivczsk.py:532
++msgid "There is less than 500 kB of free space on system disk. Please free up some space in order or you will encounter issues with plugin operation."
++msgstr "Ai mai puțin de 500 kB liberi pe discul sistemului. Eliberează spațiu pentru a evita problemele de funcționare a pluginului."
++
++#: src/archivczsk.py:540
++msgid "For better experience, please install the ServiceApp system plugin. This will allow you to use exteplayer3 for video playback. Check https://github.com/Blacker91/exteplayer3-dreamos/ for more details."
++msgstr "Pentru o experiență mai bună, instalează pluginul de sistem ServiceApp. Acesta permite folosirea exteplayer3 pentru redare video. Vezi https://github.com/Blacker91/exteplayer3-dreamos/ pentru detalii."
++
++#: src/archivczsk.py:542
++msgid "By system check there was no system plugin with name ServiceApp detected. This means, that your system only supports video player integrated in enigma2. Some addons doesn't work properly with internal player or don't work at all. If you will have problem with playing some videos, try to install ServiceApp system plugin from feed of your distribution. Then you can change in addon settings used video player to exteplayer3 that can handle many video formats better."
++msgstr "Nu a fost detectat pluginul de sistem ServiceApp. Sistemul suportă doar playerul integrat în Enigma2, cu care unele suplimente nu funcționează corect. Dacă ai probleme la redare, instalează ServiceApp din feed-ul distribuției și alege exteplayer3 în setări."
++
++#: src/archivczsk.py:550
++msgid "You are using outdated image in your receiver without updated SSL certificates used for HTTPS communication. This can cause problems connecting to some sites or services. Outdated images are not supported and errors related to SSL communication will not be fixed. Update your image to latest version or switch to other image if current one doesn't get updates anymore."
++msgstr "Folosești o imagine învechită pe receptor, fără certificate SSL actualizate pentru HTTPS. Aceasta poate cauza erori de conectare. Imaginile vechi nu sunt suportate. Actualizează imaginea la ultima versiune sau treci la alta mai nouă."
++
++#: src/engine/player/player.py:150
++#, python-brace-format
++msgid "Player switched to {player}"
++msgstr "Player schimbat la {player}"
++
++#: src/engine/player/player.py:317
++msgid "Stop playing this movie?"
++msgstr "Oprești redarea acestui film?"
++
++#: src/engine/player/player.py:468 src/engine/player/player.py:476
++msgid "Letterbox"
++msgstr "Letterbox"
++
++#: src/engine/player/player.py:469 src/engine/player/player.py:473
++#: src/engine/player/player.py:477
++msgid "Pan&scan"
++msgstr "Pan&scan"
++
++#: src/engine/player/player.py:470 src/engine/player/player.py:474
++msgid "Nonlinear"
++msgstr "Neliniar"
++
++#: src/engine/player/player.py:471 src/engine/player/player.py:475
++#: src/engine/player/player.py:478
++msgid "Just scale"
++msgstr "Doar scalare"
++
++#: src/engine/player/player.py:472
++msgid "PillarBox"
++msgstr "PillarBox"
++
++#: src/engine/player/player.py:514
++msgid "Aspect"
++msgstr "Aspect"
++
++#: src/engine/player/player.py:515
++msgid "Policy"
++msgstr "Mod afișare"
++
++#: src/engine/player/player.py:553
++msgid "Show subservices"
++msgstr "Arată subservicii"
++
++#: src/engine/player/player.py:576
++msgid "Please select subservice..."
++msgstr "Selectează subserviciul..."
++
++#: src/engine/player/player.py:653 src/engine/handlers/media.py:481
++msgid "Show playlist"
++msgstr "Arată lista de redare"
++
++#: src/engine/player/player.py:654
++msgid "Play next entry in playlist"
++msgstr "Redă elementul următor din listă"
++
++#: src/engine/player/player.py:655
++msgid "Play previous entry in playlist"
++msgstr "Redă elementul anterior din listă"
++
++#: src/engine/player/player.py:656
++msgid "Exit player"
++msgstr "Ieși din player"
++
++#: src/engine/player/player.py:657
++msgid "Show/hide infobar"
++msgstr "Arată/ascunde bara info"
++
++#: src/engine/player/player.py:658
++msgid "Switch player type"
++msgstr "Schimbă tipul de player"
++
++#: src/engine/player/player.py:659
++msgid "Jump to previous mark"
++msgstr "Sari la marcajul anterior"
++
++#: src/engine/player/player.py:660
++msgid "Jump to next mark"
++msgstr "Sari la marcajul următor"
++
++#: src/engine/player/player.py:744
++msgid "Skip intro"
++msgstr "Sari peste intro"
++
++#: src/engine/player/player.py:746
++msgid "Skip credits"
++msgstr "Sari peste generic"
++
++#: src/engine/player/player.py:748
++msgid "Skip this part"
++msgstr "Sari peste această parte"
++
++#: src/engine/player/player.py:841
++msgid "Resuming playback"
++msgstr "Reluare redare"
++
++#: src/engine/player/player.py:850
++msgid "Resume playback from last play position?"
++msgstr "Reiei redarea de la ultima poziție?"
++
++#: src/engine/downloader.py:268 src/engine/items.py:202
++msgid "succesfully finished"
++msgstr "finalizat cu succes"
++
++#: src/engine/downloader.py:271
++msgid "not succesfully finished"
++msgstr "finalizat cu erori"
++
++#: src/engine/downloader.py:274
++msgid "downloading"
++msgstr "se descarcă"
++
++#: src/engine/loader/__init__.py:30
++msgid "Encrypted-module loader failed to load previously and is disabled"
++msgstr "Încărcătorul de module criptate a eșuat anterior și este dezactivat"
++
++#: src/engine/loader/__init__.py:48
++msgid "Cannot load encrypted-module loader"
++msgstr "Nu se poate încărca încărcătorul de module criptate"
++
++#: src/engine/loader/__init__.py:65
++msgid "Cannot read encrypted module"
++msgstr "Nu se poate citi modulul criptat"
++
++#: src/engine/loader/__init__.py:66
++msgid "Invalid encrypted module format"
++msgstr "Format invalid de modul criptat"
++
++#: src/engine/loader/__init__.py:67
++msgid "Encrypted module authentication failed"
++msgstr "Autentificarea modulului criptat a eșuat"
++
++#: src/engine/loader/__init__.py:68
++msgid "Not enough memory to decrypt module"
++msgstr "Memorie insuficientă pentru decriptarea modulului"
++
++#: src/engine/loader/__init__.py:69
++msgid "Encrypted module compilation or execution failed"
++msgstr "Compilarea sau execuția modulului criptat a eșuat"
++
++#: src/engine/loader/__init__.py:70
++msgid "Required runtime components are unavailable"
++msgstr "Componentele runtime necesare nu sunt disponibile"
++
++#: src/engine/loader/__init__.py:72
++msgid "Encrypted loader failure"
++msgstr "Eroare încărcător criptat"
++
++#: src/engine/client.py:111
++msgid "Please set your search expression"
++msgstr "Introdu expresia de căutare"
++
++#: src/engine/client.py:282
++msgid "This is bonus functionality available only for product supporters."
++msgstr "Aceasta este o funcție bonus disponibilă doar pentru susținătorii produsului."
++
++#: src/engine/client.py:282 src/engine/client.py:284
++msgid "Do you want to know, how to get \"Supporter\" status?"
++msgstr "Dorești să afli cum obții statutul \"Susținător\"?"
++
++#: src/engine/addon.py:615 src/resources/repositories/config.py:32
++msgid "General"
++msgstr "General"
++
++#: src/engine/contentprovider.py:167
++msgid "Please wait until enough data is downloaded for fluent playback"
++msgstr "Așteaptă descărcarea datelor suficiente pentru redare fluentă"
++
++#: src/engine/contentprovider.py:168
++msgid "Bufferring"
++msgstr "Încărcare buffer"
++
++#: src/engine/contentprovider.py:169
++msgid "You can press any key to stop pre-buffering and start immediately"
++msgstr "Apasă orice tastă pentru a opri pre-încărcarea și a porni imediat"
++
++#: src/engine/contentprovider.py:209
++msgid "Play and download mode is not supported by all video formats."
++msgstr "Modul redare și descărcare nu este suportat de toate formatele video."
++
++#: src/engine/contentprovider.py:210
++msgid "Player can start to behave unexpectedly or no to play video at all."
++msgstr "Playerul se poate comporta neașteptat sau poate să nu redea videoclipul."
++
++#: src/engine/contentprovider.py:211
++msgid "Do yo want to continue?"
++msgstr "Dorești să continui?"
++
++#: src/engine/contentprovider.py:313
++msgid "Download error, look into the log file."
++msgstr "Eroare la descărcare, verifică fișierul jurnal."
++
++#: src/engine/contentprovider.py:336
++msgid "Select new location"
++msgstr "Alege o locație nouă"
++
++#: src/engine/contentprovider.py:340 src/engine/contentprovider.py:357
++msgid "Edit filename"
++msgstr "Editează numele fișierului"
++
++#: src/engine/contentprovider.py:352
++msgid "Do you want to download"
++msgstr "Dorești să descarci"
++
++#: src/engine/contentprovider.py:353
++msgid "Source"
++msgstr "Sursă"
++
++#: src/engine/contentprovider.py:354
++msgid "Destination"
++msgstr "Destinație"
++
++#: src/engine/contentprovider.py:354
++msgid "free"
++msgstr "liber"
++
++#: src/engine/contentprovider.py:355
++msgid "Filename"
++msgstr "Nume fișier"
++
++#: src/engine/contentprovider.py:356
++msgid "yes"
++msgstr "da"
++
++#: src/engine/contentprovider.py:356
++msgid "no"
++msgstr "nu"
++
++#: src/engine/contentprovider.py:357
++msgid "Change location"
++msgstr "Schimbă locația"
++
++#: src/engine/contentprovider.py:388 src/engine/contentprovider.py:394
++msgid "All addons"
++msgstr "Toate suplimentele"
++
++#: src/engine/contentprovider.py:401
++msgid "Category list"
++msgstr "Listă categorii"
++
++#: src/engine/contentprovider.py:610
++msgid "Loading of addon failed"
++msgstr "Încărcarea suplimentului a eșuat"
++
++#: src/engine/contentprovider.py:616
++msgid "Addon returned not supported communication interface"
++msgstr "Suplimentul a returnat o interfață de comunicare nesuportată"
++
++#: src/engine/contentprovider.py:651
++msgid "Addon is designed for ArchivCZSK version lower then 2.5.0 and incompatible with installed version. Update ArchivCZSK and addons to latest available versions."
++msgstr "Suplimentul este pentru ArchivCZSK mai vechi de 2.5.0 și nu este compatibil. Actualizează ArchivCZSK și suplimentele la ultimele versiuni."
++
++#: src/engine/contentprovider.py:656
++#, python-brace-format
++msgid "You need to update ArchivCZSK at least to version {version}"
++msgstr "Trebuie să actualizezi ArchivCZSK cel puțin la versiunea {version}"
++
++#: src/engine/contentprovider.py:668
++#, python-brace-format
++msgid "Cannot execute addon {addon_name}. Dependency {dependency_name} version {dependency_version} needs to be at least version {dependency_version_requiered}"
++msgstr "Nu se poate rula suplimentul {addon_name}. Dependența {dependency_name} versiunea {dependency_version} trebuie să fie cel puțin {dependency_version_requiered}"
++
++#: src/engine/contentprovider.py:676
++#, python-brace-format
++msgid ""
++"Cannot execute addon {addon_name}. Missing dependency: {dependency_name}\n"
++"Check free space in receiver, reinstall ArchivCZSK and perform all addons update to fix the problem."
++msgstr "Nu se poate rula suplimentul {addon_name}. Lipsește dependența: {dependency_name}\nVerifică spațiul liber pe receptor, reinstalează ArchivCZSK și actualizează toate suplimentele."
++
++#: src/engine/handlers/category.py:42
++msgid "Rename"
++msgstr "Redenumește"
++
++#: src/engine/handlers/category.py:51
++msgid "Set new category name:"
++msgstr "Setează numele nou al categoriei:"
++
++#: src/engine/handlers/category.py:62
++msgid "category"
++msgstr "categorie"
++
++#: src/engine/handlers/media.py:222
++msgid "Automatically generated"
++msgstr "Generată automat"
++
++#: src/engine/handlers/media.py:253 src/engine/handlers/folder.py:132
++msgid "Trakt.tv action"
++msgstr "Acțiune Trakt.tv"
++
++#: src/engine/handlers/media.py:255 src/engine/handlers/folder.py:134
++msgid "Pair device with Trakt.tv"
++msgstr "Asociază dispozitivul cu Trakt.tv"
++
++#: src/engine/handlers/media.py:260
++msgid "Download"
++msgstr "Descarcă"
++
++#: src/engine/handlers/media.py:263
++msgid "Play all"
++msgstr "Redă tot"
++
++#: src/engine/handlers/media.py:266
++msgid "Play using gstplayer"
++msgstr "Redă cu gstplayer"
++
++#: src/engine/handlers/media.py:269
++msgid "Play using exteplayer3"
++msgstr "Redă cu exteplayer3"
++
++#: src/engine/handlers/media.py:271
++msgid "Play and Download"
++msgstr "Redă și descarcă"
++
++#: src/engine/handlers/media.py:341
++msgid "Resolve videos"
++msgstr "Rezolvă videoclipurile"
++
++#: src/engine/handlers/media.py:345 src/engine/handlers/media.py:349
++#: src/engine/handlers/folder.py:139 src/engine/handlers/folder.py:141
++msgid "Add Shortcut"
++msgstr "Adaugă scurtătură"
++
++#: src/engine/handlers/media.py:356 src/engine/handlers/folder.py:146
++msgid "Do you want to add"
++msgstr "Dorești să adaugi"
++
++#: src/engine/handlers/media.py:356 src/engine/handlers/folder.py:146
++msgid "shortcut?"
++msgstr "scurtătură?"
++
++#: src/engine/handlers/media.py:410
++msgid "Please select source"
++msgstr "Selectează sursa"
++
++#: src/engine/handlers/folder.py:136
++msgid "Open"
++msgstr "Deschide"
++
++#: src/engine/handlers/folder.py:137
++msgid "Play all videos"
++msgstr "Redă toate videoclipurile"
++
++#: src/engine/handlers/folder.py:157
++msgid "Playlist of"
++msgstr "Lista de redare pentru"
++
++#: src/engine/handlers/folder.py:165
++msgid "No playable videos were found"
++msgstr "Nu s-au găsit videoclipuri de redat"
++
++#: src/engine/handlers/addon.py:103
++#, python-brace-format
++msgid ""
++"Integrity check of the following addons failed:\n"
++"{addons}\n"
++"\n"
++"Do you want to reinstall broken addons? Enigma will be automaticaly restarted after reinstall."
++msgstr "Verificarea integrității a eșuat pentru:\n{addons}\n\nDorești să reinstalezi suplimentele defecte? Enigma va reporni automat după reinstalare."
++
++#: src/engine/handlers/addon.py:159
++msgid "Addon is broken"
++msgstr "Suplimentul este defect"
++
++#: src/engine/handlers/addon.py:160
++msgid "Reason"
++msgstr "Motiv"
++
++#: src/engine/handlers/addon.py:165 src/engine/handlers/addon.py:181
++msgid "Do you want to remove this addon?"
++msgstr "Dorești să elimini acest supliment?"
++
++#: src/engine/handlers/addon.py:176
++msgid "Addon is created for ArchivCZSK 1.x.x version and will not work anymore in this version. Author of the addon need to adopt it for this version."
++msgstr "Suplimentul este creat pentru ArchivCZSK 1.x.x și nu mai funcționează în această versiune. Autorul trebuie să îl adapteze."
++
++#: src/engine/handlers/addon.py:178
++msgid "Do you want to disable this addon?"
++msgstr "Dorești să dezactivezi acest supliment?"
++
++#: src/engine/handlers/addon.py:211
++msgid "Rename this profile"
++msgstr "Redenumește acest profil"
++
++#: src/engine/handlers/addon.py:212
++msgid "Delete this profile"
++msgstr "Șterge acest profil"
++
++#: src/engine/handlers/addon.py:214
++msgid "Create new profile"
++msgstr "Creează profil nou"
++
++#: src/engine/handlers/addon.py:246
++msgid "Do you want to remove this profile?"
++msgstr "Dorești să ștergi acest profil?"
++
++#: src/engine/handlers/addon.py:258
++msgid "Enter name of new profile"
++msgstr "Introdu numele noului profil"
++
++#: src/engine/handlers/addon.py:268
++msgid "Enter new profile name"
++msgstr "Introdu noul nume al profilului"
++
++#: src/engine/handlers/addon.py:276
++msgid "Add to category"
++msgstr "Adaugă în categorie"
++
++#: src/engine/handlers/addon.py:302
++msgid "Remove from category"
++msgstr "Elimină din categorie"
++
++#: src/engine/handlers/addon.py:324
++msgid "Enable"
++msgstr "Activează"
++
++#: src/engine/handlers/addon.py:328
++msgid "Disable"
++msgstr "Dezactivează"
++
++#: src/engine/epg_integrator.py:152
++msgid "Play Archive"
++msgstr "Redă arhiva"
++
++#: src/engine/epg_integrator.py:223
++msgid "This is bonus functionality available only for product supporters. Do you want to know, how to get \"Supporter\" status?"
++msgstr "Aceasta este o funcție bonus doar pentru susținători. Dorești să afli cum obții statutul \"Susținător\"?"
++
++#: src/engine/updater.py:125
++msgid "Checking for updates"
++msgstr "Se verifică actualizările"
++
++#: src/engine/updater.py:144
++msgid "New version found"
++msgstr "Versiune nouă găsită"
++
++#: src/engine/updater.py:144
++msgid "No update found"
++msgstr "Nu există actualizări"
++
++#: src/engine/updater.py:149
++msgid "Do you want to update ArchivCZSK to version"
++msgstr "Dorești să actualizezi ArchivCZSK la versiunea"
++
++#: src/engine/updater.py:163
++msgid "Downloading update package"
++msgstr "Se descarcă pachetul de actualizare"
++
++#: src/engine/updater.py:170
++msgid "Updating ArchivCZSK using package manager"
++msgstr "Se actualizează ArchivCZSK prin managerul de pachete"
++
++#: src/engine/updater.py:172
++msgid "Failed to download update package"
++msgstr "Descărcarea pachetului de actualizare a eșuat"
++
++#: src/engine/updater.py:194
++msgid "Failed to download ArchivCZSK update package"
++msgstr "Descărcarea pachetului de actualizare ArchivCZSK a eșuat"
++
++#: src/engine/updater.py:204
++msgid "Update finished successfuly"
++msgstr "Actualizare finalizată cu succes"
++
++#: src/engine/updater.py:206
++msgid "Update finished with error"
++msgstr "Actualizare finalizată cu erori"
++
++#: src/engine/updater.py:214
++msgid "Update complete. Please start ArchivCZSK again."
++msgstr "Actualizare completă. Pornește din nou ArchivCZSK."
++
++#: src/engine/updater.py:216
++msgid "Update ArchivCZSK complete."
++msgstr "Actualizarea ArchivCZSK a fost finalizată."
++
++#: src/engine/updater.py:233
++#, python-brace-format
++msgid ""
++"Update ArchivCZSK failed. {cmd} returned error\n"
++"{msg}"
++msgstr "Actualizarea ArchivCZSK a eșuat. {cmd} a returnat eroarea\n{msg}"
++
++#: src/engine/updater.py:307
++msgid "Checking for addons update"
++msgstr "Se verifică actualizările suplimentelor"
++
++#: src/engine/updater.py:343
++msgid "Some addons need update"
++msgstr "Unele suplimente necesită actualizare"
++
++#: src/engine/updater.py:343
++msgid "All addons are up to date"
++msgstr "Toate suplimentele sunt la zi"
++
++#: src/engine/updater.py:357
++msgid "Do you want to update"
++msgstr "Dorești să actualizezi"
++
++#: src/engine/updater.py:357
++msgid "addons"
++msgstr "suplimente"
++
++#: src/engine/updater.py:372
++#, python-brace-format
++msgid "Updating addon: {name}"
++msgstr "Se actualizează suplimentul: {name}"
++
++#: src/engine/updater.py:374
++msgid "Removing old broken and unsupported addons"
++msgstr "Se elimină suplimentele vechi defecte și nesuportate"
++
++#: src/engine/updater.py:396
++msgid "Addons update finished"
++msgstr "Actualizarea suplimentelor s-a finalizat"
++
++#: src/engine/updater.py:408
++msgid "Following addons were updated"
++msgstr "Următoarele suplimente au fost actualizate"
++
++#: src/engine/updater.py:415
++msgid "Following addons failed to update"
++msgstr "Actualizarea următoarelor suplimente a eșuat"
++
++#: src/engine/updater.py:426
++msgid "Reloading addons. Please wait ..."
++msgstr "Se reîncarcă suplimentele. Așteaptă..."
++
++#: src/engine/updater.py:436
++msgid "Addons were reloaded"
++msgstr "Suplimentele au fost reîncărcate"
++
++#: src/engine/updater.py:495
++msgid "Download failed"
++msgstr "Descărcare eșuată"
++
++#: src/engine/updater.py:498
++msgid "Downloaded file does not exist"
++msgstr "Fișierul descărcat nu există"
++
++#: src/engine/updater.py:504
++msgid "Failed to get size of installed version"
++msgstr "Nu s-a putut obține dimensiunea versiunii instalate"
++
++#: src/engine/updater.py:510
++msgid "Failed to get size of new version"
++msgstr "Nu s-a putut obține dimensiunea versiunii noi"
++
++#: src/engine/updater.py:514
++msgid "Not enough space for update"
++msgstr "Spațiu insuficient pentru actualizare"
++
++#: src/engine/updater.py:533
++msgid "Cannot unzip downloaded file"
++msgstr "Nu se poate dezarhiva fișierul descărcat"
++
++#: src/engine/trakttv.py:99
++#, python-brace-format
++msgid "Trakt request limit exceeded. Try again in {seconds}s."
++msgstr "Limita de cereri Trakt a fost depășită. Încearcă peste {seconds}s."
++
++#: src/engine/trakttv.py:101
++#, python-brace-format
++msgid "Wrong response code from Trakt server: {code}"
++msgstr "Cod de răspuns greșit de la serverul Trakt: {code}"
++
++#: src/engine/trakttv.py:493
++#, python-brace-format
++msgid "Trakt.tv operation {action} ended successfuly"
++msgstr "Operațiunea Trakt.tv {action} s-a finalizat cu succes"
++
++#: src/engine/trakttv.py:496
++msgid "Trakt.tv is not paired with this device."
++msgstr "Trakt.tv nu este asociat cu acest dispozitiv."
++
++#: src/engine/trakttv.py:500
++#, python-brace-format
++msgid "Trakt.tv operation \"{action}\" failed"
++msgstr "Operațiunea Trakt.tv \"{action}\" a eșuat"
++
++#: src/engine/trakttv.py:514
++msgid "Add to watchlist"
++msgstr "Adaugă în lista de urmărit"
++
++#: src/engine/trakttv.py:515
++msgid "Delete from watchlist"
++msgstr "Șterge din lista de urmărit"
++
++#: src/engine/trakttv.py:518
++msgid "Mark as watched"
++msgstr "Marchează ca urmărit"
++
++#: src/engine/trakttv.py:521
++msgid "Mark as not watched"
++msgstr "Marchează ca neurmărit"
++
++#: src/engine/trakttv.py:523
++msgid "Force data synchronisation"
++msgstr "Forțează sincronizarea datelor"
++
++#: src/engine/trakttv.py:524
++msgid "Unpair this device from Trakt.tv"
++msgstr "Dezasociază dispozitivul de Trakt.tv"
++
++#: src/engine/trakttv.py:527
++msgid "Choose Trakt.tv action"
++msgstr "Alege acțiunea Trakt.tv"
++
++#: src/engine/trakttv.py:542
++msgid "Pairing timed out!"
++msgstr "Timpul de asociere a expirat!"
++
++#: src/engine/trakttv.py:545 src/engine/trakttv.py:558
++msgid "Pairing aborted by user"
++msgstr "Asociere întreruptă de utilizator"
++
++#: src/engine/trakttv.py:554
++msgid "Pairing succesed. You can use Trakt.tv functions now"
++msgstr "Asociere reușită. Poți folosi acum funcțiile Trakt.tv"
++
++#: src/engine/trakttv.py:567
++#, python-brace-format
++msgid ""
++"To pair Trakt.tv with this device go to the activation address and enter pairing code.\n"
++"Activation URL: {url}\n"
++"Activation code: {code}"
++msgstr "Pentru a asocia Trakt.tv cu acest dispozitiv, accesează adresa de activare și introdu codul.\nURL activare: {url}\nCod activare: {code}"
++
++#: src/engine/parental.py:85 src/engine/parental.py:87
++msgid "seconds"
++msgstr "secunde"
++
++#: src/engine/parental.py:90
++msgid "minutes"
++msgstr "minute"
++
++#: src/engine/parental.py:95
++#, python-brace-format
++msgid "You entered {max_tries} times wrong PIN. Wait {remaining_time} and try again."
++msgstr "Ai introdus greșit codul PIN de {max_tries} ori. Așteaptă {remaining_time} și încearcă din nou."
++
++#: src/engine/parental.py:100
++msgid "Entered parental PIN code is not correct"
++msgstr "Codul PIN parental introdus nu este corect"
++
++#: src/engine/parental.py:105
++msgid "Entered PIN code must be at least 4 characters long"
++msgstr "Codul PIN trebuie să aibă cel puțin 4 caractere"
++
++#: src/engine/parental.py:130
++#, python-brace-format
++msgid "To show this content you need to enter parental PIN ({ramaining_tries})"
++msgstr "Pentru a vedea acest conținut, introdu codul PIN parental ({ramaining_tries})"
++
++#: src/engine/parental.py:146
++msgid "Entered PIN codes are different"
++msgstr "Codurile PIN introduse sunt diferite"
++
++#: src/engine/parental.py:149
++msgid "PIN code successfuly changed"
++msgstr "Codul PIN a fost schimbat cu succes"
++
++#: src/engine/parental.py:158
++msgid "Repeat new PIN"
++msgstr "Repetă noul PIN"
++
++#: src/engine/parental.py:165
++msgid "Enter new PIN"
++msgstr "Introdu noul PIN"
++
++#: src/engine/parental.py:170
++#, python-brace-format
++msgid "Enter current PIN ({ramaining_tries})"
++msgstr "Introdu PIN-ul curent ({ramaining_tries})"
++
++#: src/resources/repositories/config.py:19
++msgid "Default"
++msgstr "Implicit"
++
++#: src/resources/repositories/config.py:24
++msgid "DVB TS"
++msgstr "DVB TS"
++
++#: src/resources/repositories/config.py:36
++msgid "Addon order"
++msgstr "Ordine suplimente"
++
++#: src/resources/repositories/config.py:42
++msgid "Used player"
++msgstr "Player folosit"
++
++#: src/resources/repositories/config.py:51
++msgid "Other"
++msgstr "Altele"
++
++#: src/resources/repositories/config.py:54
++msgid "Addon language"
++msgstr "Limba suplimentului"
++
++#: src/resources/repositories/config.py:61
++msgid "Timeout"
++msgstr "Timp expirare"
++
++#: src/resources/repositories/config.py:68
++msgid "Verify SSL certificates"
++msgstr "Verifică certificatele SSL"
++
++#: src/resources/repositories/config.py:74
++msgid "Show addon shortcut in main menu of Enigma"
++msgstr "Arată scurtătura suplimentului în meniul principal Enigma"
++
++#: src/resources/repositories/config.py:80
++msgid "Download path"
++msgstr "Cale descărcare"
++
++#, python-brace-format
++#~ msgid "Send donation {price} from Czechia"
++#~ msgstr "Odoslať príspevok {price} z Českej republiky"
++
++#, python-format
++#~ msgid "Failed to resolve addon entry point: %s"
++#~ msgstr "Nepodarilo sa pripojiť na vstupný bod doplnku: %s"

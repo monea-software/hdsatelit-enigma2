@@ -1,0 +1,78 @@
+EPGImport: an automatic import with no EPG source selected stays silent.
+With "Automatic start on boot" (or the daily timer, the repeat timer or "Run after standby") turned on and no source
+ticked yet (no /etc/enigma2/epgimport.conf, or an empty selection), every automatic run opened the dialog
+"No source file found !" on the TV, for example right after each interface restart. Nothing was selected, so there is
+nothing to import and nothing to fix: an automatic run now only writes one line to the plugin log. A manual import
+("EPG-Importer Now", the yellow key in the setup) keeps its explanation, and selected sources that cannot be found
+(a sources file removed or broken) still show the dialog on automatic runs too. No setting is added or changed;
+the defaults of the plugin (automatic start on boot: never) are untouched.
+
+diff --git a/EPGImport/plugin.py b/EPGImport/plugin.py
+index 9784b14..a17a7b2 100644
+--- a/EPGImport/plugin.py
++++ b/EPGImport/plugin.py
+@@ -836,7 +836,7 @@ class AutoStartTimer:
+ 		self.autoStartImport = eTimer()
+ 		self.autoStartImport.callback.append(self.onTimer)
+ 		self.onceRepeatImport = eTimer()
+-		self.onceRepeatImport.callback.append(self.runImport)
++		self.onceRepeatImport.callback.append(self.runAutoImport)
+ 		self.pauseAfterFinishImportCheck = eTimer()
+ 		self.pauseAfterFinishImportCheck.callback.append(self.afterFinishImportCheck)
+ 		self.pauseAfterFinishImportCheck.startLongTimer(30)
+@@ -880,7 +880,7 @@ class AutoStartTimer:
+ 		print(f"[XMLTVImport] WakeUpTime now set to {wake_str} (now={now_str})", file=log)
+ 		return wake
+ 
+-	def runImport(self):
++	def runImport(self, automatic=False):
+ 		if self.prev_onlybouquet != config.plugins.epgimport.import_onlybouquet.value or self.prev_multibouquet != config.usage.multibouquet.value:
+ 			self.prev_onlybouquet = config.plugins.epgimport.import_onlybouquet.value
+ 			self.prev_multibouquet = config.usage.multibouquet.value
+@@ -891,10 +891,19 @@ class AutoStartTimer:
+ 			sources.reverse()
+ 			epgimport.sources = sources
+ 			startImport()
++		elif automatic and not cfg["sources"]:
++			# No source was ever selected (no settings file or an empty selection): an automatic
++			# run (boot, daily timer, repeat, after standby) has nothing to import and no error to
++			# report, so it stays silent. Selected sources that cannot be found still show the
++			# message below, and so does every manual run.
++			print("[XMLTVImport] no EPG sources selected, automatic import skipped", file=log)
+ 		else:
+ 			# Standby onClose runs before the previous screen is ready to open a dialog.
+ 			AddNotification(MessageBox, _("No source file found !"), MessageBox.TYPE_INFO, timeout=10)
+ 
++	def runAutoImport(self):
++		self.runImport(automatic=True)
++
+ 	def onTimer(self):
+ 		self.autoStartImport.stop()
+ 		now = int(time())
+@@ -903,7 +912,7 @@ class AutoStartTimer:
+ 		# If we're close enough, we're okay...
+ 		atLeast = 0
+ 		if wake - now < 60:
+-			self.runImport()
++			self.runAutoImport()
+ 			repeat_time = config.plugins.epgimport.repeat_import.value
+ 			if repeat_time:
+ 				self.onceRepeatImport.startLongTimer(repeat_time * 3600)
+@@ -965,7 +974,7 @@ class AutoStartTimer:
+ 	def afterStandbyRunImport(self):
+ 		if config.plugins.epgimport.run_after_standby.value:
+ 			print("[EPGImport] start import after standby", file=log)
+-			self.runImport()
++			self.runAutoImport()
+ 
+ 	def standbyCounterChangedRunImport(self, configElement):
+ 		if Screens.Standby.inStandby:
+@@ -1040,7 +1049,7 @@ def onBootStartCheck():
+ 				print("[XMLTVImport] wakeup day of week does not match", file=log)
+ 		if on_start:
+ 			print("[XMLTVImport] starting import because auto-run on boot is enabled", file=log)
+-			autoStartTimer.runImport()
++			autoStartTimer.runAutoImport()
+ 	else:
+ 		print("[XMLTVImport] import to start in less than 10 minutes anyway, skipping...", file=log)
+ 

@@ -20,13 +20,6 @@
    "files": [
     "/usr/bin/tpm-ca"
    ]
-  },
-  {
-   "package": "mkbootblob",
-   "reason": "compilat de OE din sursa C a producatorului la revizia fixata de reteta (a461d51950), fara binar precompilat",
-   "files": [
-    "/usr/bin/mkbootblob"
-   ]
   }
  ],
  "sources": [
@@ -93,14 +86,6 @@
    "sha256": "3daa50dd2750770f727bf8599703ea3ff0f19f23f6623453051fc29d9a6ca5eb",
    "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-graphics/libv3ddriver/libv3ddriver_20130918r3.bb",
    "sum_name": "mips32el"
-  },
-  {
-   "package": "fastboot",
-   "kind": "dl",
-   "name": "fastboot_1.3_dm7080.tar.xz",
-   "sha256": "fb19e6b5e8f94c5c637e324f0dd367304c2b88f5faf4ca1bcb6b537014d98623",
-   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/fastboot_1.3.bb",
-   "sum_name": "dm7080"
   }
  ],
  "packages": {
@@ -199,19 +184,6 @@
    "version": "20130918r3-r0",
    "source_sha256": "3daa50dd2750770f727bf8599703ea3ff0f19f23f6623453051fc29d9a6ca5eb",
    "version_source": "PV/PR din reteta fixata, neconstruit; --acoperire obligatoriu"
-  },
-  "fastboot": {
-   "source_sha256": "fb19e6b5e8f94c5c637e324f0dd367304c2b88f5faf4ca1bcb6b537014d98623",
-   "source": "fastboot_1.3_dm7080.tar.xz",
-   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/fastboot_1.3.bb",
-   "version": "1.3-r0",
-   "version_inputs": [
-    {
-     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/fastboot_1.3.bb",
-     "sha256": "568cac9e3cfbe6619602507e544d218fabebdb868d807124ca915ec43dbaead0"
-    }
-   ],
-   "version_source": "PV of the recipe, PR r0; checked with --acoperire on the build"
   }
  },
  "files": [
@@ -543,13 +515,6 @@
    "source": "libv3ddriver_20130918r3_mips32el.tar.xz:libv3ddriver_20130918r3_mips32el/usr/lib/libv3ddriver.so",
    "algorithm": "sha256",
    "hash": "a247ca0b6fb1ef8cef0c357b6562271e4ac094a73c677563f299f76e940d64c6"
-  },
-  {
-   "path": "/usr/share/fastboot/lcd_anim.bin",
-   "package": "fastboot",
-   "source": "fastboot_1.3_dm7080.tar.xz:fastboot_1.3_dm7080/usr/share/fastboot/lcd_anim.bin",
-   "algorithm": "sha256",
-   "hash": "805a1099bb0039577bb8e033154aaec3628b0aebf45708a1ef62fe3f11534e12"
   }
  ],
  "compiled": [

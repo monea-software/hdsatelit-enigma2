@@ -1,0 +1,145 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Monea Software <contact@moneasoftware.com>
+Date: Tue, 15 Dec 2026 14:39:21 +0200
+Subject: [PATCH 2/4] HD Satelit: addon checks, downloads and unzipping on
+ worker threads (the GUI thread only polls every 200 ms); ArchivCZSK itself is
+ updated by the receiver's package feed, not replaced by the upstream ipk
+
+---
+ src/engine/updater.py | 86 ++++++++++++++++++++++++++++++++-----------
+ 1 file changed, 65 insertions(+), 21 deletions(-)
+
+diff --git a/src/engine/updater.py b/src/engine/updater.py
+index f76ac3c..15b3b58 100644
+--- a/src/engine/updater.py
++++ b/src/engine/updater.py
+@@ -122,7 +122,11 @@ class ArchivUpdater(RunNext):
+ 			self.updateMode = 'opkg'
+ 
+ 	def checkUpdate(self):
+-		self.run_next(self.checkUpdateStarted, _("Checking for updates"))
++		# HD Satelit: this build comes from the plugin feed of the receiver (opkg upgrade brings every new version, with the
++		# compatibility fixes of the image); the upstream ipk would replace it with a build without them. The addons are
++		# still updated from their repositories (AddonsUpdater).
++		log.logInfo("ArchivUpdater: ArchivCZSK itself is updated by the package feed of the receiver")
++		self.run_next(self.continueToArchiv)
+ 
+ 	def checkUpdateStarted(self):
+ 		xmlroot = self.downloadUpdateXml()
+@@ -301,12 +305,38 @@ class AddonsUpdater(RunNext):
+ 		self.updated_addons = []
+ 		self.failed_addons = []
+ 		self.to_update_addons = []
++		# HD Satelit: the checks, downloads and unzipping run on worker threads; the GUI thread only looks every 200 ms
++		# whether they are done (before, it waited in join() and in addon.update(): tens of seconds without a frame on a
++		# slow box and a slow server, and the watchdog of the image stops a GUI that does not answer)
++		self.__wait = None
++		self.__wait_timer = eCompatTimer(self.__wait_tick)
++
++	def stop_timers(self):
++		self.__wait = None
++		self.__wait_timer.stop()
++		super(AddonsUpdater, self).stop_timers()
++
++	def __wait_tick(self):
++		wait = self.__wait
++		if wait is None:
++			self.__wait_timer.stop()
++			return
++		threads, done = wait
++		if any(t.is_alive() for t in threads):
++			return
++		self.__wait = None
++		self.__wait_timer.stop()
++		done()
++
++	def wait_for_threads(self, threads, done):
++		self.__wait = (threads, done)
++		self.__wait_timer.start(200)
+ 
+ 	def checkUpdate(self):
+ 		log.info("Checking addons update...")
+ 		self.run_next(self.check_addon_updates, _("Checking for addons update"))
+ 
+-	def check_addon_updates(self, check_only=False):
++	def check_addon_updates(self, check_only=False, then=None):
+ 		from ..archivczsk import ArchivCZSK
+ 
+ 		lock = threading.Lock()
+@@ -329,18 +359,22 @@ class AddonsUpdater(RunNext):
+ 				threads.append(threading.Thread(target=check_repository, args=(repository,)))
+ 
+ 		for t in threads:
++			t.daemon = True
+ 			t.start()
+-		for t in threads:
+-			t.join()
+ 
+-		update_string = '\n'.join(addon.name for addon in self.to_update_addons)
+-		if len(self.to_update_addons) > 5:
+-			update_string = '\n'.join(addon.name for addon in self.to_update_addons[:6])
+-			update_string += "\n...\n..."
+-		self.__update_string = update_string
++		def checks_done():
++			update_string = '\n'.join(addon.name for addon in self.to_update_addons)
++			if len(self.to_update_addons) > 5:
++				update_string = '\n'.join(addon.name for addon in self.to_update_addons[:6])
++				update_string += "\n...\n..."
++			self.__update_string = update_string
++
++			if not check_only:
++				self.run_next(self.check_updates_finished, _("Some addons need update") if self.__update_string else _("All addons are up to date"))
++			elif then:
++				then()
+ 
+-		if not check_only:
+-			self.run_next(self.check_updates_finished, _("Some addons need update") if self.__update_string else _("All addons are up to date"))
++		self.wait_for_threads(threads, checks_done)
+ 
+ 	def check_updates_finished(self):
+ 		update_string = self.__update_string
+@@ -375,15 +409,26 @@ class AddonsUpdater(RunNext):
+ 
+ 	def process_addon_update(self):
+ 		addon = self.__addon
+-		try:
+-			addon.update()
+-		except Exception as e:
+-			log.logError("Update addon '%s' failed.\n%s" % (addon.id,traceback.format_exc()))
+-			self.failed_addons.append( (addon, str(e),) )
+-		else:
+-			self.updated_addons.append(addon)
++		result = {}
+ 
+-		self.run_addons_update()
++		def update_in_thread():
++			try:
++				addon.update()
++			except Exception as e:
++				log.logError("Update addon '%s' failed.\n%s" % (addon.id,traceback.format_exc()))
++				result['error'] = str(e)
++
++		def update_done():
++			if 'error' in result:
++				self.failed_addons.append( (addon, result['error'],) )
++			else:
++				self.updated_addons.append(addon)
++			self.run_addons_update()
++
++		t = threading.Thread(target=update_in_thread, name="ArchivCZSK-update")
++		t.daemon = True
++		t.start()
++		self.wait_for_threads([t], update_done)
+ 
+ 	def cleanup_addons(self):
+ 		if config.plugins.archivCZSK.cleanupBrokenAddons.value:
+@@ -436,8 +481,7 @@ class AddonsUpdater(RunNext):
+ 		self.run_next(self.reread_remote_repositories, _("Addons were reloaded"))
+ 
+ 	def reread_remote_repositories(self):
+-		self.check_addon_updates(True)
+-		self.continueToArchiv()
++		self.check_addon_updates(True, then=self.continueToArchiv)
+ 
+ 	def continueToArchiv(self):
+ 		self.stop_timers()

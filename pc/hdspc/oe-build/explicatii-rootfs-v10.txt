@@ -1,0 +1,29 @@
+# Explicatiile diferentelor de PACHETE dintre rootfs-ul V10 (primul Amiko Viper 4K, masina viper4k) si cel al imaginii
+# 0.6.0 V20 (masina u57), citite de compara-rootfs-v10.py (lotul imagine-060-v10). Un rand:
+#   <fel> <expresie pe numele pachetului> | <motivul>
+# fel: A = pachetul e numai in V20, B = numai in V10, V = in amandoua, cu alta versiune, R = aceeasi versiune, dar
+# construit din nou pentru V10 (fisierele lui difera fiindca se leaga de o biblioteca a masinii). Expresia e potrivita
+# intreaga.
+# Pachetele masinii (Architecture u57 in V20, viper4k in V10) cu acelasi nume se explica singure (construite din nou);
+# enigma2-hdsatelit si hdsatelit-skin se compara cu pachetele actualizarii. Orice alt pachet diferit e o nepotrivire.
+# Fiecare rand trebuie sa aiba motivul lui; nimic general de tipul ".*".
+
+# pachetele producatorului: Dinobot pe V20, Amiko pe V10 (meta-dinobot fata de meta-amiko, MACHINE_ESSENTIAL_EXTRA_RDEPENDS)
+A dinobot-(dvb-modules|libs|showiframe|hihalt)-u57 | pachetul producatorului V20 (meta-dinobot); pe V10 vine cel Amiko
+A dinobot-(opengl|partitions)-hisi3798mv200 | pachetul producatorului V20 pentru cip (libMali, apploader); pe V10 amiko-opengl-viper4k si amiko-partitions-viper4k
+B amiko-(dvb-modules|libs|opengl|showiframe|hihalt|reader|libreader|loadmodules|partitions)-viper4k | pachetul producatorului V10 (meta-amiko), verificat fisier cu fisier fata de arhivele lui
+B amiko-tntfs-3798mv200 | pachetul NTFS comercial al producatorului V10, gol la noi (tntfs.ko scos, ca la V20)
+B amiko-buildimage | mkupdate, programul producatorului V10 cerut de masina (face usb_update.bin; imaginea nu il porneste)
+A dinobot-lib-helper|dinobot-pvr | scripturile de pornire ale producatorului V20 (S39 si S99, meta-dinobot); meta-amiko nu are asa ceva pentru V10
+A resizerootfs | redimensionarea rootfs-ului V20 la prima pornire (S07, meta-dinobot); pe V10 o face amiko-libreader (resize2fs mmcblk0p16 la fiecare pornire)
+A python3-compat2 | /usr/bin/python cerut numai de hihalt-ul V20 (dinobot-hihalt-u57.bbappend, timerTask); amiko-hihalt-viper4k e doar hihalt si /etc/init.d/suspend, fara python
+B gptfdisk|libpopt0 | ceruti de masina V10 (MACHINE_ESSENTIAL_EXTRA_RDEPENDS in amiko-hisi.inc: gptfdisk; libpopt0 e biblioteca lui sgdisk)
+B libsdl-1.2-0 | ceruta de amiko-reader-viper4k (RDEPENDS al retetei producatorului)
+B kernel-module-wireguard-4.4.35|kernel-module-udp-tunnel-4.4.35|kernel-module-ip6-udp-tunnel-4.4.35 | nucleul V10 nu are WireGuard inauntru (V20 il are =y): modulul din afara nucleului si cele doua module de care depinde (=y la V20, =m la V10)
+R aio-grab|gstreamer1.0-plugins-good-jpeg|libgdk-pixbuf-2.0-0 | legate de libjpeg-turbo-ul masinii (3.1.2 pe viper4k, 2.1.5.1 pe u57)
+# revizia r4 (0.6.11, stratul actualizarii 11): serverul FTP al imaginii (lotul acces-ftp), pe care actualizarea din
+# meniu nu-l poate aduce (pachet nou); aceeasi parola ca la SSH, numai din reteaua de acasa
+B vsftpd | serverul FTP (recipes-local/vsftpd: portul 21, fara anonim, root prin PAM, numai din reteaua de acasa), din hdsatelit-base.bb al stratului actualizarii 11
+B pam-plugin-listfile | ceruta de reteta vsftpd din meta-networking (RDEPENDS cu DISTRO_FEATURES pam)
+U ftp | contul de sistem al lui vsftpd (useradd si groupadd din reteta meta-networking: fara parola, shell /bin/false)
+N avahi|hdsnav | conturile de sistem ale lui avahi-daemon si hds-navigator, renumerotate de useradd (numerele de sistem se dau de sus in jos, in ordinea instalarii; ftp e instalat inaintea lor); restul randului neschimbat, nimic din rootfs nu e al lor

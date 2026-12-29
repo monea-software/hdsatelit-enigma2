@@ -12,11 +12,12 @@
 # transponder". Same settings and state in the web interface: /clock (HdsWebControl/ceas_web.py).
 
 import time
+import sys
 from .Screen import Screen
 from Components.ConfigList import ConfigListScreen
 from Components.ActionMap import ActionMap
 from Components.Sources.StaticText import StaticText
-from Components.config import config, configfile, getConfigListEntry
+from Components.config import config, configfile, getConfigListEntry, ConfigSelection
 from Components import HdsCeas
 from Tools.HdsFormatOra import textOra
 
@@ -106,7 +107,9 @@ class Time(Screen, ConfigListScreen):
 
 	def createSetup(self):
 		self.list = []
-		if "timezone" in config.content.items:
+		if HdsCeas.fusSistem():
+			self.list.append(getConfigListEntry(_("Fus orar"), ConfigSelection(choices=[HdsCeas.fusCurent()])))
+		elif "timezone" in config.content.items:
 			self.list.append(getConfigListEntry(_("Fus orar"), config.timezone.val))
 			# Yes = timezone is found via internet at every boot; a timezone chosen here automatically switches it to No (Components/HdsFusTara.py)
 			automat = config.timezone.content.items.get("automat")

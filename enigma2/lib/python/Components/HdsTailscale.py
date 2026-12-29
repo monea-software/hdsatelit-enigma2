@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Tailscale (package hdsatelit-tailscale): on/off, linking the account with a QR code, the local network Yes/No. TV and web use the
 same worker. The daemon is asked directly through its socket, so opening the screen starts no program."""
-import builtins
 import http.client
 import ipaddress
 import json
@@ -10,14 +9,9 @@ import os
 import socket
 import struct
 import time
+from gettext import gettext as _
 
 from Components import HdsReteaPrivata as P
-
-
-def _(text):
-	"""The language of the interface, put in builtins by Components/Language.py. gettext.gettext asks a catalogue that does not exist: nothing was translated."""
-	return getattr(builtins, "_", str)(text)
-
 
 PACHET = 'hdsatelit-tailscale'
 INIT = '/etc/init.d/hds-tailscale'

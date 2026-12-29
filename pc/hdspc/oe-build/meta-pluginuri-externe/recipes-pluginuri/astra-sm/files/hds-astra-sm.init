@@ -1,0 +1,149 @@
+#!/bin/sh
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+# Identitatea serviciului este executabilul si configuratia, nu PIDFILE.
+
+DAEMON=/usr/bin/astra
+CONFIG=/etc/astra/astra.conf
+PIDFILE=/var/run/astra.pid
+LOCKFILE=/var/run/astra-sm.lock
+LOGFILE=/tmp/astra-sm.log
+
+_() {
+    if command -v gettext >/dev/null 2>&1; then
+        gettext -d enigma2 "$1"
+    else
+        printf '%s' "$1"
+    fi
+}
+
+# Campul starttime distinge doua procese succesive cu acelasi PID.
+start_time() (
+    stat=$(cat "/proc/$1/stat" 2>/dev/null) || exit 1
+    rest=${stat##*) }
+    [ "$rest" != "$stat" ] || exit 1
+    set -f
+    set -- $rest
+    [ "$#" -ge 20 ] && [ "$1" != Z ] && [ "$1" != X ] || exit 1
+    shift 19
+    case "$1" in ''|*[!0-9]*) exit 1 ;; esac
+    printf '%s\n' "$1"
+)
+
+# Acceptam contractul lansatorului: astra [--pid cale] configuratie.
+# Citirea NUL pastreaza frontierele argv, inclusiv spatiile si newline.
+configuration_matches() (
+    exec 3< "/proc/$1/cmdline" || exit 1
+    IFS= read -r -d '' arg <&3 || exit 1
+    IFS= read -r -d '' arg <&3 || exit 1
+    if [ "$arg" = --pid ]; then
+        IFS= read -r -d '' arg <&3 || exit 1
+        IFS= read -r -d '' arg <&3 || exit 1
+    fi
+    [ "$arg" = "$CONFIG" ] || exit 1
+    if IFS= read -r -d '' arg <&3; then exit 1; fi
+)
+
+identity() {
+    case "$1" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$1" -gt 1 ] || return 1
+    born=$(start_time "$1") || return 1
+    case "$(readlink "/proc/$1/exe" 2>/dev/null)" in
+        "$DAEMON"|"$DAEMON (deleted)") ;;
+        *) return 1 ;;
+    esac
+    configuration_matches "$1" 2>/dev/null || return 1
+    [ "$(start_time "$1")" = "$born" ] || return 1
+    printf '%s\n' "$born"
+}
+
+processes() {
+    for entry in /proc/[0-9]*; do
+        candidate=${entry##*/}
+        # Filtrul ieftin evita citirile stat/argv pentru celelalte servicii.
+        # identity repeta verificarea in interiorul perechii starttime.
+        case "$(readlink "$entry/exe" 2>/dev/null)" in
+            "$DAEMON"|"$DAEMON (deleted)") ;;
+            *) continue ;;
+        esac
+        if token=$(identity "$candidate"); then
+            printf '%s:%s\n' "$candidate" "$token"
+        fi
+    done
+}
+
+reconcile() {
+    active=$(processes)
+    if [ -z "$active" ]; then
+        rm -f "$PIDFILE"
+        return 3
+    fi
+    first=${active%%:*}
+    printf '%s\n' "$first" > "$PIDFILE.tmp.$$" &&
+        mv -f "$PIDFILE.tmp.$$" "$PIDFILE" || return 1
+}
+
+do_start() {
+    reconcile
+    result=$?
+    [ "$result" != 0 ] || return 0
+    [ "$result" = 3 ] || return 1
+    [ -x "$DAEMON" ] && [ -f "$CONFIG" ] || return 1
+    (
+        ulimit -n 65536 || exit 1
+        exec "$DAEMON" --pid "$PIDFILE" "$CONFIG"
+    ) 9>&- >> "$LOGFILE" 2>&1 &
+    n=0
+    while [ "$n" -lt 5 ]; do
+        sleep 1
+        reconcile
+        result=$?
+        [ "$result" != 0 ] || return 0
+        [ "$result" = 3 ] || return 1
+        n=$((n + 1))
+    done
+    return 1
+}
+
+do_stop() {
+    active=$(processes)
+    failed=0
+    for item in $active; do
+        target=${item%%:*}
+        expected=${item#*:}
+        # Reverificare imediat inaintea unicului semnal TERM.
+        [ "$(identity "$target")" = "$expected" ] || continue
+        if ! kill -TERM "$target"; then
+            [ "$(identity "$target")" != "$expected" ] || failed=1
+        fi
+    done
+    n=0
+    while [ "$n" -lt 5 ]; do
+        [ -n "$(processes)" ] || break
+        sleep 1
+        n=$((n + 1))
+    done
+    reconcile
+    result=$?
+    [ "$result" = 3 ] && [ "$failed" = 0 ]
+}
+
+# flock este activ in BusyBox-ul imaginii. Descriptorul nu ajunge la daemon.
+exec 9> "$LOCKFILE" || exit 1
+flock -x 9 || exit 1
+case "$1" in
+    start|start-normal) do_start ;;
+    stop) do_stop ;;
+    restart|reload|force-reload) do_stop && do_start ;;
+    status)
+        reconcile
+        result=$?
+        if [ "$result" = 0 ]; then
+            printf '%s %s\n' "$(_ 'Astra rulează, PID:')" "$first"
+        elif [ "$result" = 3 ]; then
+            printf '%s\n' "$(_ 'Astra este oprit.')"
+        fi
+        exit "$result"
+        ;;
+    *) printf 'astra-sm: start|stop|restart|reload|force-reload|start-normal|status\n'; exit 1 ;;
+esac

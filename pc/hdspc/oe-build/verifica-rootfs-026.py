@@ -1,0 +1,358 @@
+# Verificarile cerute pentru 0.2.6 pe care pregateste-imagine-026.sh nu le face (sau le face numai in manifest), direct
+# pe rootfs.tar.bz2 scos din zip (numai citire), dupa verifica-rootfs-016.py:
+#   - modelele OCR din imagine: exact cele 8 limbi (ron fra pol deu ces hun spa ita) + modele.json + LICENSE;
+#   - egalizatorul: siruri HdsEgalizator in usr/bin/enigma2, modulele Python ale lui;
+#   - navigatorul web (din 0.2.6): lansatorul, procesele si biblioteca WPE, ICU, fonturile DejaVu, pluginul enigma2 si
+#     pagina web, pornirea HbbTV; utilizatorul de sistem hdsnav (fara shell, acasa /var/lib/hds-navigator, in grupul
+#     video); Modem si EmulatorMouse lipsa (scoase in 0.2.6); fara decodor AAC nou (faad, fdk-aac), fara
+#     gst-libav / FFmpeg;
+#   - hdsatelit-ssh si hdsatelit-nume-local (fisierele lor), fara telnet si inetd pornite;
+#   - root fara parola goala (/etc/shadow `*`, /etc/passwd fara camp gol), niciun cont cu parola goala;
+#   - bootlogo 0.5.0: backdrop.mvi, 34 de ecrane .mvi, 34 de previzualizari, ecrane.json; lista licentelor;
+#   - de la 0.1.7 (raman in 0.2.6): catalogele .mo (usr/share/enigma2/po/<limba>/LC_MESSAGES/enigma2.mo) au textele din
+#     lista TEXTE_MO de mai jos (o singura lista, de completat cu textele noi ale meniului): „Din țara ta (%s)”, textul
+#     „În lucru: ...” al scanerului DVB-T2, ro cu „Return to Flash” tradus, vechiul „Din țara dumneavoastră (%s)”
+#     disparut; textele noi ale meniului 0.1.8: „Standby și televizorul”, „Traducerea subtitrărilor” (traduse in toate
+#     limbile) si „Power & Restart” tradus in ro „Standby și repornire”; textele noi 0.1.9: „Tradu EPG”, „Configurează
+#     de pe telefon”, „Tradu automat din orice subtitrare disponibilă” (traduse in toate limbile); textele noi
+#     0.2.0: „Tradu bara de jos”, randul cheii „trebuie pusă din nou (OK o scrie)” si fraza scanarii DAB+ oprite
+#     (traduse in toate limbile); textele noi 0.2.1 (multistream): „Fluxul (ISI, 0-255)”, „Secvența PLS”, „Codul PLS”
+#     (traduse in toate limbile), iar „(după o actualizare)” si „(multistream, după o actualizare)”, iesite din cod,
+#     nu mai sunt in catalog; textele noi 0.2.2 (meniul copiei setarilor, randul rezervei DAB+ si DVB-T2,
+#     avertismentul copiei): traduse in toate limbile; textele noi 0.2.3 (personajul afisajului din fata,
+#     „Fă-l principal” al traducerii): traduse in toate limbile; textele noi 0.2.4 (intrarea „Caută setări” din
+#     Setări, randurile aplicatiilor de telefon din ecranul interfetei web): traduse in toate limbile; textele noi
+#     0.2.5 (numele „Scanare detaliată” al ecranului adus de 0.2.2, cerut de aici inainte numai cu numele nou;
+#     „Locul antenei”, mesajul ceasului la HTTPS, lista inregistrarilor si limita fluxurilor pe telefon, punctele
+#     cardinale ale coordonatelor): traduse in toate limbile; textele noi 0.2.6 (navigatorul web si setarile lui,
+#     meniul Media, importul canalelor, setarile skinului, semnul rosu HbbTV): traduse in toate limbile, iar textele
+#     extensiei Modem, scoase, nu mai sunt in catalog;
+#     e2reactor.py din imagine = cel din comiterea imaginii data la --sha (md5 fata de git), iar e2reactor.pyc are numele
+#     (_armTimeout, _timeoutReached, _in_poll);
+#     termenii interzisi, TOTI (si cei trecuti pe comentariu cu „#D:”, pe care pregateste-imagine-026.sh nu ii mai cauta),
+#     numai in fisierele pachetelor noastre (enigma2-hdsatelit*, enigma2-plugin-extensions-hds*, hds-*, hdsatelit-*) si in
+#     usr/bin/timerTask.py (al nostru, pus de dinobot-hihalt-u57.bbappend); raportul arata numai numarul termenului;
+#     „oscam” in continutul fisierelor noastre: numai lista fisierelor (de stiut, nu e greseala: ecranele de stil din
+#     skin, lista care refuza arhivele CAM la import).
+#   - de la 0.2.1: etc/image-version = version=00<versiunea fara puncte> urmat de 12 cifre (la 0.2.6: version=0026);
+#     in usr/bin/enigma2 sursa http locala
+#     ([eHdsFluxHttp]) si alegerea fluxului multistream („multistream %s, DVB API”);
+#   - de la 0.2.3: in usr/bin/enigma2 citirea din nou a demuxului unei inregistrari („reading again”,
+#     lib/base/filepush.cpp).
+# Arhiva se citeste si se desface o data, in memorie (~0,5 GB cat ruleaza): cu 'r:bz2' fiecare citire inapoi relua
+# decomprimarea de la inceput, iar pasul dura ~50 de minute (la 0.2.0 si peste 2 ore; oe-build/verifica-rootfs-rapid.py
+# facea acelasi lucru din afara).
+# Rulare (WSL): python3 verifica-rootfs-026.py <rootfs.tar.bz2> --sha <sha-hdsatelit-image> --termeni-kit <fisier>
+import sys, tarfile, subprocess, tempfile, os, re, hashlib, io, gettext, argparse, bz2
+# Textele cautate in catalogele .mo (enigma2.mo din fiecare limba), intr-o singura lista. Un rand:
+#   (versiunea care l-a adus, msgid, limbile (None = toate din LIMBI), felul verificarii), felul fiind:
+#   'tradus'            msgid-ul are o traducere negoala in catalog;
+#   'lipsa'             msgid-ul nu mai e in catalog;
+#   'unul-cu-inceputul' exact un msgid din catalog incepe cu textul dat;
+#   ('egal', text)      traducerea e exact text.
+# Textele noi se adauga la sfarsitul listei, cu versiunea care le aduce si aceleasi feluri.
+LIMBI = 'cs de en es fr hu it nl pl pt ro ru tr'.split()       # po/*.po din hdsatelit-image
+TEXTE_MO = [
+    ('0.1.7', 'Din țara ta (%s)', None, 'tradus'),
+    ('0.1.7', 'În lucru: scanarea și ascultarea DVB-T2 prin satelit', None, 'unul-cu-inceputul'),
+    ('0.1.7', 'Din țara dumneavoastră (%s)', None, 'lipsa'),
+    ('0.1.7', 'Return to Flash', ['ro'], ('egal', 'Înapoi la imaginea din memoria internă')),
+    ('0.1.8', 'Standby și televizorul', None, 'tradus'),
+    ('0.1.8', 'Traducerea subtitrărilor', None, 'tradus'),
+    ('0.1.8', 'Power & Restart', ['ro'], ('egal', 'Standby și repornire')),
+    ('0.1.9', 'Tradu EPG', None, 'tradus'),
+    ('0.1.9', 'Configurează de pe telefon', None, 'tradus'),
+    ('0.1.9', 'Tradu automat din orice subtitrare disponibilă', None, 'tradus'),
+    ('0.2.0', 'Tradu bara de jos', None, 'tradus'),
+    ('0.2.0', 'trebuie pusă din nou (OK o scrie)', None, 'tradus'),
+    ('0.2.0', 'Scanarea s-a oprit inainte de sfarsit si nu a salvat nimic. Incearca din nou.', None, 'tradus'),
+    ('0.2.1', 'Fluxul (ISI, 0-255)', None, 'tradus'),
+    ('0.2.1', 'Secvența PLS', None, 'tradus'),
+    ('0.2.1', 'Codul PLS', None, 'tradus'),
+    ('0.2.1', '(după o actualizare)', None, 'lipsa'),
+    ('0.2.1', '(multistream, după o actualizare)', None, 'lipsa'),
+    ('0.2.2', 'Copia setărilor', None, 'tradus'),
+    ('0.2.2', 'Rezerva la pornirea postului', None, 'tradus'),
+    ('0.2.2', 'Copia are parolele Wi-Fi și setările modulelor de acces condiționat: ține stickul la tine.', None, 'tradus'),
+    ('0.2.3', 'Personaj', None, 'tradus'),
+    ('0.2.3', 'Personajul pe afișaj', None, 'tradus'),
+    ('0.2.3', 'Expresii la întâmplare', None, 'tradus'),
+    ('0.2.3', 'Fă-l principal', None, 'tradus'),
+    ('0.2.4', 'Caută setări', None, 'tradus'),
+    ('0.2.4', 'Aplicații de telefon (compatibil OpenWebif)', None, 'tradus'),
+    ('0.2.4', 'Acces din afara casei', None, 'tradus'),
+    ('0.2.4', 'Parolă nouă pentru aplicații', None, 'tradus'),
+    ('0.2.5', 'Scanare detaliată', None, 'tradus'),
+    ('0.2.5', 'Locul antenei', None, 'tradus'),
+    ('0.2.5', 'Ora se sincronizează acum prin Internet.', None, 'tradus'),
+    ('0.2.5', 'Dosarul cerut nu este printre locurile înregistrărilor.', None, 'tradus'),
+    ('0.2.5', 'Receptorul trimite deja cât poate deodată: %d înregistrări aceluiași aparat, %d în total. Încearcă din nou după ce se oprește una.', None, 'tradus'),
+    ('0.2.5', '%s N (latitudine nordică)', ['ro'], ('egal', '%s N')),
+    ('0.2.6', 'Navigator web', None, 'tradus'),
+    ('0.2.6', 'Setări navigator web', None, 'tradus'),
+    ('0.2.6', 'Navigatorul lipsește din această imagine.', None, 'tradus'),
+    ('0.2.6', 'Poze', None, 'tradus'),
+    ('0.2.6', 'Setări skin', None, 'tradus'),
+    ('0.2.6', 'Semnul roșu HbbTV în bară', None, 'tradus'),
+    ('0.2.6', 'Aplicațiile HbbTV nu pornesc cât timeshift-ul e pornit.', None, 'tradus'),
+    ('0.2.6', 'Dialing:', None, 'lipsa'),
+]
+for _r in TEXTE_MO:
+    _cum = _r[3]
+    if not (len(_r) == 4 and isinstance(_r[1], str) and _r[1] and (_r[2] is None or set(_r[2]) <= set(LIMBI)) and
+            (_cum in ('tradus', 'lipsa', 'unul-cu-inceputul') or
+             (isinstance(_cum, tuple) and len(_cum) == 2 and _cum[0] == 'egal'))):
+        sys.exit('TEXTE_MO: rand gresit %r' % (_r,))
+ap = argparse.ArgumentParser()
+ap.add_argument('rootfs')
+ap.add_argument('--sha', required=True, help='comiterea hdsatelit-image din SRCREV')
+ap.add_argument('--termeni-kit', default='', help='lista termenilor interzisi (in afara depozitelor)')
+ap.add_argument('--depozit', default='$HDS_RADACINA/hdsatelit-image')
+a = ap.parse_args()
+with open(a.rootfs, 'rb') as _f:
+    _brut = _f.read()
+print('== %s: md5 %s, desfacut o data in memorie' % (a.rootfs, hashlib.md5(_brut).hexdigest()))
+t = tarfile.open(fileobj=io.BytesIO(bz2.decompress(_brut)), mode='r:')
+del _brut
+membri = t.getmembers()
+dupa = {m.name.lstrip('./').rstrip('/'): m for m in membri}
+n = set(dupa)
+probleme = []
+def problema(x):
+    probleme.append(x); print('   NEPOTRIVIRE:', x)
+def citeste(k):
+    m = dupa.get(k)
+    f = t.extractfile(m) if m is not None and m.isfile() else None
+    return f.read() if f else b''
+def git(*arg):
+    return subprocess.run(['git', '-c', 'safe.directory=' + a.depozit, '-C', a.depozit] + list(arg),
+                          capture_output=True).stdout
+print('== %d intrari in %s' % (len(n), a.rootfs))
+# modelele OCR
+td = sorted(x.rsplit('/', 1)[1][:-len('.traineddata')] for x in n
+            if x.startswith('usr/share/hds-ocr/tessdata/') and x.endswith('.traineddata'))
+print('== modelele OCR in imagine (%d): %s' % (len(td), ' '.join(td)))
+if td != sorted('ron fra pol deu ces hun spa ita'.split()):
+    problema('modelele OCR din imagine nu sunt exact cele 8: %s' % ' '.join(td))
+for k in ('usr/share/hds-ocr/modele.json', 'usr/share/hds-ocr/LICENSE', 'usr/bin/hds-ocr'):
+    print('   %s: %s' % (k, 'DA' if k in n else 'LIPSESTE'))
+    if k not in n:
+        problema('lipseste ' + k)
+# egalizatorul
+b = citeste('usr/bin/enigma2')
+tmp = tempfile.NamedTemporaryFile(delete=False); tmp.write(b); tmp.close()
+sir = subprocess.run(['strings', '-a', tmp.name], capture_output=True, text=True, errors='replace').stdout.splitlines()
+os.unlink(tmp.name)
+eg = [l for l in sir if 'HdsEgalizator' in l]
+hd = [l for l in sir if '[hdsdemux]' in l]
+print('== egalizatorul: %d siruri HdsEgalizator in usr/bin/enigma2; [hdsdemux]: %d' % (len(eg), len(hd)))
+if not eg:
+    problema('usr/bin/enigma2 fara egalizator (niciun sir HdsEgalizator)')
+if len(hd) != 3:
+    problema('usr/bin/enigma2: [hdsdemux] de %d ori (astept 3)' % len(hd))
+# sursa http locala (0.2.0) si alegerea fluxului multistream (0.2.1, lib/dvb/frontend.cpp)
+fh = [l for l in sir if '[eHdsFluxHttp]' in l]
+ms = [l for l in sir if 'multistream %s, DVB API' in l]
+print('== usr/bin/enigma2: [eHdsFluxHttp] %d, multistream %d' % (len(fh), len(ms)))
+if not fh:
+    problema('usr/bin/enigma2 fara sursa http locala (niciun sir [eHdsFluxHttp])')
+if not ms:
+    problema('usr/bin/enigma2 fara alegerea fluxului multistream (niciun sir „multistream %s, DVB API”)')
+# citirea din nou a demuxului unei inregistrari dupa o eroare (0.2.3, lib/base/filepush.cpp)
+ra = [l for l in sir if 'reading again' in l]
+print('== usr/bin/enigma2: reading again %d' % len(ra))
+if not ra:
+    problema('usr/bin/enigma2 fara citirea din nou a demuxului (niciun sir „reading again”)')
+P = 'usr/lib/enigma2/python/'
+for k in (P + 'Components/HdsEgalizator.pyc', P + 'Screens/HdsEgalizator.pyc', P + 'Plugins/Extensions/HdsWebControl/egalizator_web.pyc'):
+    ok = k in n or k[:-1] in n
+    print('   %s: %s' % (k, 'DA' if ok else 'LIPSESTE'))
+    if not ok:
+        problema('lipseste ' + k)
+# interzise: AAC nou, libav/FFmpeg (navigatorul web, WPE, libepoxy si woff2 au voie din 0.2.6)
+rx = re.compile(r'(?i)((^|/)cog($|/)|faad|fdk-aac|libfdk|gstlibav|libavcodec|libavformat|libavutil|libswresample|ffmpeg)')
+# usr/share/mime/ sunt numai descrierile tipurilor MIME din shared-mime-info (de ex. font/woff2.xml, si in 0.1.6), nu biblioteci
+rele = sorted(x for x in n if rx.search(x) and not x.lstrip('./').startswith('usr/share/mime/'))
+print('== fisiere AAC / libav in imagine: %d' % len(rele))
+nf = sorted(x for x in n if 'avigator' in x)
+print('   (navigatoarele de fisiere, de dinainte de 0.1.6: %d intrari cu „navigator” in nume)' % len(nf))
+for x in rele[:20]:
+    print('     ', x)
+if rele:
+    problema('%d fisiere AAC/libav in imagine' % len(rele))
+# navigatorul web (0.2.6, etapele N1, N2 si H2): fisierele cerute, cautate dupa forma caii (caile WPE si ale fonturilor
+# vin din retetele oe-core, deci nu se scriu intregi)
+for nume, rx_ in (('lansatorul usr/bin/hds-navigator', r'^usr/bin/hds-navigator$'),
+                  ('WPEWebProcess', r'/WPEWebProcess$'), ('WPENetworkProcess', r'/WPENetworkProcess$'),
+                  ('biblioteca libWPEWebKit-2.0.so.1', r'^usr/lib/libWPEWebKit-2\.0\.so\.1'),
+                  ('ICU libicudata.so.77', r'^usr/lib/libicudata\.so\.77'),
+                  ('fontul DejaVuSans.ttf', r'^usr/share/fonts/.*/DejaVuSans\.ttf$'),
+                  ('fontul DejaVuSerif.ttf', r'^usr/share/fonts/.*/DejaVuSerif\.ttf$'),
+                  ('pluginul enigma2 HdsNavigator', r'^usr/lib/enigma2/python/Plugins/Extensions/HdsNavigator/plugin\.pyc?$'),
+                  ('Screens/HdsNavigatorWeb', r'^usr/lib/enigma2/python/Screens/HdsNavigatorWeb\.pyc?$'),
+                  ('HdsWebControl/navigator_web', r'^usr/lib/enigma2/python/Plugins/Extensions/HdsWebControl/navigator_web\.pyc?$'),
+                  ('Components/HdsHbbtvPornire', r'^usr/lib/enigma2/python/Components/HdsHbbtvPornire\.pyc?$')):
+    g = sorted(x for x in n if re.search(rx_, x))
+    print('   navigatorul web: %s: %s' % (nume, g[0] if g else 'LIPSESTE'))
+    if not g:
+        problema('lipseste %s (navigatorul web, 0.2.6)' % nume)
+# Modem (fara modem pe receptor, cadea la deschidere) si EmulatorMouse (numai pentru emulatorul de pe PC), scoase in 0.2.6
+scoase = sorted(x for x in n if re.match(r'usr/lib/enigma2/python/Plugins/(Extensions/Modem|SystemPlugins/EmulatorMouse)(/|$)', x))
+print('== Modem si EmulatorMouse (scoase in 0.2.6): %d fisiere' % len(scoase))
+if scoase:
+    problema('Modem sau EmulatorMouse in imagine: ' + ', '.join(scoase[:5]))
+gst = sorted(x.rsplit('/', 1)[1] for x in n if x.startswith('usr/lib/gstreamer-1.0/') and x.endswith('.so'))
+print('   pluginuri gstreamer: %d; aac/faad/libav/fdk printre ele: %s' % (len(gst), [g for g in gst if re.search('(?i)aac|faad|libav|fdk', g)]))
+# ssh si numele local
+for k in ('etc/init.d/hds-ssh', 'usr/sbin/hds-ssh-parola', 'usr/sbin/hds-ssh-stick', 'etc/rc3.d/S09hds-ssh',
+          'etc/init.d/hds-nume-local', 'etc/rc3.d/S22hds-nume-local', 'usr/bin/avahi-publish', 'etc/init.d/dropbear'):
+    print('   %s: %s' % (k, 'DA' if k in n else 'LIPSESTE'))
+    if k not in n:
+        problema('lipseste ' + k)
+hp = citeste('usr/sbin/hds-ssh-parola')
+print('   hds-ssh-parola: openssl rand -hex %s, od %s' % ('DA' if b'openssl rand -hex 16' in hp else 'LIPSESTE',
+      'DA' if re.search(rb'(?m)^[^#]*\| *od ', hp) else 'nu'))
+if b'openssl rand -hex 16' not in hp or re.search(rb'(?m)^[^#]*\| *od ', hp):
+    problema('usr/sbin/hds-ssh-parola nu e cel de la 0.1.7 incoace (openssl rand -hex, fara od)')
+tel = sorted(x for x in n if re.search(r'^etc/(init\.d|rc\d\.d)/.*(telnet|inetd)', x) or x == 'etc/inetd.conf')
+print('== telnet / inetd pornite (init.d, rc?.d, etc/inetd.conf): %d %s' % (len(tel), tel[:10]))
+if tel:
+    problema('telnet sau inetd pornite in imagine: ' + ', '.join(tel[:10]))
+app = [(k, dupa[k].linkname if dupa[k].issym() else 'fisier') for k in ('usr/sbin/telnetd', 'usr/sbin/inetd') if k in dupa]
+print('   de stiut: applet-uri busybox fara nimic care sa le porneasca: %s' % app)
+# root
+sh = citeste('etc/shadow').decode(errors='replace').splitlines()
+pw = citeste('etc/passwd').decode(errors='replace').splitlines()
+rs = [l for l in sh if l.startswith('root:')]
+rp = [l for l in pw if l.startswith('root:')]
+print('== root: shadow %s, passwd %s' % ([l.split(':')[1] for l in rs], [l.split(':')[1] for l in rp]))
+if not rs or rs[0].split(':')[1] == '':
+    problema('root are parola goala in /etc/shadow')
+if rp and rp[0].split(':')[1] == '':
+    problema('root are parola goala in /etc/passwd')
+goale = [l.split(':')[0] for l in sh if len(l.split(':')) > 1 and l.split(':')[1] == '']
+print('   conturi cu parola goala in shadow: %s' % (goale or 'niciunul'))
+if goale:
+    problema('conturi cu parola goala: ' + ', '.join(goale))
+# utilizatorul de sistem hdsnav (0.2.6, H2: navigatorul in modul HbbTV ruleaza fara root): fara shell, acasa
+# /var/lib/hds-navigator, in grupul video (placa video)
+hn = [l.split(':') for l in pw if l.startswith('hdsnav:')]
+gr = citeste('etc/group').decode(errors='replace').splitlines()
+vid = [l.split(':') for l in gr if l.startswith('video:')]
+print('== hdsnav: passwd %s, grupul video %s' % (':'.join(hn[0][5:]) if hn else 'LIPSESTE', vid[0][3] if vid and len(vid[0]) > 3 else 'LIPSESTE'))
+if not hn or len(hn[0]) < 7 or hn[0][5] != '/var/lib/hds-navigator' or hn[0][6] not in ('/bin/false', '/sbin/nologin', '/usr/sbin/nologin'):
+    problema('/etc/passwd fara utilizatorul de sistem hdsnav (acasa /var/lib/hds-navigator, fara shell)')
+if not vid or len(vid[0]) < 4 or 'hdsnav' not in vid[0][3].split(','):
+    problema('hdsnav nu e in grupul video (/etc/group)')
+# bootlogo 0.5.0
+E = 'usr/share/hdsatelit/ecrane-pornire/'
+mvi = sorted(x for x in n if x.startswith(E) and x.endswith('.mvi') and '/mici/' not in x)
+mici = sorted(x for x in n if x.startswith(E + 'mici/') and x.endswith('.jpg'))
+print('== bootlogo: backdrop.mvi %s, ecrane .mvi %d, mici %d, ecrane.json %s' % (
+    'DA' if 'usr/share/backdrop.mvi' in n else 'LIPSESTE', len(mvi), len(mici), 'DA' if E + 'ecrane.json' in n else 'LIPSESTE'))
+if 'usr/share/backdrop.mvi' not in n or len(mvi) != 34 or len(mici) != 34 or E + 'ecrane.json' not in n:
+    problema('bootlogo: nu e 0.5.0 (backdrop, 34 ecrane, 34 mici, ecrane.json)')
+lic = sorted(x for x in n if x.startswith('usr/share/hdsatelit/licente'))
+print('== lista licentelor: %d intrari sub usr/share/hdsatelit/licente' % len(lic))
+if not lic:
+    problema('lipseste usr/share/hdsatelit/licente (lista licentelor)')
+# ---- catalogele .mo: textele din TEXTE_MO
+print('== catalogele .mo (%d texte in TEXTE_MO)' % len(TEXTE_MO))
+for l in LIMBI:
+    k = 'usr/share/enigma2/po/%s/LC_MESSAGES/enigma2.mo' % l
+    d = citeste(k)
+    if not d:
+        problema('lipseste ' + k); continue
+    cat = gettext.GNUTranslations(io.BytesIO(d))._catalog
+    ids = [i for i in cat if isinstance(i, str)]
+    print('   %s: %d mesaje' % (l, len(ids)))
+    for ver, msgid, limbi, cum in TEXTE_MO:
+        if limbi is not None and l not in limbi:
+            continue
+        if cum == 'tradus':
+            v = cat.get(msgid)
+            print('      %r -> %r' % (msgid, v))
+            if not v:
+                problema('%s: catalogul .mo fara traducere pentru %r (%s)' % (l, msgid, ver))
+        elif cum == 'lipsa':
+            print('      %r: %s' % (msgid, 'INCA IN CATALOG' if msgid in cat else 'disparut'))
+            if msgid in cat:
+                problema('%s: catalogul .mo are inca %r (%s)' % (l, msgid, ver))
+        elif cum == 'unul-cu-inceputul':
+            nr = len([i for i in ids if i.startswith(msgid)])
+            print('      %r...: %d' % (msgid, nr))
+            if nr != 1:
+                problema('%s: catalogul .mo are %r... de %d ori (astept 1; %s)' % (l, msgid, nr, ver))
+        else:
+            v = cat.get(msgid)
+            print('      %r -> %r' % (msgid, v))
+            if v != cum[1]:
+                problema('%s: %r nu e tradus %r: %r (%s)' % (l, msgid, cum[1], v, ver))
+# ---- de la 0.1.7: e2reactor.py din comiterea data la --sha
+print('== e2reactor.py (comiterea %s)' % a.sha[:10])
+g = git('show', a.sha + ':e2reactor.py')
+ei = citeste(P + 'e2reactor.py')
+ec = citeste(P + 'e2reactor.pyc')
+print('   git %d octeti md5 %s; imagine .py %d octeti md5 %s; .pyc %d octeti' % (
+    len(g), hashlib.md5(g).hexdigest()[:12], len(ei), hashlib.md5(ei).hexdigest()[:12], len(ec)))
+if not g:
+    problema('nu pot citi e2reactor.py din comiterea %s' % a.sha)
+elif ei != g:
+    problema('e2reactor.py din imagine nu e cel din comiterea %s' % a.sha[:10])
+for nume in (b'_armTimeout', b'_timeoutReached', b'_in_poll'):
+    print('   e2reactor.pyc: %s %s' % (nume.decode(), 'DA' if nume in ec else 'LIPSESTE'))
+    if nume not in ec:
+        problema('e2reactor.pyc fara %s (nu e cel nou)' % nume.decode())
+# ---- termenii interzisi in fisierele noastre (toti, si cei #D)
+print('== termenii interzisi in fisierele noastre (toti, si cei trecuti pe comentariu; se arata numai numarul)')
+termeni = []
+if a.termeni_kit:
+    try:
+        for l in open(a.termeni_kit, encoding='utf-8'):
+            l = l.rstrip('\n')
+            if l.startswith('#D:'):
+                l = l[3:]
+            if l and not l.startswith('#') and ':' in l:
+                c, tt = l.split(':', 1)
+                if tt.strip():
+                    termeni.append((c.strip(), tt.lower().encode()))
+    except OSError as e:
+        problema('lista termenilor nu se poate citi (%s)' % e.__class__.__name__)
+if not termeni:
+    problema('lista termenilor interzisi e goala sau nedata (--termeni-kit)')
+proprietar = {}
+for m in membri:
+    k = m.name.lstrip('./')
+    if k.startswith('var/lib/opkg/info/') and k.endswith('.list'):
+        pk = k[len('var/lib/opkg/info/'):-5]
+        for l in t.extractfile(m).read().decode(errors='replace').splitlines():
+            p = l.split('\t')[0].strip().lstrip('/')
+            if p:
+                proprietar[p] = pk
+def al_nostru(pk):
+    return pk is not None and pk.startswith(('enigma2-hdsatelit', 'enigma2-plugin-extensions-hds', 'hds-', 'hdsatelit-'))
+nostre = [k for k in n if dupa[k].isfile() and (al_nostru(proprietar.get(k)) or k == 'usr/bin/timerTask.py')]
+print('   termeni: %d; fisiere ale noastre (pachetele noastre + usr/bin/timerTask.py): %d; timerTask.py %s' % (
+    len(termeni), len(nostre), 'DA' if 'usr/bin/timerTask.py' in nostre else 'LIPSESTE'))
+gasite = 0
+cu_oscam = []
+for k in sorted(nostre):
+    d = citeste(k).lower()
+    nk = k.lower().encode()
+    for i, (c, tt) in enumerate(termeni):
+        if tt in d or tt in nk:
+            gasite += 1
+            problema('termenul interzis #%d in fisierul nostru %s (%s)' % (i + 1, k, proprietar.get(k, 'fara pachet')))
+    if b'oscam' in d:
+        cu_oscam.append(k)
+print('   potriviri in fisierele noastre: %d' % gasite)
+print('   de stiut: „oscam” in continutul a %d fisiere ale noastre (niciunul nu e OScam):' % len(cu_oscam))
+for k in cu_oscam:
+    print('     ', k)
+ivr = citeste('etc/image-version').decode(errors='replace')
+print('== imagine: etc/image-version:', ivr.splitlines())
+vr = [l for l in ivr.splitlines() if l.startswith('version=')]
+if not (vr and re.fullmatch(r'version=0026\d{12}', vr[0])):
+    problema('etc/image-version nu are version=0026 urmat de 12 cifre (16, ca in Makefile.am): %r' % vr)
+print('== NEPOTRIVIRI: %d' % len(probleme))
+sys.exit(1 if probleme else 0)

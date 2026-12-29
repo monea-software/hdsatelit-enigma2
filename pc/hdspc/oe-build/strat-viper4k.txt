@@ -1,0 +1,14 @@
+# Fisierele stratului (oe-build/meta-local) pentru primul Amiko Viper 4K (V10, masina viper4k; lotul imagine-060-v10).
+# pregateste-meta-local-060.sh ia pentru V10 stratul actualizarii publicate a carei versiune e imaginea V10
+# (model-060.sh: HDS_ACTUALIZARE; comiterea uneltelor din stare.json-ul ei) si pune peste el NUMAI aceste fisiere, de la
+# comiterea data cu --unelte (la proba, din arborele de lucru). Cai de la radacina depozitului, una pe rand.
+# Un fisier al stratului schimbat pentru V10 trebuie trecut aici, altfel nu ajunge in imaginea V10.
+receptor/imagine-hdsatelit/oe-build/meta-local/recipes-local/images/hdsatelit-modele/viper4k
+receptor/imagine-hdsatelit/oe-build/meta-local/recipes-local/images/hdsatelit-image.bb
+receptor/imagine-hdsatelit/oe-build/meta-local/recipes-local/enigma2-hdsatelit/enigma2-hdsatelit.bb
+receptor/imagine-hdsatelit/oe-build/meta-local/recipes-local/amiko-partitions/amiko-partitions-viper4k.bbappend
+receptor/imagine-hdsatelit/oe-build/meta-local/recipes-local/amiko-tntfs/amiko-tntfs-3798mv200.bbappend
+receptor/imagine-hdsatelit/oe-build/meta-local/files/hds-licente/componente.json
+receptor/imagine-hdsatelit/oe-build/meta-local/files/hds-licente/lista_licente.py
+receptor/imagine-hdsatelit/oe-build/meta-local/recipes-local/aio-grab/aio-grab.bbappend
+receptor/imagine-hdsatelit/oe-build/meta-local/recipes-local/tuxbox-common/tuxbox-common_%.bbappend

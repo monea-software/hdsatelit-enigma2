@@ -538,8 +538,6 @@ class Session:
 		semn = (summary, tuple(nume) if isinstance(nume, list) else nume,
 			getattr(c, "skinSummary", None), c.__dict__.get("skin_summary"), self.summary_desktop)
 		vechi = getattr(c, "_hdsRezumat", None)
-		if vechi is not None and not vars(vechi):          # closed by somebody: doClose has emptied it
-			vechi = None
 		if vechi is not None and getattr(c, "_hdsRezumatSemn", None) != semn:
 			c._hdsRezumat = None
 			vechi.doClose()
@@ -563,13 +561,6 @@ class Session:
 			# Lista permanenta isi pastreaza si micul ecran dintre deschideri.
 			pastreaza = getattr(c, "hdsPastreazaRezumat", False)
 			self.summary = self.hdsPregatesteRezumat(c, summary) if pastreaza else self.instantiateSummaryDialog(summary, c)
-			self.summary.show()
-			c.addSummary(self.summary)
-		elif self.__dict__.pop("_hdsRezumatLipsa", False):
-			for x in [x for x in getattr(c, "summaries", ()) if not vars(x)]:
-				c.removeSummary(x)
-			summary = c.createSummary() or SimpleSummary
-			self.summary = self.hdsPregatesteRezumat(c, summary) if getattr(c, "hdsPastreazaRezumat", False) else self.instantiateSummaryDialog(summary, c)
 			self.summary.show()
 			c.addSummary(self.summary)
 
@@ -949,11 +940,6 @@ class Session:
 		if self.summary is not None:
 			self.summary.doClose()
 		self.summary = self.summary_stack.pop()
-		if self.summary is not None and not vars(self.summary):
-			# somebody has closed the small screen of the dialog below, and doClose empties it: shown, it ended the interface at EXIT from a menu
-			# (sf8008, 24.12.2026). execBegin makes another one.
-			print("[Session] the small screen of the dialog below was already closed: %s" % self.summary.__class__.__name__)
-			self.summary, self._hdsRezumatLipsa = None, True
 		if self.summary is not None:
 			self.summary.show()
 
@@ -1301,6 +1287,17 @@ def _hdsPregatestePornirea():
 	session.hdsDecorPregatire = decorPregatire
 	from Components import HdsJurnalAfisaj
 	HdsJurnalAfisaj.leagaSesiune(session)
+	try:
+		from Components import HdsSetariAplicatie
+		HdsSetariAplicatie.porneste(session)
+	except Exception as e:
+		print("[mytest] setarile aplicatiei:", e)
+	try:
+		# PCP1312A: placile de tuner ale calculatorului (HD Satelit OS / Linux): mesajul la o placa fara driver sau firmware
+		from Components import HdsTunerePC
+		HdsTunerePC.porneste(session)
+	except Exception as e:
+		print("[mytest] tunerele calculatorului:", e)
 
 	CiHandler.setSession(session)
 
@@ -1592,16 +1589,6 @@ def _hdsPregatestePornirea():
 			Screens.Standby.quitMainloop(*result)
 			return
 
-		if not screensToRun:
-			# AS2214: InfoBar, the last one, was closed without a result by keys pressed while it was starting; with nothing left to open the interface
-			# ended (IndexError). It is opened again, three times at most: something that closes it every time ends in a restart, as before.
-			session.hdsBaraRedeschisa = getattr(session, "hdsBaraRedeschisa", 0) + 1
-			print("[mytest] InfoBar closed without a result: opened again (%d)" % session.hdsBaraRedeschisa)
-			if session.hdsBaraRedeschisa > 3:
-				Screens.Standby.quitMainloop(3)
-				return
-			screensToRun = [(100, Screens.InfoBar.InfoBar)]
-
 		screen = screensToRun[0][1]
 		args = screensToRun[0][2:]
 
@@ -1769,7 +1756,10 @@ def _hdsPasiDupaPrimulEcran(session, _dupaPornire):
 	# nu mai apare. Pornirea receptorului nu depinde de el: orice eroare ramane doar in jurnal.
 	try:
 		from Components import HdsCautaSetariAnunt
-		HdsCautaSetariAnunt.porneste(session)
+		import os
+		# Programele de birou (Windows; Linux, PLO1312A) nu pun anuntul peste prima imagine
+		if not ((os.name == "nt" and os.environ.get("HDS_PC") == "1") or os.environ.get("HDS_PROGRAM") == "linux"):
+			HdsCautaSetariAnunt.porneste(session)
 	except Exception as e:
 		print("[mytest] mesajul despre Caută setări:", e)
 	yield False
@@ -2068,11 +2058,6 @@ def _hdsIncheieSesiunea(session):
 		HdsPaznic.incepePasiiIesirii()
 	except Exception as e:
 		print("[mytest] semnul iesirii:", e)
-	# CONT2: the voices stop first, so aplay closes the sound output by itself until the interface is gone
-	import sys
-	sunetVoce = sys.modules.get("Components.HdsSunetVoce")
-	if sunetVoce is not None:
-		sunetVoce.laIesire()
 	# Finish profile IO and its main-thread callbacks before final settings saves.
 	# This does not restart the reactor or dispatch unrelated events at shutdown.
 	from Components import HdsTasteRapide
