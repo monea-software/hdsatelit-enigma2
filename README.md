@@ -52,7 +52,7 @@ From here on, the page is about the source code: what is in this repository and 
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `3417fa8606f9ac722827c851dd5968e49beab3df`,
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `623de93723a0ac5492315622a0a1778b102dabfd`,
 the same as the one that was built (`git rev-parse HEAD:enigma2`).
 Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
 at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
@@ -112,7 +112,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-25 19:43:22 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2026-12-24 23:41:51 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`
@@ -209,6 +209,7 @@ contact@hdsatelit.com
 | `gtcombo` | `gtcombo` | `v0.8.2-gtcombo-r2` | `c90c7a7051ce` | `b7bfce284605` |
 | `gtxcombo` | `gtxcombo` | `v0.8.2-gtxcombo` | `90f38edf1eb7` | `606168eedb77` |
 | `h17` | `h17` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
+| `h3` | `h3` | `v0.8.2-zgemmah2s` | `90f38edf1eb7` | `19f9a703ca4f` |
 | `h7` | `h7` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `h8` | `h8` | `v0.8.2-viper4kv20-r2` | `9f291fee2986` | `b69c082661d7` |
 | `h8se` | `h8se` | `v0.8.2-zgemmah8se-r2` | `9f291fee2986` | `1058141e4b1b` |
@@ -222,6 +223,7 @@ contact@hdsatelit.com
 | `hitube4kpro` | `hitube4kpro` | `v0.8.2-hitube4kplus` | `9f291fee2986` | `6282c6fada45` |
 | `hk1rboxr1` | `hk1rboxr1` | `v0.8.2-hk1rboxr1` | `3aec6f7ce6f8` | `36fbf28e7f28` |
 | `inihde` | `inihde` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
+| `lc` | `lc` | `v0.8.2-zgemmah2s` | `90f38edf1eb7` | `19f9a703ca4f` |
 | `mbmini` | `mbmini` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
 | `multibox` | `multibox` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
 | `multiboxpro` | `multiboxpro` | `v0.8.2-novaler4kpro-r2` | `1ddd1a3f7375` | `1dc7efe29df5` |
@@ -239,6 +241,7 @@ contact@hdsatelit.com
 | `pulse4kmini` | `pulse4kmini` | `v0.8.2-pulse4kmini` | `9f291fee2986` | `5cc59aed7f93` |
 | `sf8008` | `sf8008` | `v0.8.2-strat-51544cb2eb13` | `aab6d9be0841` | `51544cb2eb13` |
 | `sf8008m` | `sf8008m` | `v0.8.2-strat-51544cb2eb13` | `aab6d9be0841` | `51544cb2eb13` |
+| `sh1` | `sh1` | `v0.8.2-zgemmah2s` | `90f38edf1eb7` | `19f9a703ca4f` |
 | `skylink7111` | `skylink7111` | `v0.8.2-skylink7111-usb` | `90f38edf1eb7` | `62c36d1802d2` |
 | `skylink7111-usb` | `skylink7111-usb` | `v0.8.2-skylink7111-usb` | `90f38edf1eb7` | `62c36d1802d2` |
 | `spark` | `spark` | `v0.8.2-amikoalien` | `90f38edf1eb7` | `c785eb1b8e10` |
@@ -275,12 +278,15 @@ contact@hdsatelit.com
 | `xcyber` | `xcyber` | `v0.8.2-xcyber` | `c90c7a7051ce` | `e04f8b54ed55` |
 | `zgemmah17combo` | `zgemmah17combo` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `zgemmah17twin` | `zgemmah17twin` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
+| `zgemmah2s` | `zgemmah2s` | `v0.8.2-zgemmah2s` | `90f38edf1eb7` | `19f9a703ca4f` |
 | `zgemmah7` | `zgemmah7` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `zgemmah82hplus` | `zgemmah82hplus` | `v0.8.2-viper4kv20-r2` | `9f291fee2986` | `b69c082661d7` |
 | `zgemmah8se` | `zgemmah8se` | `v0.8.2-zgemmah8se-r2` | `9f291fee2986` | `1058141e4b1b` |
 | `zgemmah92hse` | `zgemmah92hse` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
 | `zgemmah9combo` | `zgemmah9combo` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
 | `zgemmah9twinse` | `zgemmah9twinse` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
+| `zgemmaslc` | `zgemmaslc` | `v0.8.2-zgemmah2s` | `90f38edf1eb7` | `19f9a703ca4f` |
+| `zgemmass` | `zgemmass` | `v0.8.2-zgemmah2s` | `90f38edf1eb7` | `19f9a703ca4f` |
 
 <!-- HDS-MODELE:sfarsit -->
 
@@ -290,8 +296,8 @@ contact@hdsatelit.com
 
 | Directory | Git tree |
 |---|---|
-| `enigma2` | `3417fa8606f9ac722827c851dd5968e49beab3df` |
-| `meta-local` | `0b0c1121c01bdd7a850119687bfb01c1f9bbe162` |
+| `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
+| `meta-local` | `8314aa0d14e6867b6b2f6cccc815f4efd95a4d3c` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
