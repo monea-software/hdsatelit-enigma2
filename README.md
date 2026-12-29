@@ -52,7 +52,7 @@ From here on, the page is about the source code: what is in this repository and 
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `623de93723a0ac5492315622a0a1778b102dabfd`,
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `3417fa8606f9ac722827c851dd5968e49beab3df`,
 the same as the one that was built (`git rev-parse HEAD:enigma2`).
 Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
 at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
@@ -64,12 +64,12 @@ On Linux, Ubuntu 24.04 (or a container running it), with the packages listed at 
 machine `u57`, image name `viper4kv20`; step 2 says how to choose another receiver. Memory:
 the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
 
-1. The OE-Alliance build environment, branch `HEAD`, at the commit that was used:
+1. The OE-Alliance build environment, branch `6.0`, at the commit that was used:
 
    ```
-   git clone -b HEAD https://github.com/oe-alliance/build-enviroment.git
+   git clone -b 6.0 https://github.com/oe-alliance/build-enviroment.git
    cd build-enviroment
-   git checkout 3244d7253f2d5d6500c4131489e80828374d5bb0
+   git checkout 1535ababccf743f9936117cee074ce1863fc829f
    git submodule update --init --recursive
    ```
 
@@ -78,7 +78,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    | Submodule | Commit |
    |---|---|
    | `bitbake` | `1763256342ae4d7f8028e8222400c6fc8c24d4a3` |
-   | `meta-oe-alliance` | `4594621feb72df904b72ebd3ca40eb773a0e21c6` |
+   | `meta-oe-alliance` | `87fb81188909919291203c000561328eff2468ef` |
    | `meta-openembedded` | `533d0a63ac2a38e77746e32458e09461f12737b6` |
    | `meta-qt5.15` | `1da7e2dd0b88ad95e4e3bab84d765d4f7efdb6e9` |
    | `openembedded-core` | `ae5cafacec8e99c5a27fa5b3b378eefc595910ef` |
@@ -112,7 +112,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-24 23:41:51 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2026-12-25 19:43:22 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`
@@ -230,6 +230,7 @@ contact@hdsatelit.com
 | `novaler4k` | `novaler4k` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
 | `novaler4kpro` | `novaler4kpro` | `v0.8.2-novaler4kpro-r2` | `1ddd1a3f7375` | `1dc7efe29df5` |
 | `novaler4kse` | `novaler4kse` | `v0.8.2-strat-c50f6f02cd85` | `1ddd1a3f7375` | `c50f6f02cd85` |
+| `og2s4k` | `og2s4k` | `v0.8.2-og2s4k` | `aab6d9be0841` | `6a544e28e10f` |
 | `osmini4k` | `osmini4k` | `v0.8.2-osmini4k` | `90f38edf1eb7` | `e4a93c378871` |
 | `osmio4k` | `osmio4k` | `v0.8.2-osmini4k` | `90f38edf1eb7` | `e4a93c378871` |
 | `osmio4kplus` | `osmio4kplus` | `v0.8.2-osmini4k` | `90f38edf1eb7` | `e4a93c378871` |
@@ -289,8 +290,8 @@ contact@hdsatelit.com
 
 | Directory | Git tree |
 |---|---|
-| `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
-| `meta-local` | `629290e754d861f0158b01d2394834fc083caaa8` |
+| `enigma2` | `3417fa8606f9ac722827c851dd5968e49beab3df` |
+| `meta-local` | `0b0c1121c01bdd7a850119687bfb01c1f9bbe162` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

@@ -1,0 +1,14 @@
+#!/bin/sh
+# HD Satelit (DRK0812A, 08.12.2026), Dreambox Two/One: pornita ca oaspete dintr-un multiboot, imaginea ruleaza cu nucleul
+# imaginii din memoria interna, iar modulele ei nu se incarca pe el. Aici (rcS S02, dupa sysfs.sh, inainte de
+# S03dvb-modules-early si S06modutils.sh) modulele gazdei /oldroot/lib/modules/<versiune> se leaga cu mount --bind peste
+# /lib/modules/<versiune> si se remonteaza numai citire, numai daca sunt chiar ale nucleului care ruleaza (nucleu_dream.py
+# pornire). Nimic nu se scrie pe disc, nici in gazda; fara /oldroot (pornirea obisnuita) iese imediat. Programul de pornire
+# multipla vazut la testeri e MOH Boot (/, /oldroot, moh_image= in /proc/cmdline; cunoscut si in HdsCopieImagine).
+case "$1" in
+	start)
+		[ -d /oldroot/lib/modules ] || exit 0
+		/usr/bin/python3 /usr/lib/enigma2/python/Plugins/SystemPlugins/HdsNucleuDream/nucleu_dream.py pornire || true
+		;;
+esac
+exit 0

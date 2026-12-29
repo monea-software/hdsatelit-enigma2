@@ -51,6 +51,10 @@ RDEPENDS:${PN}:append:sf8008m = " ${HDS_WIFI_OCTAGON} firmware-rtk8822cbtusb"
 # MACHINE_EXTRA_RRECOMMENDS): il cerem aici, altfel Wi-Fi-ul intern nu porneste.
 RDEPENDS:${PN}:append:sx88v2 = " ${HDS_WIFI_OCTAGON} firmware-uwe5621"
 RDEPENDS:${PN}:append:sx988 = " ${HDS_WIFI_OCTAGON}"
+# Qviart OG 2S 4K (OGS1712A, 17.12.2026; kernel linux-qviart 4.4.176, defconfig = sx88v2: CONFIG_TUN=m, so kernel-module-tun
+# of hdsatelit-base.bb stays). USB Wi-Fi as on the Octagon family; the board package has no internal Wi-Fi driver (no
+# uwe5621 modules in og2s4k-hiko-20230804), so no firmware-uwe5621 is asked for here.
+RDEPENDS:${PN}:append:og2s4k = " ${HDS_WIFI_OCTAGON}"
 # Uclan Ustym 4K S2 OTT X (ustym4ks2ottx, MDD1912B 19.12.2026; linux-uclan 4.4.176, CONFIG_TUN=m: kernel-module-tun of
 # hdsatelit-base.bb stays): USB Wi-Fi as on the Octagon family. uclan-hisi.inc only RECOMMENDS firmware-uwe5621 for this
 # machine; neither ustym4ks2ottx-hiko-20230804 nor the defconfig has a UWE5621 driver (checked 19.12.2026), but the package is
@@ -196,6 +200,8 @@ RDEPENDS:${PN}:append:sf8008 = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:append:sf8008m = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:append:ustym4kpro = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:append:gbtrio4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
+# Qviart OG 2S 4K (OGS1712A): every module of both lists is =m in the og2s4k defconfig (checked one by one)
+RDEPENDS:${PN}:append:og2s4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:append:gbtrio4kpro = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 # Amiko Viper 4K (V10): nucleul face si mt7601u (CONFIG_MT7601U=m), ca familia Octagon
 RDEPENDS:${PN}:append:viper4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
@@ -411,6 +417,9 @@ HDS_WIFI_VANDUTE = "rtl8821au rtl88x2bu rtl88xxau usb-modeswitch usb-modeswitch-
 RDEPENDS:${PN}:append:sf8008 = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:sf8008m = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:ustym4kpro = " ${HDS_WIFI_VANDUTE}"
+# Qviart OG 2S 4K (OGS1712A): the public image of the machine (OE-Alliance 6.0, 16.12.2026) has rtl8821au and rtl88xxau
+# built for 4.4.176; the root ext4 is 1 GiB (IMAGE_ROOTFS_SIZE rule for 624288)
+RDEPENDS:${PN}:append:og2s4k = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:gbtrio4k = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:gbtrio4kpro = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:viper4k = " ${HDS_WIFI_VANDUTE} rt8821cu"

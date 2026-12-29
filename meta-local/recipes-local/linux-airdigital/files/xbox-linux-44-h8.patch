@@ -1,30 +1,43 @@
 From: HD Satelit <contact@hdsatelit.com>
-Subject: [PATCH] media: Xbox One USB tuner on the Dreambox One/Two Linux 4.9 tree
+Subject: [PATCH] media: complete the Xbox USB stack on the H8 Linux 4.4.176 tree
 
-Complete the Xbox One Digital TV Tuner (045e:02d5: dib0700 + MN88472 +
-TDA18250) stack on linux-dreambox-meson64 4.9.269 (ac3985d6):
- - dib0700: Xbox One IDs, attach and disconnect code, as Linux 4.15
-   (the dib0700_devices.c part is the OE-Alliance 0005-xbox-one-tuner-4.10
-   patch, index 85 like this table with the STK8096PVR entries; the
-   rest is the same backport as on the H8 Linux 4.4.176 tree);
- - TDA18250 tuner driver from Linux 4.15 (author Olli Salonen), which
-   this tree does not have;
- - Kconfig: DVB_USB_DIB0700 selects DVB_MN88472 and MEDIA_TUNER_TDA18250
-   with MEDIA_SUBDRV_AUTOSELECT (their menus are hidden then);
- - mn88472 (already out of staging here): reset the stream ID register
-   when no PLP is given (upstream 07d45a42fa21, Olli Salonen) and the DVBv5
-   statistics of Linux 4.12 (signal strength, CNR, block counters; author
-   Antti Palosaari), as on the Vu+ 4.1 and H8 trees.
-The original Linux notices remain in the driver files, GPL-2.0-or-later.
-No DVB core ABI is changed: the kernel fragment only adds modules.
+Backport the Linux Xbox dib0700, TDA18250 and MN88472 stack from the
+OE-Alliance dvb patch series 0005, 0006, 0007 and the stream-ID reset fix
+at OE-Alliance 87fb81188909919291203c000561328eff2468ef. The original
+Linux notices remain in the driver files; tuner author Olli Salonen and
+MN88472 author Antti Palosaari, GPL-2.0-or-later.
+
+The vendor H8 defconfig names TDA18250 but its source tree has no driver
+or Kconfig entry. Regenerated against the actual Linux 4.4.176 source;
+this patch applies without offsets or fuzz. No DVB core ABI is changed.
 
 Upstream-Status: Backport [Linux Xbox USB tuner stack, OE-Alliance dvb series]
 
+diff --git a/MAINTAINERS b/MAINTAINERS
+index 3ae7b57..118528b 100644
+--- a/MAINTAINERS
++++ b/MAINTAINERS
+@@ -10495,6 +10495,15 @@ T:	git git://linuxtv.org/anttip/media_tree.git
+ S:	Maintained
+ F:	drivers/media/tuners/tda18218*
+ 
++TDA18250 MEDIA DRIVER
++M:	Olli Salonen <olli.salonen@iki.fi>
++L:	linux-media@vger.kernel.org
++W:	https://linuxtv.org
++Q:	http://patchwork.linuxtv.org/project/linux-media/list/
++T:	git git://linuxtv.org/media_tree.git
++S:	Maintained
++F:	drivers/media/tuners/tda18250*
++
+ TDA18271 MEDIA DRIVER
+ M:	Michael Krufky <mkrufky@linuxtv.org>
+ L:	linux-media@vger.kernel.org
 diff --git a/drivers/media/dvb-core/dvb-usb-ids.h b/drivers/media/dvb-core/dvb-usb-ids.h
-index a7a4674c..0e0f137e 100644
+index 0a46580..512275c 100644
 --- a/drivers/media/dvb-core/dvb-usb-ids.h
 +++ b/drivers/media/dvb-core/dvb-usb-ids.h
-@@ -78,6 +78,7 @@
+@@ -70,6 +70,7 @@
  #define USB_VID_EVOLUTEPC			0x1e59
  #define USB_VID_AZUREWAVE			0x13d3
  #define USB_VID_TECHNISAT			0x14f7
@@ -32,203 +45,81 @@ index a7a4674c..0e0f137e 100644
  
  /* Product IDs */
  #define USB_PID_ADSTECH_USB2_COLD			0xa333
-@@ -411,4 +412,5 @@
+@@ -389,4 +390,5 @@
+ #define USB_PID_PCTV_2002E_SE                           0x025d
  #define USB_PID_SVEON_STV27                             0xd3af
  #define USB_PID_TURBOX_DTT_2000                         0xd3a4
- #define USB_PID_WINTV_SOLOHD                            0x0264
 +#define USB_PID_XBOX_ONE_TUNER                          0x02d5
  #endif
-diff --git a/drivers/media/dvb-frontends/mn88472.c b/drivers/media/dvb-frontends/mn88472.c
-index 72650116..9ab064dd 100644
---- a/drivers/media/dvb-frontends/mn88472.c
-+++ b/drivers/media/dvb-frontends/mn88472.c
-@@ -28,8 +28,9 @@ static int mn88472_read_status(struct dvb_frontend *fe, enum fe_status *status)
- 	struct i2c_client *client = fe->demodulator_priv;
- 	struct mn88472_dev *dev = i2c_get_clientdata(client);
- 	struct dtv_frontend_properties *c = &fe->dtv_property_cache;
--	int ret;
--	unsigned int utmp;
-+	int ret, i, stmp;
-+	unsigned int utmp, utmp1, utmp2;
-+	u8 buf[5];
+diff --git a/drivers/media/dvb-frontends/mn88472.h b/drivers/media/dvb-frontends/mn88472.h
+index 095294d..3236325 100644
+--- a/drivers/media/dvb-frontends/mn88472.h
++++ b/drivers/media/dvb-frontends/mn88472.h
+@@ -19,23 +19,33 @@
  
- 	if (!dev->active) {
- 		ret = -EAGAIN;
-@@ -77,6 +78,127 @@ static int mn88472_read_status(struct dvb_frontend *fe, enum fe_status *status)
- 		goto err;
- 	}
+ #include <linux/dvb/frontend.h>
  
-+	/* Signal strength */
-+	if (*status & FE_HAS_SIGNAL) {
-+		for (i = 0; i < 2; i++) {
-+			ret = regmap_bulk_read(dev->regmap[2], 0x8e + i,
-+					       &buf[i], 1);
-+			if (ret)
-+				goto err;
-+		}
-+
-+		utmp1 = buf[0] << 8 | buf[1] << 0 | buf[0] >> 2;
-+		dev_dbg(&client->dev, "strength=%u\n", utmp1);
-+
-+		c->strength.stat[0].scale = FE_SCALE_RELATIVE;
-+		c->strength.stat[0].uvalue = utmp1;
-+	} else {
-+		c->strength.stat[0].scale = FE_SCALE_NOT_AVAILABLE;
-+	}
-+
-+	/* CNR */
-+	if (*status & FE_HAS_VITERBI && c->delivery_system == SYS_DVBT) {
-+		/* DVB-T CNR */
-+		ret = regmap_bulk_read(dev->regmap[0], 0x9c, buf, 2);
-+		if (ret)
-+			goto err;
-+
-+		utmp = buf[0] << 8 | buf[1] << 0;
-+		if (utmp) {
-+			/* CNR[dB]: 10 * log10(65536 / value) + 2 */
-+			/* log10(65536) = 80807124, 0.2 = 3355443 */
-+			stmp = ((u64)80807124 - intlog10(utmp) + 3355443)
-+			       * 10000 >> 24;
-+
-+			dev_dbg(&client->dev, "cnr=%d value=%u\n", stmp, utmp);
-+		} else {
-+			stmp = 0;
-+		}
-+
-+		c->cnr.stat[0].svalue = stmp;
-+		c->cnr.stat[0].scale = FE_SCALE_DECIBEL;
-+	} else if (*status & FE_HAS_VITERBI &&
-+		   c->delivery_system == SYS_DVBT2) {
-+		/* DVB-T2 CNR */
-+		for (i = 0; i < 3; i++) {
-+			ret = regmap_bulk_read(dev->regmap[2], 0xbc + i,
-+					       &buf[i], 1);
-+			if (ret)
-+				goto err;
-+		}
-+
-+		utmp = buf[1] << 8 | buf[2] << 0;
-+		utmp1 = (buf[0] >> 2) & 0x01; /* 0=SISO, 1=MISO */
-+		if (utmp) {
-+			if (utmp1) {
-+				/* CNR[dB]: 10 * log10(16384 / value) - 6 */
-+				/* log10(16384) = 70706234, 0.6 = 10066330 */
-+				stmp = ((u64)70706234 - intlog10(utmp)
-+				       - 10066330) * 10000 >> 24;
-+				dev_dbg(&client->dev, "cnr=%d value=%u MISO\n",
-+					stmp, utmp);
-+			} else {
-+				/* CNR[dB]: 10 * log10(65536 / value) + 2 */
-+				/* log10(65536) = 80807124, 0.2 = 3355443 */
-+				stmp = ((u64)80807124 - intlog10(utmp)
-+				       + 3355443) * 10000 >> 24;
-+
-+				dev_dbg(&client->dev, "cnr=%d value=%u SISO\n",
-+					stmp, utmp);
-+			}
-+		} else {
-+			stmp = 0;
-+		}
-+
-+		c->cnr.stat[0].svalue = stmp;
-+		c->cnr.stat[0].scale = FE_SCALE_DECIBEL;
-+	} else if (*status & FE_HAS_VITERBI &&
-+		   c->delivery_system == SYS_DVBC_ANNEX_A) {
-+		/* DVB-C CNR */
-+		ret = regmap_bulk_read(dev->regmap[1], 0xa1, buf, 4);
-+		if (ret)
-+			goto err;
-+
-+		utmp1 = buf[0] << 8 | buf[1] << 0; /* signal */
-+		utmp2 = buf[2] << 8 | buf[3] << 0; /* noise */
-+		if (utmp1 && utmp2) {
-+			/* CNR[dB]: 10 * log10(8 * (signal / noise)) */
-+			/* log10(8) = 15151336 */
-+			stmp = ((u64)15151336 + intlog10(utmp1)
-+			       - intlog10(utmp2)) * 10000 >> 24;
-+
-+			dev_dbg(&client->dev, "cnr=%d signal=%u noise=%u\n",
-+				stmp, utmp1, utmp2);
-+		} else {
-+			stmp = 0;
-+		}
-+
-+		c->cnr.stat[0].svalue = stmp;
-+		c->cnr.stat[0].scale = FE_SCALE_DECIBEL;
-+	} else {
-+		c->cnr.stat[0].scale = FE_SCALE_NOT_AVAILABLE;
-+	}
-+
-+	/* PER */
-+	if (*status & FE_HAS_SYNC) {
-+		ret = regmap_bulk_read(dev->regmap[0], 0xe1, buf, 4);
-+		if (ret)
-+			goto err;
-+
-+		utmp1 = buf[0] << 8 | buf[1] << 0;
-+		utmp2 = buf[2] << 8 | buf[3] << 0;
-+		dev_dbg(&client->dev, "block_error=%u block_count=%u\n",
-+			utmp1, utmp2);
-+
-+		c->block_error.stat[0].scale = FE_SCALE_COUNTER;
-+		c->block_error.stat[0].uvalue += utmp1;
-+		c->block_count.stat[0].scale = FE_SCALE_COUNTER;
-+		c->block_count.stat[0].uvalue += utmp2;
-+	} else {
-+		c->block_error.stat[0].scale = FE_SCALE_NOT_AVAILABLE;
-+		c->block_count.stat[0].scale = FE_SCALE_NOT_AVAILABLE;
-+	}
-+
- 	return 0;
- err:
- 	dev_dbg(&client->dev, "failed=%d\n", ret);
-@@ -255,7 +377,9 @@ static int mn88472_set_frontend(struct dvb_frontend *fe)
- 		ret = regmap_write(dev->regmap[1], 0xf6, 0x05);
- 		if (ret)
- 			goto err;
--		ret = regmap_write(dev->regmap[2], 0x32, c->stream_id);
-+		ret = regmap_write(dev->regmap[2], 0x32,
-+				(c->stream_id == NO_STREAM_ID_FILTER) ? 0 :
-+				c->stream_id);
- 		if (ret)
- 			goto err;
- 		break;
-@@ -462,6 +586,7 @@ static int mn88472_probe(struct i2c_client *client,
- {
- 	struct mn88472_config *pdata = client->dev.platform_data;
- 	struct mn88472_dev *dev;
-+	struct dtv_frontend_properties *c;
- 	int ret;
- 	unsigned int utmp;
- 	static const struct regmap_config regmap_config = {
-@@ -547,6 +672,13 @@ static int mn88472_probe(struct i2c_client *client,
- 	*pdata->fe = &dev->fe;
- 	i2c_set_clientdata(client, dev);
+-enum ts_clock {
+-	VARIABLE_TS_CLOCK,
+-	FIXED_TS_CLOCK,
+-};
++/**
++ * struct mn88472_config - Platform data for the mn88472 driver
++ * @xtal: Clock frequency.
++ * @ts_mode: TS mode.
++ * @ts_clock: TS clock config.
++ * @i2c_wr_max: Max number of bytes driver writes to I2C at once.
++ * @get_dvb_frontend: Get DVB frontend.
++ */
  
-+	/* Init stats to indicate which stats are supported */
-+	c = &dev->fe.dtv_property_cache;
-+	c->strength.len = 1;
-+	c->cnr.len = 1;
-+	c->block_error.len = 1;
-+	c->block_count.len = 1;
+-enum ts_mode {
+-	SERIAL_TS_MODE,
+-	PARALLEL_TS_MODE,
+-};
++/* Define old names for backward compatibility */
++#define VARIABLE_TS_CLOCK   MN88472_TS_CLK_VARIABLE
++#define FIXED_TS_CLOCK      MN88472_TS_CLK_FIXED
++#define SERIAL_TS_MODE      MN88472_TS_MODE_SERIAL
++#define PARALLEL_TS_MODE    MN88472_TS_MODE_PARALLEL
+ 
+ struct mn88472_config {
+-	/*
+-	 * Max num of bytes given I2C adapter could write at once.
+-	 * Default: none
+-	 */
+-	u16 i2c_wr_max;
++	unsigned int xtal;
 +
- 	/* Setup callbacks */
- 	pdata->get_dvb_frontend = mn88472_get_dvb_frontend;
++#define MN88472_TS_MODE_SERIAL      0
++#define MN88472_TS_MODE_PARALLEL    1
++	int ts_mode;
  
-diff --git a/drivers/media/dvb-frontends/mn88472_priv.h b/drivers/media/dvb-frontends/mn88472_priv.h
-index cdf2597a..fb50f56b 100644
---- a/drivers/media/dvb-frontends/mn88472_priv.h
-+++ b/drivers/media/dvb-frontends/mn88472_priv.h
-@@ -18,6 +18,7 @@
- #define MN88472_PRIV_H
++#define MN88472_TS_CLK_FIXED        0
++#define MN88472_TS_CLK_VARIABLE     1
++	int ts_clock;
++
++	u16 i2c_wr_max;
  
- #include "dvb_frontend.h"
-+#include "dvb_math.h"
- #include "mn88472.h"
- #include <linux/firmware.h>
- #include <linux/regmap.h>
+ 	/* Everything after that is returned by the driver. */
+ 
+@@ -43,14 +53,7 @@ struct mn88472_config {
+ 	 * DVB frontend.
+ 	 */
+ 	struct dvb_frontend **fe;
+-
+-	/*
+-	 * Xtal frequency.
+-	 * Hz
+-	 */
+-	u32 xtal;
+-	int ts_mode;
+-	int ts_clock;
++	struct dvb_frontend* (*get_dvb_frontend)(struct i2c_client *);
+ };
+ 
+ #endif
 diff --git a/drivers/media/tuners/Kconfig b/drivers/media/tuners/Kconfig
-index c1053922..8be35843 100644
+index 05998f0..6687514 100644
 --- a/drivers/media/tuners/Kconfig
 +++ b/drivers/media/tuners/Kconfig
 @@ -26,6 +26,13 @@ config MEDIA_TUNER_SIMPLE
@@ -246,10 +137,10 @@ index c1053922..8be35843 100644
  	tristate "TDA 8290/8295 + 8275(a)/18271 tuner combo"
  	depends on MEDIA_SUPPORT && I2C
 diff --git a/drivers/media/tuners/Makefile b/drivers/media/tuners/Makefile
-index 3dd7a049..52b2b316 100644
+index 06a9ab6..4b9444b 100644
 --- a/drivers/media/tuners/Makefile
 +++ b/drivers/media/tuners/Makefile
-@@ -42,6 +42,7 @@ obj-$(CONFIG_MEDIA_TUNER_R820T) += r820t.o
+@@ -41,6 +41,7 @@ obj-$(CONFIG_MEDIA_TUNER_R820T) += r820t.o
  obj-$(CONFIG_MEDIA_TUNER_MXL301RF) += mxl301rf.o
  obj-$(CONFIG_MEDIA_TUNER_QM1D1C0042) += qm1d1c0042.o
  obj-$(CONFIG_MEDIA_TUNER_M88RS6000T) += m88rs6000t.o
@@ -259,7 +150,7 @@ index 3dd7a049..52b2b316 100644
  ccflags-y += -I$(srctree)/drivers/media/dvb-frontends
 diff --git a/drivers/media/tuners/tda18250.c b/drivers/media/tuners/tda18250.c
 new file mode 100644
-index 00000000..20d12b06
+index 0000000..20d12b0
 --- /dev/null
 +++ b/drivers/media/tuners/tda18250.c
 @@ -0,0 +1,902 @@
@@ -1167,7 +1058,7 @@ index 00000000..20d12b06
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/media/tuners/tda18250.h b/drivers/media/tuners/tda18250.h
 new file mode 100644
-index 00000000..fb569060
+index 0000000..fb56906
 --- /dev/null
 +++ b/drivers/media/tuners/tda18250.h
 @@ -0,0 +1,51 @@
@@ -1224,7 +1115,7 @@ index 00000000..fb569060
 +#endif
 diff --git a/drivers/media/tuners/tda18250_priv.h b/drivers/media/tuners/tda18250_priv.h
 new file mode 100644
-index 00000000..4a6f8017
+index 0000000..4a6f801
 --- /dev/null
 +++ b/drivers/media/tuners/tda18250_priv.h
 @@ -0,0 +1,145 @@
@@ -1374,18 +1265,18 @@ index 00000000..4a6f8017
 +
 +#endif
 diff --git a/drivers/media/usb/dvb-usb/Kconfig b/drivers/media/usb/dvb-usb/Kconfig
-index 959fa09d..2651ae27 100644
+index 128eee6..d8e3106 100644
 --- a/drivers/media/usb/dvb-usb/Kconfig
 +++ b/drivers/media/usb/dvb-usb/Kconfig
-@@ -86,6 +86,7 @@ config DVB_USB_DIB0700
- 	select DVB_USB_DIB3000MC if MEDIA_SUBDRV_AUTOSELECT
+@@ -75,6 +75,7 @@ config DVB_USB_DIB0700
+ 	select DVB_DIB3000MC if MEDIA_SUBDRV_AUTOSELECT
  	select DVB_S5H1411 if MEDIA_SUBDRV_AUTOSELECT
  	select DVB_LGDT3305 if MEDIA_SUBDRV_AUTOSELECT
 +	select DVB_MN88472 if MEDIA_SUBDRV_AUTOSELECT
  	select DVB_TUNER_DIB0070 if MEDIA_SUBDRV_AUTOSELECT
  	select DVB_TUNER_DIB0090 if MEDIA_SUBDRV_AUTOSELECT
  	select MEDIA_TUNER_MT2060 if MEDIA_SUBDRV_AUTOSELECT
-@@ -94,6 +95,7 @@ config DVB_USB_DIB0700
+@@ -83,6 +84,7 @@ config DVB_USB_DIB0700
  	select MEDIA_TUNER_XC5000 if MEDIA_SUBDRV_AUTOSELECT
  	select MEDIA_TUNER_XC4000 if MEDIA_SUBDRV_AUTOSELECT
  	select MEDIA_TUNER_MXL5007T if MEDIA_SUBDRV_AUTOSELECT
@@ -1394,7 +1285,7 @@ index 959fa09d..2651ae27 100644
  	  Support for USB2.0/1.1 DVB receivers based on the DiB0700 USB bridge. The
  	  USB bridge is also present in devices having the DiB7700 DVB-T-USB
 diff --git a/drivers/media/usb/dvb-usb/dib0700.h b/drivers/media/usb/dvb-usb/dib0700.h
-index 8fd8f5b4..5f291284 100644
+index 8fd8f5b..5f29128 100644
 --- a/drivers/media/usb/dvb-usb/dib0700.h
 +++ b/drivers/media/usb/dvb-usb/dib0700.h
 @@ -51,6 +51,8 @@ struct dib0700_state {
@@ -1407,10 +1298,10 @@ index 8fd8f5b4..5f291284 100644
  
  extern int dib0700_get_version(struct dvb_usb_device *d, u32 *hwversion,
 diff --git a/drivers/media/usb/dvb-usb/dib0700_core.c b/drivers/media/usb/dvb-usb/dib0700_core.c
-index 4a5ea74c..728caf58 100644
+index d1b4b72..adfbcd8 100644
 --- a/drivers/media/usb/dvb-usb/dib0700_core.c
 +++ b/drivers/media/usb/dvb-usb/dib0700_core.c
-@@ -902,10 +902,33 @@ static int dib0700_probe(struct usb_interface *intf,
+@@ -875,10 +875,33 @@ static int dib0700_probe(struct usb_interface *intf,
  	return -ENODEV;
  }
  
@@ -1446,7 +1337,7 @@ index 4a5ea74c..728caf58 100644
  };
  
 diff --git a/drivers/media/usb/dvb-usb/dib0700_devices.c b/drivers/media/usb/dvb-usb/dib0700_devices.c
-index c7c8fea0..7924e8bc 100644
+index 38c0328..93a8dae 100644
 --- a/drivers/media/usb/dvb-usb/dib0700_devices.c
 +++ b/drivers/media/usb/dvb-usb/dib0700_devices.c
 @@ -23,6 +23,8 @@
@@ -1458,7 +1349,7 @@ index c7c8fea0..7924e8bc 100644
  
  static int force_lna_activation;
  module_param(force_lna_activation, int, 0644);
-@@ -3734,6 +3736,89 @@ static int mxl5007t_tuner_attach(struct dvb_usb_adapter *adap)
+@@ -3706,6 +3708,89 @@ static int mxl5007t_tuner_attach(struct dvb_usb_adapter *adap)
  			  &hcw_mxl5007t_config) == NULL ? -ENODEV : 0;
  }
  
@@ -1548,16 +1439,16 @@ index c7c8fea0..7924e8bc 100644
  
  /* DVB-USB and USB stuff follows */
  struct usb_device_id dib0700_usb_id_table[] = {
-@@ -3825,6 +3910,7 @@ struct usb_device_id dib0700_usb_id_table[] = {
+@@ -3795,6 +3880,7 @@ struct usb_device_id dib0700_usb_id_table[] = {
+ /* 80 */{ USB_DEVICE(USB_VID_ELGATO,	USB_PID_ELGATO_EYETV_DTT_2) },
+ 	{ USB_DEVICE(USB_VID_PCTV,      USB_PID_PCTV_2002E) },
  	{ USB_DEVICE(USB_VID_PCTV,      USB_PID_PCTV_2002E_SE) },
- 	{ USB_DEVICE(USB_VID_PCTV,      USB_PID_DIBCOM_STK8096PVR) },
- 	{ USB_DEVICE(USB_VID_DIBCOM,    USB_PID_DIBCOM_STK8096PVR) },
-+/* 85 */{ USB_DEVICE(USB_VID_MICROSOFT,	USB_PID_XBOX_ONE_TUNER) },
++	{ USB_DEVICE(USB_VID_MICROSOFT,	USB_PID_XBOX_ONE_TUNER) },
  	{ 0 }		/* Terminating entry */
  };
  MODULE_DEVICE_TABLE(usb, dib0700_usb_id_table);
-@@ -5044,6 +5130,25 @@ struct dvb_usb_device_properties dib0700_devices[] = {
- 				RC_BIT_NEC,
+@@ -4960,6 +5046,25 @@ struct dvb_usb_device_properties dib0700_devices[] = {
+ 					    RC_BIT_NEC,
  			.change_protocol  = dib0700_change_protocol,
  		},
 +	}, { DIB0700_DEFAULT_DEVICE_PROPERTIES,
@@ -1575,10 +1466,770 @@ index c7c8fea0..7924e8bc 100644
 +		.num_device_descs = 1,
 +		.devices = {
 +			{ "Microsoft Xbox One Digital TV Tuner",
-+				{ &dib0700_usb_id_table[85], NULL },
++				{ &dib0700_usb_id_table[83], NULL },
 +				{ NULL },
 +			},
 +		},
  	},
  };
  
+diff --git a/drivers/staging/media/mn88472/mn88472.c b/drivers/staging/media/mn88472/mn88472.c
+index cf2e96b..9757070 100644
+--- a/drivers/staging/media/mn88472/mn88472.c
++++ b/drivers/staging/media/mn88472/mn88472.c
+@@ -17,28 +17,90 @@
+ #include "mn88472_priv.h"
+ 
+ static int mn88472_get_tune_settings(struct dvb_frontend *fe,
+-	struct dvb_frontend_tune_settings *s)
++				     struct dvb_frontend_tune_settings *s)
+ {
+-	s->min_delay_ms = 800;
++	s->min_delay_ms = 1000;
+ 	return 0;
+ }
+ 
++static int mn88472_read_status(struct dvb_frontend *fe, enum fe_status *status)
++{
++	struct i2c_client *client = fe->demodulator_priv;
++	struct mn88472_dev *dev = i2c_get_clientdata(client);
++	struct dtv_frontend_properties *c = &fe->dtv_property_cache;
++	int ret;
++	unsigned int utmp;
++
++	if (!dev->active) {
++		ret = -EAGAIN;
++		goto err;
++	}
++
++	switch (c->delivery_system) {
++	case SYS_DVBT:
++		ret = regmap_read(dev->regmap[0], 0x7f, &utmp);
++		if (ret)
++			goto err;
++		if ((utmp & 0x0f) >= 0x09)
++			*status = FE_HAS_SIGNAL | FE_HAS_CARRIER |
++				  FE_HAS_VITERBI | FE_HAS_SYNC | FE_HAS_LOCK;
++		else
++			*status = 0;
++		break;
++	case SYS_DVBT2:
++		ret = regmap_read(dev->regmap[2], 0x92, &utmp);
++		if (ret)
++			goto err;
++		if ((utmp & 0x0f) >= 0x0d)
++			*status = FE_HAS_SIGNAL | FE_HAS_CARRIER |
++				  FE_HAS_VITERBI | FE_HAS_SYNC | FE_HAS_LOCK;
++		else if ((utmp & 0x0f) >= 0x0a)
++			*status = FE_HAS_SIGNAL | FE_HAS_CARRIER |
++				  FE_HAS_VITERBI;
++		else if ((utmp & 0x0f) >= 0x07)
++			*status = FE_HAS_SIGNAL | FE_HAS_CARRIER;
++		else
++			*status = 0;
++		break;
++	case SYS_DVBC_ANNEX_A:
++		ret = regmap_read(dev->regmap[1], 0x84, &utmp);
++		if (ret)
++			goto err;
++		if ((utmp & 0x0f) >= 0x08)
++			*status = FE_HAS_SIGNAL | FE_HAS_CARRIER |
++				  FE_HAS_VITERBI | FE_HAS_SYNC | FE_HAS_LOCK;
++		else
++			*status = 0;
++		break;
++	default:
++		ret = -EINVAL;
++		goto err;
++	}
++
++	return 0;
++err:
++	dev_dbg(&client->dev, "failed=%d\n", ret);
++	return ret;
++}
++
+ static int mn88472_set_frontend(struct dvb_frontend *fe)
+ {
+ 	struct i2c_client *client = fe->demodulator_priv;
+ 	struct mn88472_dev *dev = i2c_get_clientdata(client);
+ 	struct dtv_frontend_properties *c = &fe->dtv_property_cache;
+ 	int ret, i;
+-	u32 if_frequency = 0;
+-	u64 tmp;
+-	u8 delivery_system_val, if_val[3], bw_val[7], bw_val2;
++	unsigned int utmp;
++	u32 if_frequency;
++	u8 buf[3], delivery_system_val, bandwidth_val, *bandwidth_vals_ptr;
++	u8 reg_bank0_b4_val, reg_bank0_cd_val, reg_bank0_d4_val;
++	u8 reg_bank0_d6_val;
+ 
+ 	dev_dbg(&client->dev,
+-			"delivery_system=%d modulation=%d frequency=%d symbol_rate=%d inversion=%d\n",
+-			c->delivery_system, c->modulation,
+-			c->frequency, c->symbol_rate, c->inversion);
++		"delivery_system=%u modulation=%u frequency=%u bandwidth_hz=%u symbol_rate=%u inversion=%d stream_id=%d\n",
++		c->delivery_system, c->modulation, c->frequency,
++		c->bandwidth_hz, c->symbol_rate, c->inversion, c->stream_id);
+ 
+-	if (!dev->warm) {
++	if (!dev->active) {
+ 		ret = -EAGAIN;
+ 		goto err;
+ 	}
+@@ -46,39 +108,64 @@ static int mn88472_set_frontend(struct dvb_frontend *fe)
+ 	switch (c->delivery_system) {
+ 	case SYS_DVBT:
+ 		delivery_system_val = 0x02;
++		reg_bank0_b4_val = 0x00;
++		reg_bank0_cd_val = 0x1f;
++		reg_bank0_d4_val = 0x0a;
++		reg_bank0_d6_val = 0x48;
+ 		break;
+ 	case SYS_DVBT2:
+ 		delivery_system_val = 0x03;
++		reg_bank0_b4_val = 0xf6;
++		reg_bank0_cd_val = 0x01;
++		reg_bank0_d4_val = 0x09;
++		reg_bank0_d6_val = 0x46;
+ 		break;
+ 	case SYS_DVBC_ANNEX_A:
+ 		delivery_system_val = 0x04;
++		reg_bank0_b4_val = 0x00;
++		reg_bank0_cd_val = 0x17;
++		reg_bank0_d4_val = 0x09;
++		reg_bank0_d6_val = 0x48;
+ 		break;
+ 	default:
+ 		ret = -EINVAL;
+ 		goto err;
+ 	}
+ 
+-	if (c->bandwidth_hz <= 5000000) {
+-		memcpy(bw_val, "\xe5\x99\x9a\x1b\xa9\x1b\xa9", 7);
+-		bw_val2 = 0x03;
+-	} else if (c->bandwidth_hz <= 6000000) {
+-		/* IF 3570000 Hz, BW 6000000 Hz */
+-		memcpy(bw_val, "\xbf\x55\x55\x15\x6b\x15\x6b", 7);
+-		bw_val2 = 0x02;
+-	} else if (c->bandwidth_hz <= 7000000) {
+-		/* IF 4570000 Hz, BW 7000000 Hz */
+-		memcpy(bw_val, "\xa4\x00\x00\x0f\x2c\x0f\x2c", 7);
+-		bw_val2 = 0x01;
+-	} else if (c->bandwidth_hz <= 8000000) {
+-		/* IF 4570000 Hz, BW 8000000 Hz */
+-		memcpy(bw_val, "\x8f\x80\x00\x08\xee\x08\xee", 7);
+-		bw_val2 = 0x00;
+-	} else {
+-		ret = -EINVAL;
+-		goto err;
++	switch (c->delivery_system) {
++	case SYS_DVBT:
++	case SYS_DVBT2:
++		switch (c->bandwidth_hz) {
++		case 5000000:
++			bandwidth_vals_ptr = "\xe5\x99\x9a\x1b\xa9\x1b\xa9";
++			bandwidth_val = 0x03;
++			break;
++		case 6000000:
++			bandwidth_vals_ptr = "\xbf\x55\x55\x15\x6b\x15\x6b";
++			bandwidth_val = 0x02;
++			break;
++		case 7000000:
++			bandwidth_vals_ptr = "\xa4\x00\x00\x0f\x2c\x0f\x2c";
++			bandwidth_val = 0x01;
++			break;
++		case 8000000:
++			bandwidth_vals_ptr = "\x8f\x80\x00\x08\xee\x08\xee";
++			bandwidth_val = 0x00;
++			break;
++		default:
++			ret = -EINVAL;
++			goto err;
++		}
++		break;
++	case SYS_DVBC_ANNEX_A:
++		bandwidth_vals_ptr = NULL;
++		bandwidth_val = 0x00;
++		break;
++	default:
++		break;
+ 	}
+ 
+-	/* program tuner */
++	/* Program tuner */
+ 	if (fe->ops.tuner_ops.set_params) {
+ 		ret = fe->ops.tuner_ops.set_params(fe);
+ 		if (ret)
+@@ -91,20 +178,10 @@ static int mn88472_set_frontend(struct dvb_frontend *fe)
+ 			goto err;
+ 
+ 		dev_dbg(&client->dev, "get_if_frequency=%d\n", if_frequency);
+-	}
+-
+-	/* Calculate IF registers ( (1<<24)*IF / Xtal ) */
+-	tmp =  div_u64(if_frequency * (u64)(1<<24) + (dev->xtal / 2),
+-				   dev->xtal);
+-	if_val[0] = ((tmp >> 16) & 0xff);
+-	if_val[1] = ((tmp >>  8) & 0xff);
+-	if_val[2] = ((tmp >>  0) & 0xff);
+-
+-	ret = regmap_write(dev->regmap[2], 0xfb, 0x13);
+-	ret = regmap_write(dev->regmap[2], 0xef, 0x13);
+-	ret = regmap_write(dev->regmap[2], 0xf9, 0x13);
+-	if (ret)
++	} else {
++		ret = -EINVAL;
+ 		goto err;
++	}
+ 
+ 	ret = regmap_write(dev->regmap[2], 0x00, 0x66);
+ 	if (ret)
+@@ -118,157 +195,83 @@ static int mn88472_set_frontend(struct dvb_frontend *fe)
+ 	ret = regmap_write(dev->regmap[2], 0x03, delivery_system_val);
+ 	if (ret)
+ 		goto err;
+-	ret = regmap_write(dev->regmap[2], 0x04, bw_val2);
++	ret = regmap_write(dev->regmap[2], 0x04, bandwidth_val);
+ 	if (ret)
+ 		goto err;
+ 
+-	for (i = 0; i < sizeof(if_val); i++) {
+-		ret = regmap_write(dev->regmap[2], 0x10 + i, if_val[i]);
++	/* IF */
++	utmp = DIV_ROUND_CLOSEST_ULL((u64)if_frequency * 0x1000000, dev->clk);
++	buf[0] = (utmp >> 16) & 0xff;
++	buf[1] = (utmp >>  8) & 0xff;
++	buf[2] = (utmp >>  0) & 0xff;
++	for (i = 0; i < 3; i++) {
++		ret = regmap_write(dev->regmap[2], 0x10 + i, buf[i]);
+ 		if (ret)
+ 			goto err;
+ 	}
+ 
+-	for (i = 0; i < sizeof(bw_val); i++) {
+-		ret = regmap_write(dev->regmap[2], 0x13 + i, bw_val[i]);
+-		if (ret)
+-			goto err;
++	/* Bandwidth */
++	if (bandwidth_vals_ptr) {
++		for (i = 0; i < 7; i++) {
++			ret = regmap_write(dev->regmap[2], 0x13 + i,
++					   bandwidth_vals_ptr[i]);
++			if (ret)
++				goto err;
++		}
+ 	}
+ 
++	ret = regmap_write(dev->regmap[0], 0xb4, reg_bank0_b4_val);
++	if (ret)
++		goto err;
++	ret = regmap_write(dev->regmap[0], 0xcd, reg_bank0_cd_val);
++	if (ret)
++		goto err;
++	ret = regmap_write(dev->regmap[0], 0xd4, reg_bank0_d4_val);
++	if (ret)
++		goto err;
++	ret = regmap_write(dev->regmap[0], 0xd6, reg_bank0_d6_val);
++	if (ret)
++		goto err;
++
+ 	switch (c->delivery_system) {
+ 	case SYS_DVBT:
+ 		ret = regmap_write(dev->regmap[0], 0x07, 0x26);
+-		ret = regmap_write(dev->regmap[0], 0xb0, 0x0a);
+-		ret = regmap_write(dev->regmap[0], 0xb4, 0x00);
+-		ret = regmap_write(dev->regmap[0], 0xcd, 0x1f);
+-		ret = regmap_write(dev->regmap[0], 0xd4, 0x0a);
+-		ret = regmap_write(dev->regmap[0], 0xd6, 0x48);
++		if (ret)
++			goto err;
+ 		ret = regmap_write(dev->regmap[0], 0x00, 0xba);
++		if (ret)
++			goto err;
+ 		ret = regmap_write(dev->regmap[0], 0x01, 0x13);
+ 		if (ret)
+ 			goto err;
+ 		break;
+ 	case SYS_DVBT2:
+ 		ret = regmap_write(dev->regmap[2], 0x2b, 0x13);
++		if (ret)
++			goto err;
+ 		ret = regmap_write(dev->regmap[2], 0x4f, 0x05);
++		if (ret)
++			goto err;
+ 		ret = regmap_write(dev->regmap[1], 0xf6, 0x05);
+-		ret = regmap_write(dev->regmap[0], 0xb0, 0x0a);
+-		ret = regmap_write(dev->regmap[0], 0xb4, 0xf6);
+-		ret = regmap_write(dev->regmap[0], 0xcd, 0x01);
+-		ret = regmap_write(dev->regmap[0], 0xd4, 0x09);
+-		ret = regmap_write(dev->regmap[0], 0xd6, 0x46);
+-		ret = regmap_write(dev->regmap[2], 0x30, 0x80);
+-		ret = regmap_write(dev->regmap[2], 0x32, 0x00);
+ 		if (ret)
+ 			goto err;
+-		break;
+-	case SYS_DVBC_ANNEX_A:
+-		ret = regmap_write(dev->regmap[0], 0xb0, 0x0b);
+-		ret = regmap_write(dev->regmap[0], 0xb4, 0x00);
+-		ret = regmap_write(dev->regmap[0], 0xcd, 0x17);
+-		ret = regmap_write(dev->regmap[0], 0xd4, 0x09);
+-		ret = regmap_write(dev->regmap[0], 0xd6, 0x48);
+-		ret = regmap_write(dev->regmap[1], 0x00, 0xb0);
++		ret = regmap_write(dev->regmap[2], 0x32,
++				(c->stream_id == NO_STREAM_ID_FILTER) ? 0 :
++				c->stream_id );
+ 		if (ret)
+ 			goto err;
+ 		break;
+-	default:
+-		ret = -EINVAL;
+-		goto err;
+-	}
+-
+-	ret = regmap_write(dev->regmap[0], 0x46, 0x00);
+-	ret = regmap_write(dev->regmap[0], 0xae, 0x00);
+-
+-	switch (dev->ts_mode) {
+-	case SERIAL_TS_MODE:
+-		ret = regmap_write(dev->regmap[2], 0x08, 0x1d);
+-		break;
+-	case PARALLEL_TS_MODE:
+-		ret = regmap_write(dev->regmap[2], 0x08, 0x00);
++	case SYS_DVBC_ANNEX_A:
+ 		break;
+ 	default:
+-		dev_dbg(&client->dev, "ts_mode error: %d\n", dev->ts_mode);
+-		ret = -EINVAL;
+-		goto err;
+-	}
+-
+-	switch (dev->ts_clock) {
+-	case VARIABLE_TS_CLOCK:
+-		ret = regmap_write(dev->regmap[0], 0xd9, 0xe3);
+ 		break;
+-	case FIXED_TS_CLOCK:
+-		ret = regmap_write(dev->regmap[0], 0xd9, 0xe1);
+-		break;
+-	default:
+-		dev_dbg(&client->dev, "ts_clock error: %d\n", dev->ts_clock);
+-		ret = -EINVAL;
+-		goto err;
+ 	}
+ 
+-	/* Reset demod */
++	/* Reset FSM */
+ 	ret = regmap_write(dev->regmap[2], 0xf8, 0x9f);
+ 	if (ret)
+ 		goto err;
+ 
+-	dev->delivery_system = c->delivery_system;
+-
+-	return 0;
+-err:
+-	dev_dbg(&client->dev, "failed=%d\n", ret);
+-	return ret;
+-}
+-
+-static int mn88472_read_status(struct dvb_frontend *fe, enum fe_status *status)
+-{
+-	struct i2c_client *client = fe->demodulator_priv;
+-	struct mn88472_dev *dev = i2c_get_clientdata(client);
+-	struct dtv_frontend_properties *c = &fe->dtv_property_cache;
+-	int ret;
+-	unsigned int utmp;
+-	int lock = 0;
+-
+-	*status = 0;
+-
+-	if (!dev->warm) {
+-		ret = -EAGAIN;
+-		goto err;
+-	}
+-
+-	switch (c->delivery_system) {
+-	case SYS_DVBT:
+-		ret = regmap_read(dev->regmap[0], 0x7F, &utmp);
+-		if (ret)
+-			goto err;
+-		if ((utmp & 0xF) >= 0x09)
+-			lock = 1;
+-		break;
+-	case SYS_DVBT2:
+-		ret = regmap_read(dev->regmap[2], 0x92, &utmp);
+-		if (ret)
+-			goto err;
+-		if ((utmp & 0xF) >= 0x07)
+-			*status |= FE_HAS_SIGNAL;
+-		if ((utmp & 0xF) >= 0x0a)
+-			*status |= FE_HAS_CARRIER;
+-		if ((utmp & 0xF) >= 0x0d)
+-			*status |= FE_HAS_VITERBI | FE_HAS_SYNC | FE_HAS_LOCK;
+-		break;
+-	case SYS_DVBC_ANNEX_A:
+-		ret = regmap_read(dev->regmap[1], 0x84, &utmp);
+-		if (ret)
+-			goto err;
+-		if ((utmp & 0xF) >= 0x08)
+-			lock = 1;
+-		break;
+-	default:
+-		ret = -EINVAL;
+-		goto err;
+-	}
+-
+-	if (lock)
+-		*status = FE_HAS_SIGNAL | FE_HAS_CARRIER | FE_HAS_VITERBI |
+-				FE_HAS_SYNC | FE_HAS_LOCK;
+-
+ 	return 0;
+ err:
+ 	dev_dbg(&client->dev, "failed=%d\n", ret);
+@@ -279,93 +282,107 @@ static int mn88472_init(struct dvb_frontend *fe)
+ {
+ 	struct i2c_client *client = fe->demodulator_priv;
+ 	struct mn88472_dev *dev = i2c_get_clientdata(client);
+-	int ret, len, remaining;
+-	const struct firmware *fw = NULL;
+-	u8 *fw_file = MN88472_FIRMWARE;
+-	unsigned int tmp;
++	int ret, len, rem;
++	unsigned int utmp;
++	const struct firmware *firmware;
++	const char *name = MN88472_FIRMWARE;
+ 
+ 	dev_dbg(&client->dev, "\n");
+ 
+-	/* set cold state by default */
+-	dev->warm = false;
+-
+-	/* power on */
++	/* Power up */
+ 	ret = regmap_write(dev->regmap[2], 0x05, 0x00);
+ 	if (ret)
+ 		goto err;
+-
+-	ret = regmap_bulk_write(dev->regmap[2], 0x0b, "\x00\x00", 2);
++	ret = regmap_write(dev->regmap[2], 0x0b, 0x00);
+ 	if (ret)
+ 		goto err;
+-
+-	/* check if firmware is already running */
+-	ret = regmap_read(dev->regmap[0], 0xf5, &tmp);
++	ret = regmap_write(dev->regmap[2], 0x0c, 0x00);
+ 	if (ret)
+ 		goto err;
+ 
+-	if (!(tmp & 0x1)) {
+-		dev_info(&client->dev, "firmware already running\n");
+-		dev->warm = true;
+-		return 0;
+-	}
++	/* Check if firmware is already running */
++	ret = regmap_read(dev->regmap[0], 0xf5, &utmp);
++	if (ret)
++		goto err;
++	if (!(utmp & 0x01))
++		goto warm;
+ 
+-	/* request the firmware, this will block and timeout */
+-	ret = request_firmware(&fw, fw_file, &client->dev);
++	ret = request_firmware(&firmware, name, &client->dev);
+ 	if (ret) {
+-		dev_err(&client->dev, "firmare file '%s' not found\n",
+-				fw_file);
++		dev_err(&client->dev, "firmware file '%s' not found\n", name);
+ 		goto err;
+ 	}
+ 
+-	dev_info(&client->dev, "downloading firmware from file '%s'\n",
+-			fw_file);
++	dev_info(&client->dev, "downloading firmware from file '%s'\n", name);
+ 
+ 	ret = regmap_write(dev->regmap[0], 0xf5, 0x03);
+ 	if (ret)
+-		goto firmware_release;
+-
+-	for (remaining = fw->size; remaining > 0;
+-			remaining -= (dev->i2c_wr_max - 1)) {
+-		len = remaining;
+-		if (len > (dev->i2c_wr_max - 1))
+-			len = dev->i2c_wr_max - 1;
++		goto err_release_firmware;
+ 
++	for (rem = firmware->size; rem > 0; rem -= (dev->i2c_write_max - 1)) {
++		len = min(dev->i2c_write_max - 1, rem);
+ 		ret = regmap_bulk_write(dev->regmap[0], 0xf6,
+-				&fw->data[fw->size - remaining], len);
++					&firmware->data[firmware->size - rem],
++					len);
+ 		if (ret) {
+-			dev_err(&client->dev,
+-					"firmware download failed=%d\n", ret);
+-			goto firmware_release;
++			dev_err(&client->dev, "firmware download failed %d\n",
++				ret);
++			goto err_release_firmware;
+ 		}
+ 	}
+ 
+-	/* parity check of firmware */
+-	ret = regmap_read(dev->regmap[0], 0xf8, &tmp);
+-	if (ret) {
+-		dev_err(&client->dev,
+-				"parity reg read failed=%d\n", ret);
+-		goto firmware_release;
+-	}
+-	if (tmp & 0x10) {
+-		dev_err(&client->dev,
+-				"firmware parity check failed=0x%x\n", tmp);
+-		goto firmware_release;
++	/* Parity check of firmware */
++	ret = regmap_read(dev->regmap[0], 0xf8, &utmp);
++	if (ret)
++		goto err_release_firmware;
++	if (utmp & 0x10) {
++		ret = -EINVAL;
++		dev_err(&client->dev, "firmware did not run\n");
++		goto err_release_firmware;
+ 	}
+-	dev_err(&client->dev, "firmware parity check succeeded=0x%x\n", tmp);
+ 
+ 	ret = regmap_write(dev->regmap[0], 0xf5, 0x00);
+ 	if (ret)
+-		goto firmware_release;
++		goto err_release_firmware;
++
++	release_firmware(firmware);
++warm:
++	/* TS config */
++	switch (dev->ts_mode) {
++	case SERIAL_TS_MODE:
++		utmp = 0x1d;
++		break;
++	case PARALLEL_TS_MODE:
++		utmp = 0x00;
++		break;
++	default:
++		ret = -EINVAL;
++		goto err;
++	}
++	ret = regmap_write(dev->regmap[2], 0x08, utmp);
++	if (ret)
++		goto err;
+ 
+-	release_firmware(fw);
+-	fw = NULL;
++	switch (dev->ts_clk) {
++	case VARIABLE_TS_CLOCK:
++		utmp = 0xe3;
++		break;
++	case FIXED_TS_CLOCK:
++		utmp = 0xe1;
++		break;
++	default:
++		ret = -EINVAL;
++		goto err;
++	}
++	ret = regmap_write(dev->regmap[0], 0xd9, utmp);
++	if (ret)
++		goto err;
+ 
+-	/* warm state */
+-	dev->warm = true;
++	dev->active = true;
+ 
+ 	return 0;
+-firmware_release:
+-	release_firmware(fw);
++err_release_firmware:
++	release_firmware(firmware);
+ err:
+ 	dev_dbg(&client->dev, "failed=%d\n", ret);
+ 	return ret;
+@@ -379,18 +396,17 @@ static int mn88472_sleep(struct dvb_frontend *fe)
+ 
+ 	dev_dbg(&client->dev, "\n");
+ 
+-	/* power off */
++	/* Power down */
++	ret = regmap_write(dev->regmap[2], 0x0c, 0x30);
++	if (ret)
++		goto err;
+ 	ret = regmap_write(dev->regmap[2], 0x0b, 0x30);
+-
+ 	if (ret)
+ 		goto err;
+-
+ 	ret = regmap_write(dev->regmap[2], 0x05, 0x3e);
+ 	if (ret)
+ 		goto err;
+ 
+-	dev->delivery_system = SYS_UNDEFINED;
+-
+ 	return 0;
+ err:
+ 	dev_dbg(&client->dev, "failed=%d\n", ret);
+@@ -434,10 +450,19 @@ static struct dvb_frontend_ops mn88472_ops = {
+ 	.read_status = mn88472_read_status,
+ };
+ 
++static struct dvb_frontend *mn88472_get_dvb_frontend(struct i2c_client *client)
++{
++	struct mn88472_dev *dev = i2c_get_clientdata(client);
++
++	dev_dbg(&client->dev, "\n");
++
++	return &dev->fe;
++}
++
+ static int mn88472_probe(struct i2c_client *client,
+-		const struct i2c_device_id *id)
++			 const struct i2c_device_id *id)
+ {
+-	struct mn88472_config *config = client->dev.platform_data;
++	struct mn88472_config *pdata = client->dev.platform_data;
+ 	struct mn88472_dev *dev;
+ 	int ret;
+ 	unsigned int utmp;
+@@ -448,23 +473,16 @@ static int mn88472_probe(struct i2c_client *client,
+ 
+ 	dev_dbg(&client->dev, "\n");
+ 
+-	/* Caller really need to provide pointer for frontend we create. */
+-	if (config->fe == NULL) {
+-		dev_err(&client->dev, "frontend pointer not defined\n");
+-		ret = -EINVAL;
+-		goto err;
+-	}
+-
+ 	dev = kzalloc(sizeof(*dev), GFP_KERNEL);
+-	if (dev == NULL) {
++	if (!dev) {
+ 		ret = -ENOMEM;
+ 		goto err;
+ 	}
+ 
+-	dev->i2c_wr_max = config->i2c_wr_max;
+-	dev->xtal = config->xtal;
+-	dev->ts_mode = config->ts_mode;
+-	dev->ts_clock = config->ts_clock;
++	dev->i2c_write_max = pdata->i2c_wr_max ? pdata->i2c_wr_max : ~0;
++	dev->clk = pdata->xtal;
++	dev->ts_mode = pdata->ts_mode;
++	dev->ts_clk = pdata->ts_clock;
+ 	dev->client[0] = client;
+ 	dev->regmap[0] = regmap_init_i2c(dev->client[0], &regmap_config);
+ 	if (IS_ERR(dev->regmap[0])) {
+@@ -472,18 +490,28 @@ static int mn88472_probe(struct i2c_client *client,
+ 		goto err_kfree;
+ 	}
+ 
+-	/* check demod answers to I2C */
+-	ret = regmap_read(dev->regmap[0], 0x00, &utmp);
++	/* Check demod answers with correct chip id */
++	ret = regmap_read(dev->regmap[0], 0xff, &utmp);
+ 	if (ret)
+ 		goto err_regmap_0_regmap_exit;
+ 
++	dev_dbg(&client->dev, "chip id=%02x\n", utmp);
++
++	if (utmp != 0x02) {
++		ret = -ENODEV;
++		goto err_regmap_0_regmap_exit;
++	}
++
+ 	/*
+-	 * Chip has three I2C addresses for different register pages. Used
++	 * Chip has three I2C addresses for different register banks. Used
+ 	 * addresses are 0x18, 0x1a and 0x1c. We register two dummy clients,
+-	 * 0x1a and 0x1c, in order to get own I2C client for each register page.
++	 * 0x1a and 0x1c, in order to get own I2C client for each register bank.
++	 *
++	 * Also, register bank 2 do not support sequential I/O. Only single
++	 * register write or read is allowed to that bank.
+ 	 */
+ 	dev->client[1] = i2c_new_dummy(client->adapter, 0x1a);
+-	if (dev->client[1] == NULL) {
++	if (!dev->client[1]) {
+ 		ret = -ENODEV;
+ 		dev_err(&client->dev, "I2C registration failed\n");
+ 		if (ret)
+@@ -497,7 +525,7 @@ static int mn88472_probe(struct i2c_client *client,
+ 	i2c_set_clientdata(dev->client[1], dev);
+ 
+ 	dev->client[2] = i2c_new_dummy(client->adapter, 0x1c);
+-	if (dev->client[2] == NULL) {
++	if (!dev->client[2]) {
+ 		ret = -ENODEV;
+ 		dev_err(&client->dev, "2nd I2C registration failed\n");
+ 		if (ret)
+@@ -510,15 +538,25 @@ static int mn88472_probe(struct i2c_client *client,
+ 	}
+ 	i2c_set_clientdata(dev->client[2], dev);
+ 
+-	/* create dvb_frontend */
++	/* Sleep because chip is active by default */
++	ret = regmap_write(dev->regmap[2], 0x05, 0x3e);
++	if (ret)
++		goto err_regmap_2_regmap_exit;
++
++	/* Create dvb frontend */
+ 	memcpy(&dev->fe.ops, &mn88472_ops, sizeof(struct dvb_frontend_ops));
+ 	dev->fe.demodulator_priv = client;
+-	*config->fe = &dev->fe;
++	*pdata->fe = &dev->fe;
+ 	i2c_set_clientdata(client, dev);
+ 
+-	dev_info(&client->dev, "Panasonic MN88472 successfully attached\n");
+-	return 0;
++	/* Setup callbacks */
++	pdata->get_dvb_frontend = mn88472_get_dvb_frontend;
+ 
++	dev_info(&client->dev, "Panasonic MN88472 successfully identified\n");
++
++	return 0;
++err_regmap_2_regmap_exit:
++	regmap_exit(dev->regmap[2]);
+ err_client_2_i2c_unregister_device:
+ 	i2c_unregister_device(dev->client[2]);
+ err_regmap_1_regmap_exit:
+@@ -561,11 +599,12 @@ MODULE_DEVICE_TABLE(i2c, mn88472_id_table);
+ 
+ static struct i2c_driver mn88472_driver = {
+ 	.driver = {
+-		.name	= "mn88472",
++		.name = "mn88472",
++		.suppress_bind_attrs = true,
+ 	},
+-	.probe		= mn88472_probe,
+-	.remove		= mn88472_remove,
+-	.id_table	= mn88472_id_table,
++	.probe    = mn88472_probe,
++	.remove   = mn88472_remove,
++	.id_table = mn88472_id_table,
+ };
+ 
+ module_i2c_driver(mn88472_driver);
+diff --git a/drivers/staging/media/mn88472/mn88472_priv.h b/drivers/staging/media/mn88472/mn88472_priv.h
+index 1a0de9e..cdf2597 100644
+--- a/drivers/staging/media/mn88472/mn88472_priv.h
++++ b/drivers/staging/media/mn88472/mn88472_priv.h
+@@ -28,12 +28,11 @@ struct mn88472_dev {
+ 	struct i2c_client *client[3];
+ 	struct regmap *regmap[3];
+ 	struct dvb_frontend fe;
+-	u16 i2c_wr_max;
+-	enum fe_delivery_system delivery_system;
+-	bool warm; /* FW running */
+-	u32 xtal;
+-	int ts_mode;
+-	int ts_clock;
++	u16 i2c_write_max;
++	unsigned int clk;
++	unsigned int active:1;
++	unsigned int ts_mode:1;
++	unsigned int ts_clk:1;
+ };
+ 
+ #endif
