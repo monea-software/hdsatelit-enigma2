@@ -1,5 +1,0 @@
-# /etc/ppp/options pe receptorul HD Satelit (pachetul ppp din feedul de extensii; pppd il citeste la fiecare pornire).
-# pppd 2.5 porneste scripturile ip-up/ip-down printr-un descriptor O_PATH (strict-script-checks); pe receptor asta
-# cade (iesirea 99) si scripturile lui HdsVpn (rutarea, DNS-ul) nu mai rulau. Ca la pppd 2.4: scriptul se porneste
-# dupa cale (fisierele sunt ale lui root, 0700, in /var/run/hds-vpn).
-nostrict-script-checks

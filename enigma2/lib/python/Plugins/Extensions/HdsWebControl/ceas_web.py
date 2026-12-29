@@ -21,7 +21,6 @@
 # does not wait for it). The file imports nothing from enigma2 at loading: tests on PC give their module (C).
 
 import time
-import sys
 from Tools.HdsFormatOra import ora12, textOra
 
 def _t(text):
@@ -52,7 +51,6 @@ def stare(C=None, acum=None):
 		"ora_12": ora12(),
 		"ora_utc": int(acum),
 		"fus": C.fusCurent(),
-		"fus_sistem": bool(getattr(C, "fusSistem", lambda: sys.platform == "win32")()),
 		"fusuri": C.fusuri(),
 		# zone by internet (Yes) or chosen by user (No), like the row on the TV
 		"fus_automat": bool(getattr(C, "fusAutomat", lambda: True)()),
@@ -316,8 +314,6 @@ function arata(d){
   if(document.activeElement !== $("ora12")){ umple($("ora12"), d.fus_automat_alegeri || [], d.ora_12 ? "1" : "0"); }
   document.documentElement.setAttribute("data-ora12", d.ora_12 ? "1" : "0");
   if(document.activeElement !== $("fus")){ umple($("fus"), d.fusuri || [], d.fus); }
-  $("fus").disabled = !!d.fus_sistem;
-  $("fusAuto").disabled = !!d.fus_sistem;
   if(document.activeElement !== $("fusAuto")){ umple($("fusAuto"), d.fus_automat_alegeri || [], d.fus_automat ? "1" : "0"); }
   $("fusText").textContent = d.fus_text || "";
   if(document.activeElement !== $("sursa")){ umple($("sursa"), d.surse || [], d.sursa); }

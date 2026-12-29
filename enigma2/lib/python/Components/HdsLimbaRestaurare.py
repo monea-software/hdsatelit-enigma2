@@ -816,7 +816,7 @@ def _asteaptaAlegerea():
 		return False
 
 
-def _activeaza(refa=False):
+def _activeaza():
 	from Components.Language import language
 	try:
 		_politica().restaureazaCatalog()
@@ -828,13 +828,7 @@ def _activeaza(refa=False):
 		# First start: until GREEN the menus are in the language on the wizard's row (country or user). Nothing is saved yet, so
 		# the saved language is the factory English, which appeared after a minute under a wizard in the user's language.
 		return
-	if aleasa in language.lang and (refa or language.getActiveLanguage() != aleasa):
-		if refa:
-			import gettext
-			cale = os.path.abspath(_catalog('/', aleasa))
-			for cheie in list(gettext._translations):
-				if cheie[1] == cale:
-					gettext._translations.pop(cheie, None)
+	if aleasa in language.lang and language.getActiveLanguage() != aleasa:
 		language.activateLanguage(aleasa)
 
 
@@ -1286,11 +1280,6 @@ def textUndeNavigator(rad="/"):
 	return ""
 
 
-def _fara_navigator(rad="/"):
-	"""HD Satelit OS (OSL2812A): its feed has no web browser yet; "Installing the web browser..." announced something that never came."""
-	return os.path.exists(_c(rad, "/etc/hdsatelit-os"))
-
-
 def cereNavigator(session=None, rad="/"):
 	"""User chose "Web navigator" in Applications (TV or web page) and the navigator is missing: it installs from the signed feed,
 	without further questioning (the start announcement and end message are given by _Ceas). Interface thread. Returns None
@@ -1299,8 +1288,6 @@ def cereNavigator(session=None, rad="/"):
 		_SESIUNE[0] = session
 	if not navigatorLipsa(rad):
 		return _t("Navigatorul web este deja instalat.")
-	if _fara_navigator(rad):
-		return _t("Instalarea pachetelor nu este disponibilă în această imagine.")
 	if navigatorDinCompletari(rad):
 		from Components import HdsCompletariAutomate
 		if not HdsCompletariAutomate.stickBun(rad):
@@ -1335,7 +1322,7 @@ def navigatorAutomat(rad="/", grabeste=False):
 	Called at interface boot and at every inserted stick. The start announcement and end message are given by _Ceas, as with the
 	user request. True when installation was requested."""
 	try:
-		if os.path.exists(_c(rad, "/etc/enigma2/hds-navigator-scos")) or _fara_navigator(rad):
+		if os.path.exists(_c(rad, "/etc/enigma2/hds-navigator-scos")):
 			return False
 		if not navigatorLipsa(rad) or _CERERI["navigator"] or set(NAVIGATOR) & _FINALE:
 			return False

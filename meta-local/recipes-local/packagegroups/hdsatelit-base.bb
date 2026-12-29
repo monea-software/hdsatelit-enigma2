@@ -283,16 +283,6 @@ RRECOMMENDS:${PN}:remove:hdsnandmica = "hdsatelit-zerotier"
 RRECOMMENDS:${PN} += "${@'hdsatelit-tailscale' if d.getVar('TARGET_ARCH') in ('arm', 'aarch64', 'mipsel') else ''}"
 RRECOMMENDS:${PN}:remove:hdsflashmic = "hdsatelit-tailscale"
 
-# PCP1312A 15.12: rt8188fu e driver extern pentru nucleele 4.x ale receptoarelor si nu se compileaza pe nucleul 6.18 al lui HD Satelit OS;
-# acolo RTL8188FU merge prin rtl8xxxu din nucleu (retea-pc.cfg) cu firmware-ul din linux-firmware (NOTA 13:00: Wi-Fi USB ramane)
-RDEPENDS:${PN}:remove:hdspc = "rt8188fu firmware-rt8188fu"
-# PCL2412A 24.12.2026: the browser draws on the framebuffer that fbClass of a receiver gives it; with SDL there is none, so it opened and nothing was seen.
-# Without it the menu hides it, as on the receivers without a browser. FOR 0.8.3: a browser that draws in the window (HD Satelit Linux and Windows too)
-RRECOMMENDS:${PN}:remove:hdspc = "hds-navigator"
-# PCL2412A 24.12.2026: the outputs of a receiver's board; on a computer the player picked them and nothing was played
-RDEPENDS:${PN}:remove:hdspc = "gstreamer1.0-plugin-dvbmediasink"
-RDEPENDS:${PN}:append:hdspc = " kernel-module-rtl8xxxu kernel-module-rtw88-8821cu kernel-module-rtw88-8822bu kernel-module-rtw88-8822cu kernel-module-rtl8192cu kernel-module-mt7601u kernel-module-rt2800usb kernel-module-ath9k-htc linux-firmware-rtl8188 linux-firmware-rtl8192 linux-firmware-rtl8821 linux-firmware-rtl8822 linux-firmware-mt7601u linux-firmware-ralink linux-firmware-ath9k"
-
 # PUB2112A (22.12.2026): what enigma2-hdsatelit already brings, asked for here too. In the update 0.8.0 -> 0.8.2 it is installed before them
 # and this package is the last one. Internet lost in between: opkg follows the recommendations of a package only when it installs it, so
 # the update taken up again from the menu ended without YouTube, the file manager and the other parts split from the interface, and

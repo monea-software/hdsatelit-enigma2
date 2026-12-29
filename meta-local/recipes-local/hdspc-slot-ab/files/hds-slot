@@ -17,22 +17,6 @@ ENT=$ESP/loader/entries
 CMDL=${HDS_CMDLINE:-/proc/cmdline}
 MODEL=${HDS_MODEL_FISIER:-/etc/hdsatelit-model}
 OPT_COMUNE="rootwait console=tty0 quiet loglevel=3 vt.global_cursor_default=0"
-# PCP1312A 15.12: pe discul instalat (hds-instaleaza) radacinile se dau dupa PARTUUID in /etc/hds-slot.conf (ROOT_A=, ROOT_B=), ca un stick
-# HD Satelit OS lasat in calculator (aceleasi etichete) sa nu fie luat in locul discului; fara fisier: LABEL=HDSROOTA/B, ca pana acum
-ROOT_A=LABEL=HDSROOTA; ROOT_B=LABEL=HDSROOTB
-[ -f "${HDS_SLOT_CONF:-/etc/hds-slot.conf}" ] && . "${HDS_SLOT_CONF:-/etc/hds-slot.conf}"
-# PCP1312A 16.12: fara fisier (stickul): radacinile dupa PARTUUID, de pe ACELASI disc cu radacina pornita acum; cu LABEL/PARTLABEL un disc
-# cu HD Satelit OS instalat (aceleasi etichete) era luat in locul stickului (proba QEMU 16.12: stickul pornit cu radacina discului)
-if [ ! -f "${HDS_SLOT_CONF:-/etc/hds-slot.conf}" ] && [ -z "${HDS_SLOT_FARA_DISC:-}" ]; then
-	_r=$(findmnt -n -o SOURCE / 2>/dev/null); _d=$(lsblk -no PKNAME "$_r" 2>/dev/null | head -1)
-	if [ -n "$_d" ]; then
-		_a=$(lsblk -rno PARTLABEL,PARTUUID "/dev/$_d" 2>/dev/null | awk '$1=="HDSROOTA"{print $2; exit}')
-		_b=$(lsblk -rno PARTLABEL,PARTUUID "/dev/$_d" 2>/dev/null | awk '$1=="HDSROOTB"{print $2; exit}')
-		[ -n "$_a" ] && ROOT_A=PARTUUID=$_a
-		[ -n "$_b" ] && ROOT_B=PARTUUID=$_b
-	fi
-fi
-radacina() { [ "$1" = a ] && echo "$ROOT_A" || echo "$ROOT_B"; }
 upper() { echo "$1" | tr 'a-z' 'A-Z'; }
 altul() { [ "$1" = a ] && echo b || echo a; }
 curent() {
@@ -42,14 +26,11 @@ curent() {
 			hds.slot=a|hds.slot=b) echo "${t#hds.slot=}"; return ;;
 			root=LABEL=HDSROOTA|root=PARTLABEL=HDSROOTA) echo a; return ;;
 			root=LABEL=HDSROOTB|root=PARTLABEL=HDSROOTB) echo b; return ;;
-			"root=$ROOT_A") echo a; return ;;
-			"root=$ROOT_B") echo b; return ;;
 		esac
 	done
 	echo a
 }
-# PCP1312A 15.12: pe HD Satelit OS nu exista /etc/hdsatelit-model (fara paza de model pe PC): versiunea din /etc/image-version
-versiune_acum() { { sed -n 's/^version=//p' "$MODEL" 2>/dev/null; sed -n 's/^imageversion=//p' /etc/image-version 2>/dev/null; } | head -1; }
+versiune_acum() { sed -n 's/^version=//p' "$MODEL" 2>/dev/null | head -1; }
 uefi() { [ -d "$ENT" ] || [ -f "$ESP/loader/loader.conf" ]; }
 # fisierul intrarii unui slot (cu orice contor): hds-a.conf, hds-a+3.conf, hds-a+2-1.conf
 fisier_slot() { ls -1 "$ENT"/hds-$1.conf "$ENT"/hds-$1+*.conf 2>/dev/null | head -1; }
@@ -59,7 +40,7 @@ scrie_intrare() { # slot versiune cheie-sortare fisier
 		echo "sort-key $3"
 		echo "version $2"
 		echo "linux /hds-$1/bzImage"
-		echo "options root=$(radacina "$1") $OPT_COMUNE hds.slot=$1"
+		echo "options root=LABEL=HDSROOT$(upper "$1") $OPT_COMUNE hds.slot=$1"
 	} > "$4.nou" && mv "$4.nou" "$4"
 }
 init() {
@@ -105,7 +86,7 @@ prove() { # SLOT VERSIUNE NUCLEU: pregateste slotul pentru o incercare (nucleul 
 		C=$ESP/syslinux.cfg; [ -f "$C" ] || C=$ESP/extlinux/extlinux.conf
 		[ -f "$C" ] || { echo "nu gasesc syslinux.cfg pe $ESP" >&2; return 1; }
 		sed -i "/^LABEL hds-$s\$/,/^\$/d" "$C"
-		printf '\nLABEL hds-%s\n\tKERNEL /hds-%s/bzImage\n\tAPPEND root=%s %s hds.slot=%s\n\n' "$s" "$s" "$(radacina "$s")" "$OPT_COMUNE" "$s" >> "$C"
+		printf '\nLABEL hds-%s\n\tKERNEL /hds-%s/bzImage\n\tAPPEND root=LABEL=HDSROOT%s %s hds.slot=%s\n\n' "$s" "$s" "$(upper "$s")" "$OPT_COMUNE" "$s" >> "$C"
 		: > "$ESP/hds-proba-$s"
 		if [ "${HDS_DRY:-0}" = 1 ]; then echo "syslinux --once=hds-$s ${HDS_SYSLINUX_DEV:-?}"
 		elif [ -n "$HDS_SYSLINUX_DEV" ]; then syslinux --once="hds-$s" "$HDS_SYSLINUX_DEV" || return 1

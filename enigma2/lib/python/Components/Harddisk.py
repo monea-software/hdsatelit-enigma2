@@ -2841,10 +2841,6 @@ class HarddiskManager:
 
 	def mountIfNeeded(self, device, quiet = False, mountedOnly = False):
 		self.mount_timers.pop(device, None)
-		# On PC only the boot scripts and explicit user actions may mount disks.
-		if path.exists("/etc/hdsatelit-os"):
-			self.pending.pop(device, None)
-			return
 		p = self.pending.get(device)
 		if p is None or device in self.busy or device in self.mount_timeouts:
 			return

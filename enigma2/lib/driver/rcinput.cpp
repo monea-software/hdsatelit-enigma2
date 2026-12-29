@@ -27,8 +27,6 @@
 #include <lib/driver/input_fake.h>
 #include <lib/driver/rcmapper.h>
 
-bool eRCDeviceInputDev::s_windowKeyboards = false;
-
 void eRCDeviceInputDev::handleCode(long rccode)
 {
 	struct input_event *ev = (struct input_event *)rccode;
@@ -62,17 +60,6 @@ void eRCDeviceInputDev::handleCode(long rccode)
 		return;
 	}
 	if (ev->type!=EV_KEY)
-		return;
-
-	/*
-	 * HD Satelit OS (OSL2812A, 28.12.2026): with the SDL window the same keyboard came twice, from here and from SDL (DirectFB reads
-	 * /dev/input too): one press of Down moved two rows, OK opened a menu and also its first entry. SDL has the keys of the PC
-	 * (rcsdl.cpp, the list in hdsentrari.h) and the text in the layout of the person, and it sees a keyboard plugged in later, so a
-	 * keyboard belongs to it. Remote controls, the power button and mice are taken for themselves (EVIOCGRAB) and stay here, like a
-	 * keyboard associated as a remote control, its associated keys, and the capture of the "Remote controls" screen.
-	 */
-	if (iskeyboard && s_windowKeyboards && !(mapper && (mapper->isRemote(id) || mapper->isMapped(id, ev->code) ||
-		mapper->getCaptureMode() != eRCMapper::captureOff)))
 		return;
 
 	masoaraTasta(ev);

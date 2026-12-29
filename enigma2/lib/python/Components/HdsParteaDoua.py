@@ -706,6 +706,7 @@ def instaleaza(fisiere, radacina=None, intrari=None, configurare=None):
 	argv.remove("--noaction")
 	cod, iesire = _ruleaza(argv, 3600)
 	A = _actualizari()
+	A.P.pe_disc(radacina)        # COR2412A: this opkg writes only the list on the stick, never the one of the receiver
 	status = os.path.join(_cale(radacina, _relMontare(conf)), "var/lib/opkg/status")
 	inst = {s.get("package"): s.get("version") for s in A.P.citeste_strofe(status)
 		if "installed" in s.get("status", "").split()}
