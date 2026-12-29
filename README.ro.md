@@ -52,7 +52,7 @@ De aici încolo, pagina e despre codul sursă: ce e în acest depozit și cum se
 | `pc/` | numai la etichetele programelor pentru calculator: cum se construiesc și componentele lor de la alții |
 
 Sunt fișierele din care s-a construit versiunea 0.8.2. Arborele git al dosarului `enigma2/` este
-`99548bdff9f4097304e272a75254eb500e511d1e`, același cu cel construit (`git rev-parse HEAD:enigma2`).
+`623de93723a0ac5492315622a0a1778b102dabfd`, același cu cel construit (`git rev-parse HEAD:enigma2`).
 Fiecare construcție publicată are eticheta ei. Tabelul [Published models and variants](README.md#published-models-and-variants),
 de la sfârșitul paginii în engleză, spune ce etichetă are fiecare model: ca să construiești unul, pornești de la
 eticheta lui și de la README-ul de acolo.
@@ -111,7 +111,7 @@ navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-22 19:58:41 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2026-12-24 23:41:51 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` adaugă și fișierele pe care `.gitignore` din cod le-ar sări; `git config` e numai pentru `git commit` pe un
@@ -151,7 +151,7 @@ Componentele HD Satelit `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsat
 23.10.2026). În rețetele versiunii 0.8.2 scrie încă `LICENSE = "CLOSED"`; se corectează în versiunea următoare.
 Tot așa, nota din [enigma2/README.md](enigma2/README.md) după care skinul HDSatelit e „declarat deocamdată închis” nu
 mai e valabilă: skinul, din `skin/` și din `enigma2/HDSatelit/`, e sub GPLv2.
-Fișierele închise aduse de `ssv6051-firmware` și `hk1rboxr1-ddr` sunt ale fabricanților cipurilor. Nu sunt sub GPLv2: se
+Fișierele închise aduse de `hk1rboxr1-ddr` sunt ale fabricanților cipurilor. Nu sunt sub GPLv2: se
 folosesc așa cum sunt, fără cod sursă.
 
 „Enigma” și „Dreambox” sunt mărci ale Dream Property GmbH. HD Satelit e un proiect independent, fără legătură cu

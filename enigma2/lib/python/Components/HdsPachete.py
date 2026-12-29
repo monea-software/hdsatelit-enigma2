@@ -847,16 +847,20 @@ def citeste_configurarea(radacina='/'):
 	return c
 
 
+def _verifica_cale(cale):
+	if not isinstance(cale, str) or not cale.startswith('/') or '\\' in cale or '\x00' in cale:
+		raise ValueError('cale inventar invalida')
+	if '..' in cale.split('/') or re.search(r'[\x00-\x1f]', cale):
+		raise ValueError('traversare inventar')
+
+
 def cale_manifest(radacina, cale, legaturi=True):
 	"""POSIX resolution in the virtual root, including absolute link targets.
 
 	Does not use the host's realpath for an absolute link from offline root.
 	Metadata is requested without links; inventory can follow receiver links.
 	"""
-	if not isinstance(cale, str) or not cale.startswith('/') or '\\' in cale or '\x00' in cale:
-		raise ValueError('cale inventar invalida')
-	if '..' in cale.split('/') or any(ord(c) < 32 for c in cale):
-		raise ValueError('traversare inventar')
+	_verifica_cale(cale)
 	root = os.path.realpath(radacina or '/')
 	rest, parti, salturi = cale.split('/'), [], 0
 	while rest:
@@ -884,6 +888,9 @@ def cale_manifest(radacina, cale, legaturi=True):
 		else:
 			parti.append(p)
 	return os.path.join(root, *parti), '/' + posixpath.join(*parti) if parti else '/'
+
+
+_MOD_FISIER = re.compile(r'0?10[0-7]{4}\Z')      # S_IFREG in octal, as opkg writes the mode of a file
 
 
 def pregatire_manifeste(radacina, conf):
@@ -920,11 +927,27 @@ def pregatire_manifeste(radacina, conf):
 	def in_temporare(real):
 		return any(real == b or real.startswith(b.rstrip('/') + '/') for b in baze)
 
+	# CNF2312B: ~22.000 rows on a receiver, and each asked the disk ~12 times before every opkg command (as in OPK1 and TMS1 before).
+	# A row with the mode of a file cannot be a folder to take out, and the folders repeat.
+	dosare = {}
+
+	def loc(p):
+		"""(place of the row itself, its place with the links followed, the latter in the root of the receiver)"""
+		parent, _, ultim = p.rstrip('/').rpartition('/')
+		if parent not in dosare:
+			dosare[parent] = cale_manifest(radacina, parent or '/')
+		baza, real = dosare[parent]
+		lexical = os.path.join(baza, ultim)
+		if ultim in ('', '.') or os.path.islink(lexical):
+			return (lexical,) + cale_manifest(radacina, p)
+		return lexical, lexical, real.rstrip('/') + '/' + ultim
+
 	liste, proprietari = {}, {}
 	for n in nume:
 		if not n.endswith('.list') or not nume_valid(n[:-5]):
 			continue
-		cale, _ = cale_manifest(radacina, conf.info_dir.rstrip('/') + '/' + n, False)
+		_cedeaza()
+		cale = os.path.join(info, n)
 		st = os.lstat(cale)
 		if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
 			raise ValueError('lista instalata nesigura')
@@ -948,7 +971,11 @@ def pregatire_manifeste(radacina, conf):
 				# directories and do not remove them from the package inventory.
 				randuri.append((rand, None, False))
 				continue
-			local, real = cale_manifest(radacina, p)
+			_verifica_cale(p)
+			if len(parti) == 2 and _MOD_FISIER.match(parti[1]):
+				randuri.append((rand, None, False))
+				continue
+			lexical, local, real = loc(p)
 			alias = posixpath.normpath('/' + p.lstrip('/')) in aliasuri
 			director = os.path.isdir(local)
 			# Ipkg can restore /tmp after this scan, just before opkg runs.
@@ -966,8 +993,6 @@ def pregatire_manifeste(radacina, conf):
 				except ValueError:
 					director = False  # Preserve unknown records byte for byte.
 			# Keep package-owned links even when their targets are directories.
-			parent, _, ultim = p.rstrip('/').rpartition('/')
-			lexical = os.path.join(cale_manifest(radacina, parent or '/')[0], ultim)
 			if os.path.islink(lexical) and not alias:
 				director = False
 			randuri.append((rand, real, director))
@@ -1042,6 +1067,10 @@ class _InventarSchimbat(OSError):
 	pass
 
 
+class _CitireInvalidata(OSError):
+	pass
+
+
 def _semnatura_strofe(cale):
 	"""Verification on worker: stat alone does not identify a rewrite of the same size.
 	Binary streaming read avoids reparsing and does not keep a second copy of the index.
@@ -1098,12 +1127,12 @@ def _date_stabile(cale, fel, parseaza, erori='replace'):
 			return None, []
 		with _zavor_indici:
 			if generatie != _generatie_strofe:
-				raise OSError('Inventarul opkg a fost invalidat in timpul citirii')
+				raise _CitireInvalidata('Inventarul opkg a fost invalidat in timpul citirii')
 			vechi = _date_indici.get(cheie)
 		if vechi is not None and vechi[1] == inainte:
 			with _zavor_indici:
 				if generatie != _generatie_strofe:
-					raise OSError('Inventarul opkg a fost invalidat in timpul citirii')
+					raise _CitireInvalidata('Inventarul opkg a fost invalidat in timpul citirii')
 				if _date_indici.get(cheie) is vechi:
 					_date_indici.move_to_end(cheie)
 				return inainte, vechi[2]
@@ -1120,7 +1149,7 @@ def _date_stabile(cale, fel, parseaza, erori='replace'):
 		del continut
 		date = parseaza(text)
 		if generatie != _generatie_strofe:
-			raise OSError('Inventarul opkg a fost invalidat in timpul citirii')
+			raise _CitireInvalidata('Inventarul opkg a fost invalidat in timpul citirii')
 		try:
 			dupa = _semnatura_strofe(cale)
 		except _InventarSchimbat:
@@ -1128,7 +1157,7 @@ def _date_stabile(cale, fel, parseaza, erori='replace'):
 		if inainte == dupa:
 			with _zavor_indici:
 				if generatie != _generatie_strofe:
-					raise OSError('Inventarul opkg a fost invalidat in timpul citirii')
+					raise _CitireInvalidata('Inventarul opkg a fost invalidat in timpul citirii')
 				# Parsed dicts and strings occupy more than the text on disk.
 				cost = max(1024, len(text) * 8)
 				if cost <= _MARIME_INDICI:
@@ -1140,8 +1169,19 @@ def _date_stabile(cale, fel, parseaza, erori='replace'):
 	raise OSError('Package inventory changed during reading')
 
 
-def _strofe_stabile(cale):
-	semn, date = _date_stabile(cale, 'strofe', strofe_din_text)
+def _date_acum(cale, fel, parseaza, erori='replace'):
+	"""CNF2312B: a command that starts meanwhile (another opkg which waited for the lock) only means one more read. Taken for an empty
+	file, it made a good installation 'not installed', and a package that stayed 'removed'."""
+	for _incercare in range(4):
+		try:
+			return _date_stabile(cale, fel, parseaza, erori)
+		except _CitireInvalidata:
+			pass
+	return _date_stabile(cale, fel, parseaza, erori)
+
+
+def _strofe_stabile(cale, citeste=_date_stabile):
+	semn, date = citeste(cale, 'strofe', strofe_din_text)
 	# PLG1512A: signature of the last successful read of each thread (HdsPachete.incarca takes it for Catalog.amprente_liste)
 	if len(_ultime_semne) > 256:
 		_ultime_semne.clear()
@@ -1151,7 +1191,7 @@ def _strofe_stabile(cale):
 
 def randuri_lista(cale):
 	"""Verified opkg list, including in-place/replace, without reparsing on reopening."""
-	return list(_date_stabile(cale, 'lista', str.splitlines, 'surrogateescape')[1])
+	return list(_date_acum(cale, 'lista', str.splitlines, 'surrogateescape')[1])
 
 
 def _cai_inventar(conf):
@@ -1255,7 +1295,7 @@ def citeste_strofe(cale):
 		if pregatit is not None:
 			# Callers have always owned their result, including the dictionaries.
 			return [dict(s) for s in pregatit[1]]
-		return _strofe_stabile(cale)[1]
+		return _strofe_stabile(cale, _date_acum)[1]
 	except OSError:
 		return []
 

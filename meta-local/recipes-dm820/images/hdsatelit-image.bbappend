@@ -3,7 +3,7 @@
 # BSP: OE-Alliance 87fb811889, meta-dream/conf/machine/dm820.conf,
 # recipes-linux/linux-dreambox_3.4.bb. Modulele producatorului raman nemodificate.
 IMAGE_INSTALL:append:dm820 = " dreambox-dvb-modules-dm820-lcd tpmd libvc5dream libv3ddriver"
-HDS_VENDOR_PACHETE_INCHISE[dm820] = "dreambox-dvb-modules-dm820 dreambox-dvb-modules-dm820-lcd dreambox-dvb-modules-dm820-stb-core dreambox-secondstage-dm820 fastboot flash-scripts libvc5dream libv3ddriver tpmd"
+HDS_VENDOR_PACHETE_INCHISE[dm820] = "dreambox-dvb-modules-dm820 dreambox-dvb-modules-dm820-lcd dreambox-dvb-modules-dm820-stb-core dreambox-secondstage-dm820 flash-scripts libvc5dream libv3ddriver tpmd"
 
 # MOD2212A (22.12.2026, coordinator's rule: never on the boot partitions): the BSP puts dreambox-secondstage.postinst in the archive, and the Rescue Mode
 # runs it after unpacking: it writes the second loader (flash-ssbl). The Rescue Mode runs each script only if it is there (github oe-mirrors/recovery
