@@ -66,3 +66,11 @@ python hds_gtxcombo_muta_arhiva() {
     deploy.mkdir(parents=True, exist_ok=True)
     target.replace(deploy / target.name)
 }
+# VAL2712A (29.12.2026): the USB image of GTX Combo keeps the installer for the internal memory, the whole system, on a boot partition of 412 MiB that must have 144 MiB
+# free for the copies of the receiver (gtxcombo-images.bbclass). With deflate it did not fit and the build fell at its last step; with LZMA it does, nothing left out.
+HDS_GTX_ARHIVA := "${THISDIR}/files/hds-gtx-arhiva.py"
+do_gtx_images[file-checksums] += "${HDS_GTX_ARHIVA}:True"
+gtx_image_usb_emmc:prepend() {
+    ${PYTHON} -I ${HDS_GTX_ARHIVA} openatv-gtxcombo-emmc-install.zip "$disk" > hds-gtx-arhiva.txt || bbfatal "GTX Combo: the installer could not be packed again"
+    bbplain "GTX Combo: $(cat hds-gtx-arhiva.txt)"
+}

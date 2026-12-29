@@ -10,14 +10,6 @@ HDS_DM800SEV2_PROFILE := "${THISDIR}/../../recipes-local/images/hdsatelit-modele
 # se instaleaza automat din feed; romana, engleza si BSP raman in NFI.
 HDS_COMPLETARI_IN_IMAGINE:dm800sev2 = "0"
 BAD_RECOMMENDATIONS:append:dm800sev2 = " hds-navigator"
-# VAL2412A (26.12.2026): the NFI of 0.8.2 was 1.7 MiB over the web budget. The device database of eudev takes 4.5 MiB there, almost all of it the names of
-# makers (20-*.hwdb: PCI, OUI, USB). Those go out before the intercept that makes hwdb.bin, so it holds only the rows that do something (the extra keys of
-# USB keyboards, mice, remotes, sensors): 0.15 MiB. The package is not on the stick list: its postinst would write 11 MB in the internal memory.
-ROOTFS_POSTINSTALL_COMMAND:append:dm800sev2 = " hds_dm800sev2_hwdb"
-hds_dm800sev2_hwdb() {
-    [ -f ${IMAGE_ROOTFS}${sysconfdir}/udev/hwdb.d/60-keyboard.hwdb ] || bbfatal "DM800SE V2: hwdb.d is not where it was"
-    rm -f ${IMAGE_ROOTFS}${sysconfdir}/udev/hwdb.d/20-*.hwdb
-}
 MKUBIFS_ARGS:dm800sev2 = "-m 2048 -e 124KiB -c 3320 -x zlib -F"
 
 HDS_DM800SEV2_PYTHON := "${THISDIR}/../../files/hds-dm800sev2-python.py"

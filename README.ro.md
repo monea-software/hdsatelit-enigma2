@@ -64,12 +64,12 @@ Pe Linux, Ubuntu 24.04 (sau un container cu el), cu pachetele de la sfârșitul 
 `u57`, numele imaginii `viper4kv20`; la pasul 2 scrie cum alegi alt receptor. Memoria:
 navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
 
-1. Mediul de construire OE-Alliance, ramura `6.0`, la comiterea folosită:
+1. Mediul de construire OE-Alliance, ramura `HEAD`, la comiterea folosită:
 
    ```
-   git clone -b 6.0 https://github.com/oe-alliance/build-enviroment.git
+   git clone -b HEAD https://github.com/oe-alliance/build-enviroment.git
    cd build-enviroment
-   git checkout 1535ababccf743f9936117cee074ce1863fc829f
+   git checkout 3244d7253f2d5d6500c4131489e80828374d5bb0
    git submodule update --init --recursive
    ```
 
@@ -78,7 +78,7 @@ navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
    | Submodulul | Comiterea |
    |---|---|
    | `bitbake` | `1763256342ae4d7f8028e8222400c6fc8c24d4a3` |
-   | `meta-oe-alliance` | `87fb81188909919291203c000561328eff2468ef` |
+   | `meta-oe-alliance` | `4594621feb72df904b72ebd3ca40eb773a0e21c6` |
    | `meta-openembedded` | `533d0a63ac2a38e77746e32458e09461f12737b6` |
    | `meta-qt5.15` | `1da7e2dd0b88ad95e4e3bab84d765d4f7efdb6e9` |
    | `openembedded-core` | `ae5cafacec8e99c5a27fa5b3b378eefc595910ef` |

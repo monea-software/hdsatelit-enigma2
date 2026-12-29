@@ -64,12 +64,12 @@ On Linux, Ubuntu 24.04 (or a container running it), with the packages listed at 
 machine `u57`, image name `viper4kv20`; step 2 says how to choose another receiver. Memory:
 the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
 
-1. The OE-Alliance build environment, branch `6.0`, at the commit that was used:
+1. The OE-Alliance build environment, branch `HEAD`, at the commit that was used:
 
    ```
-   git clone -b 6.0 https://github.com/oe-alliance/build-enviroment.git
+   git clone -b HEAD https://github.com/oe-alliance/build-enviroment.git
    cd build-enviroment
-   git checkout 1535ababccf743f9936117cee074ce1863fc829f
+   git checkout 3244d7253f2d5d6500c4131489e80828374d5bb0
    git submodule update --init --recursive
    ```
 
@@ -78,7 +78,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    | Submodule | Commit |
    |---|---|
    | `bitbake` | `1763256342ae4d7f8028e8222400c6fc8c24d4a3` |
-   | `meta-oe-alliance` | `87fb81188909919291203c000561328eff2468ef` |
+   | `meta-oe-alliance` | `4594621feb72df904b72ebd3ca40eb773a0e21c6` |
    | `meta-openembedded` | `533d0a63ac2a38e77746e32458e09461f12737b6` |
    | `meta-qt5.15` | `1da7e2dd0b88ad95e4e3bab84d765d4f7efdb6e9` |
    | `openembedded-core` | `ae5cafacec8e99c5a27fa5b3b378eefc595910ef` |
@@ -207,6 +207,7 @@ contact@hdsatelit.com
 | `gi11000` | `gi11000` | `v0.8.2-gi11000` | `90f38edf1eb7` | `34546d6c3dc9` |
 | `gis8120` | `gis8120` | `v0.8.2-amikoalien` | `90f38edf1eb7` | `c785eb1b8e10` |
 | `gtcombo` | `gtcombo` | `v0.8.2-gtcombo-r2` | `c90c7a7051ce` | `b7bfce284605` |
+| `gtxcombo` | `gtxcombo` | `v0.8.2-gtxcombo` | `90f38edf1eb7` | `606168eedb77` |
 | `h17` | `h17` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `h7` | `h7` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `h8` | `h8` | `v0.8.2-viper4kv20-r2` | `9f291fee2986` | `b69c082661d7` |
@@ -289,7 +290,7 @@ contact@hdsatelit.com
 | Directory | Git tree |
 |---|---|
 | `enigma2` | `623de93723a0ac5492315622a0a1778b102dabfd` |
-| `meta-local` | `9e5e711cceb57e1000c65cf945cb50a581eadd44` |
+| `meta-local` | `629290e754d861f0158b01d2394834fc083caaa8` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
