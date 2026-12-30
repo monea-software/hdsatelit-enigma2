@@ -998,6 +998,7 @@ def semn_alegere_modul(rel):
 # /etc/enigma2/hds-dvbi-independent-picon: 266 MB, 2933 of pictures) rebuilds itself and is not a setting. With it in the
 # backup, settings.tar.gz exceeded MAX_ARHIVA, the backup failed, and "New image from internet" stopped every time (T_FARA_COPIE).
 DOSARE_MEMORIE_SIGLE = ("hds-dvbi-independent-picon",)
+SIGLE_IN_COPIE = tuple("etc/enigma2/%s/" % x for x in DOSARE_MEMORIE_SIGLE)          # older copies still have them
 # Any other large logo or cache folder in etc/enigma2, of another plugin (_large_memories): over PRAG_MEMORIE_MARE
 # and with the memory name or almost only pictures. The one with "cache" in the name is always skipped (it rebuilds); logos
 # (picon, logo, pictures) are skipped only when, with them, the backup would exceed its limits (i.e., it would fail anyway),
@@ -2207,8 +2208,27 @@ def _ipk_refacut(rad, nume, dosar_tmp):
 			membri.append((rel, cale, st))
 		if not any(stat.S_ISREG(st.st_mode) for _r, _c2, st in membri) or total > MAX_IPK_REFACUT:
 			return None
-		os.makedirs(dosar_tmp, exist_ok=True)
 		cale_ipk = os.path.join(dosar_tmp, "%s_%s_%s.ipk" % (nume, versiune, d["Architecture"]))
+		return _scrie_ipk(rad, nume, cale_ipk, membri, control)
+	except Exception as eroare:
+		return _fara_ipk(nume, cale_ipk, eroare)
+
+
+def _fara_ipk(nume, cale_ipk, eroare):
+	_jurnal("pachetul extensiei %s nu s-a putut reface: %s" % (nume, eroare.__class__.__name__))
+	for cale in (cale_ipk, (cale_ipk or "") + ".date"):
+		if cale:
+			try:
+				os.remove(cale)
+			except OSError:
+				pass
+	return None
+
+
+def _scrie_ipk(rad, nume, cale_ipk, membri, control):
+	"""The .ipk itself: membri = [(path in the package, path on disk, lstat)]; the scripts and conffiles are those opkg keeps for `nume`."""
+	try:
+		os.makedirs(os.path.dirname(cale_ipk), exist_ok=True)
 		cale_date = cale_ipk + ".date"
 		with open(cale_date, "wb") as f:
 			with tarfile.open(fileobj=f, mode="w:gz", format=tarfile.GNU_FORMAT, compresslevel=6) as tf:
@@ -2253,14 +2273,84 @@ def _ipk_refacut(rad, nume, dosar_tmp):
 			os.path.getsize(cale_ipk) // 1024))
 		return cale_ipk
 	except Exception as eroare:
-		_jurnal("pachetul extensiei %s nu s-a putut reface: %s" % (nume, eroare.__class__.__name__))
-		for cale in (cale_ipk, (cale_ipk or "") + ".date"):
-			if cale:
-				try:
-					os.remove(cale)
-				except OSError:
-					pass
-		return None
+		return _fara_ipk(nume, cale_ipk, eroare)
+
+
+DOSARE_EXTENSII = ("Extensions", "SystemPlugins")
+
+
+def dosare_fara_pachet(rad=None):
+	"""REP2612P (AS1892): {package name: folder} of the extensions put on the receiver without opkg (an archive of the author, an install script, FTP).
+	They were in no list, so a new image lost them without a word: 15 folders at once. Not those of the image, not a link (an extension moved to a
+	card), not an access module. The name is the one a package of that extension usually has, so that a later one from a feed goes over it."""
+	rad = rad or "/"
+	baza = "usr/lib/enigma2/python/Plugins"
+	gasite = {}
+	for fel in DOSARE_EXTENSII:
+		try:
+			nume = sorted(os.listdir(_c(rad, "%s/%s" % (baza, fel))))
+		except OSError:
+			continue
+		for n in nume:
+			cale = _c(rad, "%s/%s/%s" % (baza, fel, n))
+			if not re.match(r"^[A-Za-z0-9_.+-]+$", n) or os.path.islink(cale) or _nume_de_modul(n) or \
+					not any(os.path.isfile(os.path.join(cale, "plugin" + e)) for e in (".py", ".pyc", ".so")):
+				continue
+			gasite["%s/%s" % (fel, n)] = None
+	if not gasite:
+		return {}
+	info = _c(rad, "var/lib/opkg/info")
+	inceput = "/%s/" % baza
+	pachete = set()
+	for f in os.listdir(info):
+		if not f.endswith(".list"):
+			continue
+		pachete.add(f[:-5])
+		try:
+			with open(os.path.join(info, f), encoding="utf-8", errors="replace") as lista:
+				text = lista.read()
+		except OSError:
+			continue
+		if inceput in text:
+			for rand in text.splitlines():
+				if rand.startswith(inceput):
+					gasite.pop("/".join(rand.split("\t", 1)[0][len(inceput):].split("/", 2)[:2]), None)
+	try:
+		from Components.HdsPluginuriImagine import pluginImagine
+	except ImportError:
+		from HdsPluginuriImagine import pluginImagine
+	rez = {}
+	for cheie in sorted(gasite):
+		if pluginImagine("/%s/%s" % (baza, cheie), "" if rad == "/" else rad):
+			continue
+		fel, n = cheie.split("/")
+		pachet = "enigma2-plugin-%s-%s" % (fel.lower(), re.sub(r"[^a-z0-9+.-]+", "-", n.lower()).strip("-."))
+		if TIPAR_PACHET.fullmatch(pachet) and pachet not in pachete and pachet not in rez and not _nume_de_modul(pachet):
+			rez[pachet] = "%s/%s" % (baza, cheie)
+	return rez
+
+
+def _ipk_din_dosar(rad, nume, dosar, dosar_tmp):
+	"""A package made from the folder of an extension that has none; version 0, so that any package of a feed is newer. None when it cannot be made."""
+	cale_ipk = os.path.join(dosar_tmp, "%s_0_all.ipk" % nume)
+	try:
+		membri, total = [(dosar, _c(rad, dosar), os.lstat(_c(rad, dosar)))], 0
+		for d, sub, fisiere in os.walk(_c(rad, dosar), followlinks=False):
+			sub[:] = sorted(s for s in sub if s != "__pycache__")
+			for f in sub + sorted(fisiere):
+				cale = os.path.join(d, f)
+				st = os.lstat(cale)
+				if not (stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode) or stat.S_ISDIR(st.st_mode)):
+					continue
+				total += st.st_size if stat.S_ISREG(st.st_mode) else 0
+				if total > MAX_IPK_REFACUT or len(membri) > MAX_MEMBRI:
+					_jurnal("extensia fara pachet %s e prea mare pentru copie" % dosar)
+					return None
+				membri.append((dosar + "/" + os.path.relpath(cale, _c(rad, dosar)).replace(os.sep, "/"), cale, st))
+	except OSError as eroare:
+		return _fara_ipk(nume, cale_ipk, eroare)
+	return _scrie_ipk(rad, nume, cale_ipk, membri, "Package: %s\nVersion: 0\nArchitecture: all\nMaintainer: HD Satelit\nSection: extra\nPriority: optional\n"
+		"Description: %s, copied from the receiver by the settings copy\n" % (nume, dosar.rsplit("/", 1)[1]))
 
 
 def _scoate_refacute(meta, surse, punct):
@@ -2280,10 +2370,11 @@ def _scoate_refacute(meta, surse, punct):
 	return scoase
 
 
-def _date_pluginuri(rad, nume_pluginuri, punct, reface_pachete=False):
+def _date_pluginuri(rad, nume_pluginuri, punct, reface_pachete=False, dosare=None):
 	"""Inventory without content: opkg list, settings, subsequently created files, remaining ipk. With reface_pachete
 	(copy before a new image), a plugin without a found .ipk that is not in the feed lists receives the rebuilt package
-	(_ipk_rebuilt). All .ipks together remain under BUGET_IPK; those over are marked as "skipped"."""
+	(_ipk_rebuilt). All .ipks together remain under BUGET_IPK; those over are marked as "skipped". dosare = dosare_fara_pachet(): in the copy as a
+	package made from their folder."""
 	meta, surse = [], {}
 	total = 0
 	total_ipk = 0
@@ -2382,6 +2473,18 @@ def _date_pluginuri(rad, nume_pluginuri, punct, reface_pachete=False):
 			_jurnal("extensia %s: %s; copia merge fara fisierele ei" % (nume, textEroare(eroare)))
 			intrare = {"nume": nume, "fisiere": [], "ipk": None, "fara_lista": False, "sarite": 0}
 		meta.append(intrare)
+	for nume, dosar in sorted((dosare or {}).items()):
+		ipk = _ipk_din_dosar(rad, nume, dosar, dosar_ipk_refacute(punct))
+		rel, marime = ("hds-ipk/" + os.path.basename(ipk), os.path.getsize(ipk)) if ipk else (None, 0)
+		if ipk and (total + marime > MAX_DECOMPRIMAT - MAX_DESCRIERE or len(surse) >= MAX_MEMBRI - 2 or total_ipk + marime > BUGET_IPK):
+			_jurnal("extensia fara pachet %s nu mai incape in copie" % nume)
+			os.remove(ipk)
+			rel = None
+		if rel:
+			surse[rel] = ipk
+			total += marime
+			total_ipk += marime
+		meta.append({"nume": nume, "fisiere": [], "ipk": rel, "fara_lista": False, "sarite": 0 if rel else 1})
 	return meta, surse
 
 
@@ -2707,8 +2810,18 @@ def _fa_copia(punct, text_setari=None, fel="manuala", rad=None, acum=None, refac
 			_jurnal("exact plugin snapshot: %s" % error)
 			mesaje.append(_("The exact plugin selection could not be saved. The backup was not created."))
 			return rez
+	dosare = {}
+	if reface_pachete:
+		try:
+			dosare = dict((n, d) for n, d in dosare_fara_pachet(rad).items() if n not in pluginuri)
+		except Exception as eroare:
+			_jurnal("extensiile fara pachet: %s" % textEroare(eroare))
+		dosare = dict(sorted(dosare.items())[:max(0, _reinstalare().MAX_PACHETE - len(pluginuri))])
+		if dosare:
+			_jurnal("extensii fara pachet, din dosarul lor: %s" % ", ".join(sorted(d.rsplit("/", 1)[1] for d in dosare.values())))
+			pluginuri = sorted(pluginuri + list(dosare))
 	try:
-		meta_pluginuri, surse_pluginuri = _date_pluginuri(rad, pluginuri, punct, reface_pachete)
+		meta_pluginuri, surse_pluginuri = _date_pluginuri(rad, [n for n in pluginuri if n not in dosare], punct, reface_pachete, dosare)
 	except Exception as eroare:
 		_jurnal("inventarul pluginurilor: %s" % textEroare(eroare))
 		mesaje.append(_("Datele pluginurilor nu s-au putut copia. Încearcă din nou."))
@@ -3803,7 +3916,8 @@ def verifica_copia(dosar, d=None):
 			return Nota.N_("lipsește %s din copie", n)
 		maxim = {ARH_RETEA: MAX_RETEA, FIS_MASINA: 64, FIS_CHEI: MAX_CHEI, FIS_SISTEM: MAX_SISTEM,
 			FIS_PAROLA: MAX_PAROLA_COPIE, FIS_PROFIL_TESTER: MAX_PROFIL_TESTER, ARH_CHEI_GAZDA: 8 * MAX_CHEIE_GAZDA,
-			ARH_CIPLUS: 8 * MAX_FISIER_CIPLUS, ARH_GHID: 2 * MAX_GHID}.get(n, MAX_ARHIVA)
+			ARH_CIPLUS: 8 * MAX_FISIER_CIPLUS, ARH_GHID: 2 * MAX_GHID,
+			ARH_SETARI: 8 * MAX_ARHIVA}.get(n, MAX_ARHIVA)          # with the logos of DVB-I (SIGLE_IN_COPIE); what is read from it has its own limits
 		if os.path.getsize(cale) > maxim:
 			return Nota.N_("%s e prea mare", n)
 		if _md5(cale) != h:
@@ -3847,8 +3961,9 @@ def _parcurge(cale, permis, functie=None, max_decomprimat=MAX_DECOMPRIMAT, omite
 	total = 0
 	try:
 		with tarfile.open(cale, "r:gz") as t:
-			for i, m in enumerate(t):
-				if i >= MAX_MEMBRI:
+			membri = 0
+			for m in t:
+				if membri >= MAX_MEMBRI:
 					return Nota.N_("arhiva are prea multe fișiere")
 				nume = _normalizat(m.name)
 				if nume is None:
@@ -3857,6 +3972,9 @@ def _parcurge(cale, permis, functie=None, max_decomprimat=MAX_DECOMPRIMAT, omite
 					return Nota.N_("arhiva are un fișier de un fel nepermis")
 				if not permis(nume, m):
 					return Nota.N_("arhiva are un fișier în afara locurilor permise")
+				if nume.startswith(SIGLE_IN_COPIE):
+					continue          # AS1616: 168 MB of pictures in a copy made by 0.8.0; they are made again, and counted they had the whole copy refused
+				membri += 1
 				date = None
 				if m.isreg():
 					total += max(0, m.size)
@@ -4286,7 +4404,7 @@ def _servicii_buchet(date):
 def _buchet_de_player(rel, date):
 	"""A whole bouquet written by an IPTV player: by its name, or only internet channels and more than half with an account in the address."""
 	nume = rel.partition(".")[2].lower()
-	if not rel.startswith(("userbouquet.", "subbouquet.")) or rel == BUCHET_LEGAL or nume.startswith(("favourites.", "lastscanned.")):
+	if not rel.startswith(("userbouquet.", "subbouquet.")) or rel == BUCHET_LEGAL or nume.startswith(("favourites.", "lastscanned.", "hdsdvbi.")):
 		return False
 	if nume.startswith(BUCHETE_PLAYERE):
 		return True
@@ -5194,8 +5312,8 @@ def _pune_acces(rad, membri, pachete, porneste_modulele, baza_alta=False):
 			_scrie_atomic(cale, date_dupa_nume[ipk][1], 0o600)
 			try:
 				import subprocess
-				r = subprocess.run([opkg, "install", cale], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-					timeout=180)
+				r = _reinstalare()._cu_lista([opkg, "install", cale], lambda a: subprocess.run(a, stdout=subprocess.DEVNULL,
+					stderr=subprocess.DEVNULL, timeout=180), rad)         # COR2412A
 				if r.returncode == 0:
 					instalate.add(p["nume"])
 			except Exception:

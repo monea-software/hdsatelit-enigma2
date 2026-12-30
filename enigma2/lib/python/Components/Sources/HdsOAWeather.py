@@ -63,8 +63,19 @@ class OAWeather(Source):
 	def _refresh(self):
 		if not self.__dict__.get("_active") or self.__dict__.get("_closed", True):
 			return
-		if self._external():
-			return
+		try:
+			if self._external():
+				return
+		except Exception as error:
+			print("[HdsOAWeather] provider: %s" % error)
+		try:
+			self._request()
+		except Exception as error:
+			# AS1506: Tools/Weatherinfo.py replaced, or deleted at its removal, by a package of another image: the theme shows no weather
+			# until the next try; from here the error would stop the interface (this runs from a timer and from the opening of a screen)
+			print("[HdsOAWeather] %s: %s" % (type(error).__name__, error))
+
+	def _request(self):
 		from Components import HdsVremea
 		from Tools.Weatherinfo import Weatherinfo
 		if self._client is None:
@@ -77,15 +88,28 @@ class OAWeather(Source):
 		if not city:
 			return
 		units = "imperial" if settings.get("unitate") == "F" else "metric"
-		if "cauta" in city:
-			def found(rows):
-				if rows and self.__dict__.get("_active") and not self.__dict__.get("_closed", True):
-					row = rows[0]
-					self._client.start((row[0], row[1], row[2]), units=units, callback=self.callbackUpdate)
-			self._client.request_citylist(city["cauta"], "en", found)
+		search, publish = getattr(self._client, "request_citylist", None), self.callbackUpdate
+		if search is None:
+			# the class of another image: no search by name, and the forecast may come on its own thread
+			from twisted.internet import reactor
+			publish = lambda data, error=None: reactor.callFromThread(self.callbackUpdate, data, error)
+
+		def start(name, longitude, latitude):
+			self._client.start((name, longitude, latitude), units=units, callback=publish)
+
+		def found(rows, error=None):
+			if rows and self.__dict__.get("_active") and not self.__dict__.get("_closed", True):
+				try:
+					start(*rows[0][:3])
+				except Exception as error:
+					print("[HdsOAWeather] %s: %s" % (type(error).__name__, error))
+		if "cauta" not in city:
+			start(city["nume"], city["longitudine"], city["latitudine"])
+		elif search is not None:
+			search(city["cauta"], "en", found)
 		else:
-			self._client.start((city["nume"], city["longitudine"], city["latitudine"]),
-				units=units, callback=self.callbackUpdate)
+			from Components.HdsImportSurse import Lucrare
+			self._search = Lucrare(lambda: [(r["nume"], r["longitudine"], r["latitudine"]) for r in HdsVremea.cautaOrase(city["cauta"])], found)
 
 	def doSuspend(self, suspended):
 		if self.__dict__.get("_closed", True):
@@ -94,7 +118,11 @@ class OAWeather(Source):
 		if suspended:
 			self._timer.stop()
 			if self._client is not None:
-				self._client.stop()
+				# a Weatherinfo of another image may have no stop(): the screen is only being hidden, nothing may come out of here
+				try:
+					getattr(self._client, "stop", lambda: None)()
+				except Exception as error:
+					print("[HdsOAWeather] stop: %s" % error)
 			self._unsubscribe()
 		else:
 			self._refresh()
@@ -107,7 +135,8 @@ class OAWeather(Source):
 		return self.data.get(key, "")
 
 	def getCurrentVal(self, key, default=""):
-		return (self.data.get("current") or {}).get(key, default)
+		current = self.data.get("current")
+		return current.get(key, default) if isinstance(current, dict) else default
 
 	def getKeyforDay(self, key, day, default=""):
 		try:
@@ -119,8 +148,10 @@ class OAWeather(Source):
 		forecast = self.data.get("forecast") or {}
 		if isinstance(forecast, dict):
 			row = forecast.get(day - 1, forecast.get(str(day - 1), {})) if day > 0 else {}
-		else:
+		elif isinstance(forecast, (tuple, list)):
 			row = forecast[day - 1] if 0 < day <= len(forecast) else {}
+		else:
+			return default
 		return row.get(key, default) if isinstance(row, dict) else default
 
 	def getCity(self):

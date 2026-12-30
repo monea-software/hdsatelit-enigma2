@@ -3287,6 +3287,7 @@ def modAscii():
 # Collection is suspended only via PeFir. Copies do not contain GUI/native objects.
 _CULEGERE_BUGET_S = 0.002
 _CULEGERE_PASI = 32
+_CULEGERE_RELUARI = 5
 _cereri_gui = threading.local()
 _lacat_formatare = threading.Lock()
 _lacat_pornire_formatare = threading.Lock()
@@ -3501,6 +3502,9 @@ class _CulegereGui(object):
 		self.pasi = None
 		self.inchis = False
 		self.lease = False
+		self.reluari = 0
+		self.inceput = time.monotonic()
+		self.tolerant = self.schimbat = False
 
 	def incepe(self, pe_fir, stare, gata):
 		self.pe_fir, self.stare, self.gata = pe_fir, stare, gata
@@ -3510,24 +3514,52 @@ class _CulegereGui(object):
 		if obs is not None and self.formateaza is not None:
 			obs.culegeri = getattr(obs, "culegeri", 0) + 1
 			self.lease = True
+		self._porneste()
+
+	def _porneste(self):
+		obs = self.observator
+		# A screen that never stands still (the bar with its numbers, on 0.8.2: 534 readings of 786 refused): the last reading, or the one begun after
+		# half of the time, is given as it is, and says so.
+		self.tolerant = self.formateaza is not None and (self.reluari >= _CULEGERE_RELUARI or
+			time.monotonic() - self.inceput > self.stare["termen"] - time.monotonic())
 		self.generatie = obs.generatie if obs is not None else None
 		self.stiva = tuple(id(e) for e in stiva(self.session)) if self.session is not None else None
 		self.pasi = self.fabrica()
 		self.pe_fir._pune(lambda _gata: self.pas(), self.stare, self.gata)
 
-	def valida(self):
-		if self.inchis or self.stare["gata"].is_set() or time.monotonic() >= self.stare["termen"]:
-			return False
+	def motiv(self):
+		"""Why the collected text cannot be used ("" when it can)."""
+		if self.inchis or self.stare["gata"].is_set():
+			return "inchisa"
+		if time.monotonic() >= self.stare["termen"]:
+			return "termen"
 		obs = self.observator
-		if obs is not None and (obs.eroare or obs.generatie != self.generatie):
-			return False
+		if obs is not None and obs.eroare:
+			return "observator"
 		if self.session is not None:
 			modul = sys.modules.get("Screens.HdsAsistentaSemn")
 			actuala = getattr(modul, "_session", lambda: None)() if modul is not None else None
 			if actuala is not None and actuala is not self.session:
-				return False
+				return "sesiune"
 			if tuple(id(e) for e in stiva(self.session)) != self.stiva:
-				return False
+				return "alt ecran"
+		if obs is not None and obs.generatie != self.generatie:
+			if not self.tolerant:
+				return "schimbare"
+			self.schimbat = True
+		return ""
+
+	def valida(self):
+		return not self.motiv()
+
+	def reia(self):
+		"""ACM2212A (AS1388): a screen that redraws itself (animation, seconds) changed during every reading and the team never
+		saw it. The text of the same screens is read again from the start, a few times, until the deadline of the request."""
+		if self.formateaza is None or self.reluari >= _CULEGERE_RELUARI or self.motiv() != "schimbare":
+			return False
+		self.reluari += 1
+		self.pasi.close()
+		self._porneste()
 		return True
 
 	def inchide(self, rezultat):
@@ -3542,12 +3574,14 @@ class _CulegereGui(object):
 		self.stare["job"] = None
 		self.pasi = self.fabrica = self.session = None
 
-	def refuz(self):
-		self.inchide(_textCulegereOprita() if self.formateaza is not None else False)
+	def refuz(self, motiv=None):
+		motiv = motiv or self.motiv() or "eroare"
+		self.inchide("%s (%s, %d)" % (_textCulegereOprita(), motiv, self.reluari) if self.formateaza is not None else False)
 
 	def pas(self):
 		if not self.valida():
-			self.refuz()
+			if not self.reia():
+				self.refuz()
 			return
 		precedent = getattr(_surse_captura_gui, "snapshot", None)
 		obs = self.observator
@@ -3560,7 +3594,8 @@ class _CulegereGui(object):
 					next(self.pasi)
 				except StopIteration as gata:
 					if not self.valida():
-						self.refuz()
+						if not self.reia():
+							self.refuz()
 					elif self.formateaza is None:
 						self.inchide(gata.value)
 					else:
@@ -3570,7 +3605,7 @@ class _CulegereGui(object):
 					break
 		except Exception as eroare:
 			_jurnal("culegere oprita: %s" % type(eroare).__name__)
-			self.refuz()
+			self.refuz(type(eroare).__name__)
 			return
 		finally:
 			if precedent is None:
@@ -3694,10 +3729,13 @@ class PeFir(object):
 		prefix, sufix = job.prefix, job.sufix
 		def publica(text):
 			def verifica(_gata):
-				if text is None or not job.valida():
+				if text is None:
 					job.refuz()
+				elif not job.valida():
+					if not job.reia():
+						job.refuz()
 				else:
-					job.inchide(prefix + text + sufix)
+					job.inchide(prefix + text + sufix + ("\n[the screen changed while it was read]" if job.schimbat else ""))
 			self._pune(verifica, job.stare, job.gata)
 		try:
 			_coada_formatare.put_nowait((job.formateaza, copie, job.stare["surse"], publica))
