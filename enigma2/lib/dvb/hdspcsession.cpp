@@ -5,10 +5,8 @@
  * hdspcsession.cpp (PCX1112A): see hdspcsession.h. UNCOMPILED until the queue line "pcx-glibc-pc" (R/PCX1112A/RAND-COADA.txt).
  */
 #include <lib/dvb/hdspcsession.h>
-#include <lib/dvb/hdsdrmsink.h>
 #include <lib/base/eerror.h>
 #include <lib/gdi/sdl.h>
-#include <lib/gdi/hdsdrm.h>
 #include <gst/gst.h>
 #include <gst/app/gstappsrc.h>
 #include <gst/app/gstappsink.h>
@@ -101,45 +99,8 @@ static void predaCadru(GstElement *, GstBuffer *buf, GstPad *pad, gpointer)
 }
 
 
-/* RBX2212A: on the boxes with a video layer of their own (lib/gdi/hdsdrm.h) the picture goes to it as the chip decoded it; videoconvert only
-   passes it on, and turns to NV12 what the processor decoded. The name "videosink" tells the player whose error it is. */
-static GstElement *binDrm()
-{
-	GstElement *sink = hdsDrmSinkNou();
-	if (!sink)
-		return nullptr;
-	GstElement *bin = gst_bin_new("videosink"), *coada = gst_element_factory_make("queue", nullptr), *conv = gst_element_factory_make("videoconvert", nullptr);
-	if (!coada || !conv)
-	{
-		eWarning("[hdspc] video layer: queue or videoconvert is missing, the picture is drawn by the processor");
-		if (coada) gst_object_unref(coada);
-		if (conv) gst_object_unref(conv);
-		gst_object_unref(sink);
-		gst_object_unref(bin);
-		return nullptr;
-	}
-	/* few pictures wait here: the decoder has only a handful of them and needs them back */
-	g_object_set(coada, "max-size-buffers", 2, "max-size-bytes", 0, "max-size-time", (guint64)0, nullptr);
-	gst_bin_add_many(GST_BIN(bin), coada, conv, sink, nullptr);
-	gst_element_link_many(coada, conv, sink, nullptr);
-	GstPad *p = gst_element_get_static_pad(coada, "sink");
-	gst_element_add_pad(bin, gst_ghost_pad_new("sink", p));
-	gst_object_unref(p);
-	return bin;
-}
-
-/* called from pmt.cpp: a video track that this box can neither decode in its chip nor follow with the processor is noted there as unknown, so
-   the message with the name of the format appears at once and the sound still plays, instead of a few pictures a second */
-bool hdsPcDecodeaza(int tip)
-{
-	enum { H265 = 7 };
-	return tip != H265 || !eHdsDrm::ecran().activ();
-}
-
 GstElement *hdsPcVideoSink()
 {
-	if (GstElement *drm = binDrm())
-		return drm;
 	GError *err = nullptr;
 	GstElement *bin = gst_parse_bin_from_description(
 		"queue max-size-buffers=3 ! videoconvert ! video/x-raw,format=I420 ! fakesink name=hdsvid sync=false signal-handoffs=true silent=true", TRUE, &err);
@@ -172,9 +133,7 @@ void eHdsPcSession::padAdaugat(GstElement *dec, void *pad_, void *self_)
 		caps = gst_pad_query_caps(pad, nullptr);
 	const gchar *nume = gst_structure_get_name(gst_caps_get_structure(caps, 0));
 	GstElement *lant = nullptr;
-	if (g_str_has_prefix(nume, "video/") && (lant = binDrm()))
-		;
-	else if (g_str_has_prefix(nume, "video/"))
+	if (g_str_has_prefix(nume, "video/"))
 	{
 		lant = gst_parse_bin_from_description(
 			"queue max-size-buffers=3 ! videoconvert ! video/x-raw,format=I420 ! fakesink name=hdsvid sync=false signal-handoffs=true silent=true", TRUE, nullptr);
@@ -205,42 +164,9 @@ void eHdsPcSession::padAdaugat(GstElement *dec, void *pad_, void *self_)
 	(void)self_;
 }
 
-/* RBX2212A: reads what the pipeline says; true after an error of the decoder of the chip (a damaged stream, a driver that stopped): the
-   pipeline has to be made again (hdsDrmEroareCip says with which decoder) */
-static bool eroareDeLaCip(GstElement *pipe)
-{
-	bool reia = false;
-	GstBus *bus = pipe ? gst_element_get_bus(pipe) : nullptr;
-	if (!bus)
-		return false;
-	while (GstMessage *m = gst_bus_pop_filtered(bus, (GstMessageType)(GST_MESSAGE_ERROR | GST_MESSAGE_LATENCY)))
-	{
-		if (GST_MESSAGE_TYPE(m) == GST_MESSAGE_LATENCY)
-			gst_bin_recalculate_latency(GST_BIN(pipe));
-		else
-		{
-			GError *er = nullptr;
-			gchar *d = nullptr;
-			gst_message_parse_error(m, &er, &d);
-			eWarning("[hdspc] %s: %s (%s)", GST_OBJECT_NAME(GST_MESSAGE_SRC(m)), er ? er->message : "?", d ? d : "");
-			if (hdsDrmDinCip(GST_MESSAGE_SRC(m)) && !reia)
-			{
-				reia = true;
-				hdsDrmEroareCip();
-			}
-			if (er) g_error_free(er);
-			g_free(d);
-		}
-		gst_message_unref(m);
-	}
-	gst_object_unref(bus);
-	return reia;
-}
-
 void eHdsPcSession::pornesteGst()
 {
 	m_pipe = gst_pipeline_new("hds-pc");
-	hdsDrmPregateste(m_pipe);
 	m_src = gst_element_factory_make("appsrc", "src");
 	GstElement *dec = gst_element_factory_make("decodebin", "dec");
 	if (!m_pipe || !m_src || !dec)
@@ -288,14 +214,6 @@ void eHdsPcSession::fir()
 	time_t ultima = 0;
 	while (m_run)
 	{
-		if (eHdsDrm::ecran().activ() && eroareDeLaCip(m_pipe))
-		{
-			opresteGst();
-			pornesteGst();
-			ultima = 0;
-			rest.clear();
-			continue;
-		}
 		time_t acum = time(nullptr);
 		if (m_src && (acum != ultima))
 		{

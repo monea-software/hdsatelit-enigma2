@@ -57,6 +57,17 @@ class HardwareInfo:
 			file = open("/proc/stb/info/model", "r")
 			HardwareInfo.device_name = file.readline().strip()
 			file.close()
+			# Some Spider drivers expose a placeholder model. Prefer the
+			# image identity only for the confirmed pair, never for a real DM8000.
+			if HardwareInfo.device_name == "dm8000":
+				try:
+					with open("/proc/stb/info/boxtype", "r") as board:
+						cutie = board.readline(64).strip()
+						# the drivers of HD Satelit on the Spider X 4K say "sx88v2", the board of the Octagon SX88 V2 (29.12.2026)
+						if cutie == "spider" or cutie == "sx88v2" and getModelName() == "spiderx4k":
+							HardwareInfo.device_name = getModelName()
+				except OSError:
+					pass
 		except:
 			print("----------------")
 			print("you should upgrade to new drivers for the hardware detection to work properly")

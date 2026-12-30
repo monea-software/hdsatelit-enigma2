@@ -221,7 +221,14 @@ def coduri(v, M=None, cale_semn=None, cale_rezerva=None, mediu=None, cale_driver
 	rez = coduriPaza(v, M)
 	if v.get("stare") != M.STARE_NU_SE_APLICA and v.get("sursa") == "acum" and not reguliStricate(v, M):
 		rez.append(COD_FARA_VERDICT)
-	for cod in coduriInterfata(cale_semn, cale_rezerva, mediu, cale_drivere):
+	interfata = coduriInterfata(cale_semn, cale_rezerva, mediu, cale_drivere)
+	# The early loader can refuse a guest before the guard writes its verdict.
+	# Suppress only the secondary missing GX evidence, never a hardware mismatch.
+	if "E304" in interfata and (v.get("reguli") or {}).get("machinebuild") == "spiderx4k" and \
+			all(k == "model_id" and found in ("", None, "no-gx1133") for k, expected, found in v.get("nepotriviri") or ()) and \
+			not reguliStricate(v, M) and "\nspx_pas=" in (_citesteText(cale_rezerva or FISIER_CODURI_REZERVA) or ""):
+		rez = ["E304"]
+	for cod in interfata:
 		if cod not in rez:
 			rez.append(cod)
 	return rez
@@ -716,7 +723,7 @@ def textComplet(v, M=None, adresa="", jurnale_=None, radacina=None, interfata=Tr
 		r.append("%s: %s" % (cod, textCod(cod)))
 	pa = pornireAmestecata(radacina) if v.get("stare") != getattr(M, "STARE_NU_SE_APLICA", "nu-se-aplica") else None
 	r.extend(textePornireAmestecata(pa, interfata))
-	if v.get("stare") == M.STARE_NEPOTRIVIT:
+	if v.get("stare") == M.STARE_NEPOTRIVIT and toate[:1] != ["E304"]:
 		a = v.get("amprenta_verdict") or v.get("amprenta") or {}
 		r.append(M.textPentru(v.get("reguli") or {}, v.get("versiune")))
 		r.append(M.textAlTau(a, v.get("reguli"), v.get("nepotriviri")))

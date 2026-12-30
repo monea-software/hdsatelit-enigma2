@@ -2,7 +2,7 @@
  "format": 1,
  "ready": true,
  "model": "spiderx4k",
- "generated_by": "pregateste-vendor-surse.py + fa-catalog-vendor.py Model; referinta din surse, radacina imaginii nu e citita; fara imagine construita",
+ "generated_by": "Referință din sursele fixate și rețetele 5e2c1f2ab8 și b6f23b644e. Prima imagine necesită verificarea acoperirii.",
  "bootstrap": {
   "rootfs_read": false,
   "manifest_read": false,
@@ -88,9 +88,44 @@
   },
   {
    "package": "hds-spiderx4k-tuner",
-   "kind": "dl",
-   "name": "sx88v2-hiko-20240313.zip",
-   "sha256": "e73e1fb7518e92657f8744b082fcca2cb5f283bec9eacc361e9393c62e13e637",
+   "kind": "layer",
+   "name": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hi_advca.ko",
+   "sha256": "162e1df7f51c98305629b3e39c12c18d18076ea1e6eeb1cf9ea9b6f1bbbe4a80",
+   "recipe": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/hds-spiderx4k-tuner_1.0.bb"
+  },
+  {
+   "package": "hds-spiderx4k-tuner",
+   "kind": "layer",
+   "name": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hi_common.ko",
+   "sha256": "b10d5640f6fa35f0baffcbc1fc37d99d0cd07cbe6034829c7f8ac7a32ae421ee",
+   "recipe": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/hds-spiderx4k-tuner_1.0.bb"
+  },
+  {
+   "package": "hds-spiderx4k-tuner",
+   "kind": "layer",
+   "name": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hi_demux.ko",
+   "sha256": "bfac701053b726bdc23dba37f61a8411b286cbf66751c7e0e56ff8051b27b332",
+   "recipe": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/hds-spiderx4k-tuner_1.0.bb"
+  },
+  {
+   "package": "hds-spiderx4k-tuner",
+   "kind": "layer",
+   "name": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hi_fb.ko",
+   "sha256": "a7172a8523464be6f71d12db4058663a2c22e1be5f78183074ab54e9f1fd3f1a",
+   "recipe": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/hds-spiderx4k-tuner_1.0.bb"
+  },
+  {
+   "package": "hds-spiderx4k-tuner",
+   "kind": "layer",
+   "name": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hi_venc.ko",
+   "sha256": "a040b0c23c21e7e568479f28184fb4af5a492d605c2d579b2cfd389e2e6a019b",
+   "recipe": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/hds-spiderx4k-tuner_1.0.bb"
+  },
+  {
+   "package": "hds-spiderx4k-tuner",
+   "kind": "layer",
+   "name": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hisi-ir.ko",
+   "sha256": "187cf3f370b4204e6d60a8eda7b24aeea8ca64b7eae2b8ff9f87e8cc6b2f0699",
    "recipe": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/hds-spiderx4k-tuner_1.0.bb"
   }
  ],
@@ -109,14 +144,14 @@
    "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
   },
   "hds-spiderx4k-tuner": {
-   "source_sha256": "e73e1fb7518e92657f8744b082fcca2cb5f283bec9eacc361e9393c62e13e637",
-   "source": "sx88v2-hiko-20240313.zip",
+   "source_sha256": "b4eccaf9ccfd9cc676cc9dfcfda32022b7747455fbb6e770584042d36d12910d",
+   "source": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hi_advca.ko + meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hi_common.ko + meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hi_demux.ko + meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hi_fb.ko + meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hi_venc.ko + meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hisi-ir.ko",
    "recipe": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/hds-spiderx4k-tuner_1.0.bb",
-   "version": "1.0-r0",
+   "version": "1.0-r2",
    "version_inputs": [
     {
      "path": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/hds-spiderx4k-tuner_1.0.bb",
-     "sha256": "e6e552887fe95cf552849e0454edc346a07d3b429d2b303e684daa8c024fbf80"
+     "sha256": "a515e0299a310c7eb3a752c254aa66ddb730a5de4300f6fc4ba83b10bf489831"
     }
    ],
    "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
@@ -125,11 +160,15 @@
    "source_sha256": "e73e1fb7518e92657f8744b082fcca2cb5f283bec9eacc361e9393c62e13e637",
    "source": "sx88v2-hiko-20240313.zip",
    "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-drivers/octagon-dvb-modules-sx88v2.bb",
-   "version": "4.4.176+20240313-r2",
+   "version": "4.4.176+20240313-r2.spx3",
    "version_inputs": [
     {
      "path": "meta-oe-alliance/meta-brands/meta-octagon/recipes-drivers/octagon-dvb-modules-sx88v2.bb",
      "sha256": "b9166dbecbe2001d8f3cca68503a1137956b6a4ddc5c2cab2466806cae08d005"
+    },
+    {
+     "path": "meta-local-hds-spiderx4k/recipes-local/octagon-dvb-modules/octagon-dvb-modules-sx88v2.bbappend",
+     "sha256": "b965aae8df5ebe0e93533637fc5abf46a6e4e305be1c9b98d163f8ec4e6d02c5"
     }
    ],
    "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
@@ -151,11 +190,15 @@
    "source_sha256": "b79a35af10fe423b0e549521f944ca6fa00b55003c815e76dce30872be0dd927",
    "source": "sx88v2-hilib-20221203.tar.gz",
    "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-libs-sx88v2.bb",
-   "version": "20221203-r1",
+   "version": "20221203-r1.spx1",
    "version_inputs": [
     {
      "path": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-libs-sx88v2.bb",
      "sha256": "117eaa7e19823027c6fcfb04597474cc894e3ba798ae0c1cc9dcbbb5a4df7e0f"
+    },
+    {
+     "path": "meta-local-hds-spiderx4k/recipes-local/octagon-libs/octagon-libs-sx88v2.bbappend",
+     "sha256": "bfc5cbfe2dca9c7ac2ff3cff23bf05afad19cfec2a2514b5e20e8365f9efee35"
     }
    ],
    "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
@@ -164,11 +207,15 @@
    "source_sha256": "1d67229ec9bad6bd398c2e4c41cc12647abf8031e2da7ca21f3d6deb44dde4e3",
    "source": "hisi3798mv300-opengl-20221203.tar.gz",
    "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-opengl-hisi3798mv300.bb",
-   "version": "1.0-r1-20221203",
+   "version": "1.0-r1-20221203.spx1",
    "version_inputs": [
     {
      "path": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-opengl-hisi3798mv300.bb",
      "sha256": "8d05d4c23ec477a7cfcbc4019b17b3611bb5f8eaac5ea28a472e2be9fbdbf407"
+    },
+    {
+     "path": "meta-local-hds-spiderx4k/recipes-local/octagon-opengl/octagon-opengl-hisi3798mv300.bbappend",
+     "sha256": "33b75b518e0ffae671d5d86724cc3bc3743cc1974123252e16a3403f8187b06a"
     }
    ],
    "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
@@ -177,7 +224,7 @@
    "source_sha256": "01b324aa5a4a9125387b974622d4b4db3c4e124b4f6c4aaff404a574be15fd17",
    "source": "sx88v2-partitions-20221216.zip",
    "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/octagon-partitions-sx88v2.bb",
-   "version": "1.0-20221216.hds1",
+   "version": "1.0-20221216.hds1.spx1",
    "version_inputs": [
     {
      "path": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/octagon-partitions-sx88v2.bb",
@@ -185,7 +232,7 @@
     },
     {
      "path": "meta-local-hds-spiderx4k/recipes-local/octagon-partitions/octagon-partitions-sx88v2.bbappend",
-     "sha256": "0719267a3bd3d45fed4eacb7d926ec5998be35b3b7c926d5d417cbbf67b5debf"
+     "sha256": "c44da75a3e8c0699c3db49c0b95d9a585b794496cc4de01538d478365b97326e"
     }
    ],
    "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
@@ -194,11 +241,15 @@
    "source_sha256": "d8fc17408fbadc8ca08ff904287477ee55dc2092a1a357244f182bee2d6701c4",
    "source": "sx88v2-libreader-20240313.tar.gz",
    "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/octagon-reader-sx88v2.bb",
-   "version": "20240313-r0",
+   "version": "20240313-r0.spx3",
    "version_inputs": [
     {
      "path": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/octagon-reader-sx88v2.bb",
      "sha256": "1faf53033599606a007f1779e4ead953540ffb9183cebcc77fe654e7ff96fe58"
+    },
+    {
+     "path": "meta-local-hds-spiderx4k/recipes-local/octagon-reader/octagon-reader-sx88v2.bbappend",
+     "sha256": "036f14bec5e5fb39d325fb3fec0aa59dfcdddc9e72f792bf4f3c17738b421356"
     }
    ],
    "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
@@ -207,11 +258,15 @@
    "source_sha256": "8c691126d8d505c3943ebbcf55a50adfef6a38787d2d255863c4a43362f527a3",
    "source": "hisi3798mv300-showiframe-20221203.tar.gz",
    "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/octagon-showiframe-hisi3798mv300.bb",
-   "version": "20221203-r0",
+   "version": "20221203-r0.spx1",
    "version_inputs": [
     {
      "path": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/octagon-showiframe-hisi3798mv300.bb",
      "sha256": "23b1454e1e97bb041db103c568d52299e99f7e64e47c996596fac8590dd571e7"
+    },
+    {
+     "path": "meta-local-hds-spiderx4k/recipes-local/octagon-showiframe/octagon-showiframe-hisi3798mv300.bbappend",
+     "sha256": "3991b6e6daa47bd4be67808ac950b6bfec04b2df6d6e53ba18728ea4e46399af"
     }
    ],
    "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
@@ -355,38 +410,58 @@
    "hash": "d84724b2e442a79d3999c630e5a13a418ef3f1b0a5ecafcf1ce031b3ede758cb"
   },
   {
-   "path": "/etc/init.d/hds-spiderx4k-tuner",
+   "path": "/lib/modules/4.4.176/hds-spiderx4k/hi_advca.ko",
    "package": "hds-spiderx4k-tuner",
-   "source": "hdsatelit-unelte meta-local/recipes-local/hds-spiderx4k/files/hds-spiderx4k-tuner",
+   "source": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hi_advca.ko",
    "algorithm": "sha256",
-   "hash": "064b313c9ede0327a351b95563b64c873ae73d3e0019c29a5bde05cadf6b54dd"
+   "hash": "162e1df7f51c98305629b3e39c12c18d18076ea1e6eeb1cf9ea9b6f1bbbe4a80"
   },
   {
-   "path": "/lib/modules/4.4.176/hds-spiderx4k/gx1133.ko",
+   "path": "/lib/modules/4.4.176/hds-spiderx4k/hi_common.ko",
    "package": "hds-spiderx4k-tuner",
-   "source": "hdsatelit-unelte meta-local/recipes-local/hds-spiderx4k/files/gx1133.ko",
+   "source": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hi_common.ko",
    "algorithm": "sha256",
-   "hash": "244cc0940dbe9a1b1e06d57220ab5be035e2c4465b687033360ee17548b44009"
+   "hash": "b10d5640f6fa35f0baffcbc1fc37d99d0cd07cbe6034829c7f8ac7a32ae421ee"
   },
   {
-   "path": "/lib/modules/4.4.176/hds-spiderx4k/hi-dvb.ko",
+   "path": "/lib/modules/4.4.176/hds-spiderx4k/hi_demux.ko",
    "package": "hds-spiderx4k-tuner",
-   "source": "sx88v2-hiko-20240313.zip:hiko/hi-dvb.ko",
+   "source": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hi_demux.ko",
    "algorithm": "sha256",
-   "hash": "23b51f3b990f1e0f0c54340da1008988c7d01fe2ce80008aecdc9c5c2422befa",
-   "exception": {
-    "reason": "the /proc/bus/nim_sockets entry of hi-dvb.ko renamed, so that the one of gx1133.ko is the one enigma2 reads (do_install of hds-spiderx4k-tuner, md5 after the change 378d01d49d0587ee0c3119267bc00107)",
-    "decision": "meta-oe-alliance 87fb81188 recipes-local/hds-spiderx4k/hds-spiderx4k-tuner_1.0.bb; hdsatelit-unelte 39cc2b322 meta-local/recipes-local/hds-spiderx4k/hds-spiderx4k-tuner_1.0.bb (sha256 e6e552887fe95cf552849e0454edc346a07d3b429d2b303e684daa8c024fbf80)",
-    "algorithm": "sha256",
-    "hash": "98a64a63a3f50021dc711fc5070c7b107c3a5e69d677ca5753203ee52f6614ef"
-   }
+   "hash": "bfac701053b726bdc23dba37f61a8411b286cbf66751c7e0e56ff8051b27b332"
+  },
+  {
+   "path": "/lib/modules/4.4.176/hds-spiderx4k/hi_fb.ko",
+   "package": "hds-spiderx4k-tuner",
+   "source": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hi_fb.ko",
+   "algorithm": "sha256",
+   "hash": "a7172a8523464be6f71d12db4058663a2c22e1be5f78183074ab54e9f1fd3f1a"
+  },
+  {
+   "path": "/lib/modules/4.4.176/hds-spiderx4k/hi_venc.ko",
+   "package": "hds-spiderx4k-tuner",
+   "source": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hi_venc.ko",
+   "algorithm": "sha256",
+   "hash": "a040b0c23c21e7e568479f28184fb4af5a492d605c2d579b2cfd389e2e6a019b"
+  },
+  {
+   "path": "/lib/modules/4.4.176/hds-spiderx4k/hisi-ir.ko",
+   "package": "hds-spiderx4k-tuner",
+   "source": "meta-local-hds-spiderx4k/recipes-local/hds-spiderx4k/files/hisi-ir.ko",
+   "algorithm": "sha256",
+   "hash": "187cf3f370b4204e6d60a8eda7b24aeea8ca64b7eae2b8ff9f87e8cc6b2f0699"
   },
   {
    "path": "/etc/modules-load.d/_sx88v2.conf",
    "package": "octagon-dvb-modules-sx88v2",
    "source": "meta-oe-alliance/meta-brands/meta-octagon/recipes-drivers/octagon-dvb-modules-sx88v2/modules",
    "algorithm": "sha256",
-   "hash": "6f17acc6e225753230f5bfba489423702813d30116b3578fe567077a1987bc01"
+   "hash": "6f17acc6e225753230f5bfba489423702813d30116b3578fe567077a1987bc01",
+   "exception": {
+    "reason": "Spider X uses a single module loader and one copy per driver",
+    "decision": "hdsatelit-unelte 5e2c1f2ab8 meta-local/recipes-local/octagon-dvb-modules/octagon-dvb-modules-sx88v2.bbappend (sha256 c138d8533bc0c9ea2044db1ae1707c8107b8608a79aebd7b5401d6cb369c648f)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/lib/modules/4.4.176/extra/ahci_platform.ko",
@@ -400,7 +475,12 @@
    "package": "octagon-dvb-modules-sx88v2",
    "source": "sx88v2-hiko-20240313.zip:hiko/cfg80211.ko",
    "algorithm": "sha256",
-   "hash": "d01c6c4c54d6adff7ff0ae98df96754c62af80f2256b16615ca1bd0937b10ed6"
+   "hash": "d01c6c4c54d6adff7ff0ae98df96754c62af80f2256b16615ca1bd0937b10ed6",
+   "exception": {
+    "reason": "Spider X uses a single module loader and one copy per driver",
+    "decision": "hdsatelit-unelte 5e2c1f2ab8 meta-local/recipes-local/octagon-dvb-modules/octagon-dvb-modules-sx88v2.bbappend (sha256 c138d8533bc0c9ea2044db1ae1707c8107b8608a79aebd7b5401d6cb369c648f)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/lib/modules/4.4.176/extra/fusion.ko",
@@ -442,7 +522,12 @@
    "package": "octagon-dvb-modules-sx88v2",
    "source": "sx88v2-hiko-20240313.zip:hiko/hi_advca.ko",
    "algorithm": "sha256",
-   "hash": "268f06665ba77eb491b74dd07e235bcaac4adcef4b9ccd4f8553dac1f9bf0875"
+   "hash": "268f06665ba77eb491b74dd07e235bcaac4adcef4b9ccd4f8553dac1f9bf0875",
+   "exception": {
+    "reason": "Spider X uses a single module loader and one copy per driver",
+    "decision": "hdsatelit-unelte 5e2c1f2ab8 meta-local/recipes-local/octagon-dvb-modules/octagon-dvb-modules-sx88v2.bbappend (sha256 c138d8533bc0c9ea2044db1ae1707c8107b8608a79aebd7b5401d6cb369c648f)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/lib/modules/4.4.176/extra/hi_aenc.ko",
@@ -470,7 +555,12 @@
    "package": "octagon-dvb-modules-sx88v2",
    "source": "sx88v2-hiko-20240313.zip:hiko/hi_common.ko",
    "algorithm": "sha256",
-   "hash": "00ecc57f1e840dd94b7dd80d933cad0d615816cf017ff3c5199fbc5d6e6b032d"
+   "hash": "00ecc57f1e840dd94b7dd80d933cad0d615816cf017ff3c5199fbc5d6e6b032d",
+   "exception": {
+    "reason": "Spider X uses a single module loader and one copy per driver",
+    "decision": "hdsatelit-unelte 5e2c1f2ab8 meta-local/recipes-local/octagon-dvb-modules/octagon-dvb-modules-sx88v2.bbappend (sha256 c138d8533bc0c9ea2044db1ae1707c8107b8608a79aebd7b5401d6cb369c648f)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/lib/modules/4.4.176/extra/hi_dbe.ko",
@@ -484,14 +574,24 @@
    "package": "octagon-dvb-modules-sx88v2",
    "source": "sx88v2-hiko-20240313.zip:hiko/hi_demux.ko",
    "algorithm": "sha256",
-   "hash": "c57c906e3644a4133608960415774bf01d088b5afe313b783e895105395188f8"
+   "hash": "c57c906e3644a4133608960415774bf01d088b5afe313b783e895105395188f8",
+   "exception": {
+    "reason": "Spider X uses a single module loader and one copy per driver",
+    "decision": "hdsatelit-unelte 5e2c1f2ab8 meta-local/recipes-local/octagon-dvb-modules/octagon-dvb-modules-sx88v2.bbappend (sha256 c138d8533bc0c9ea2044db1ae1707c8107b8608a79aebd7b5401d6cb369c648f)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/lib/modules/4.4.176/extra/hi_fb.ko",
    "package": "octagon-dvb-modules-sx88v2",
    "source": "sx88v2-hiko-20240313.zip:hiko/hi_fb.ko",
    "algorithm": "sha256",
-   "hash": "f29119e20252553ef1507281b5ec4f95367d7aac0dcc0839902efda38967b7a5"
+   "hash": "f29119e20252553ef1507281b5ec4f95367d7aac0dcc0839902efda38967b7a5",
+   "exception": {
+    "reason": "Spider X uses a single module loader and one copy per driver",
+    "decision": "hdsatelit-unelte 5e2c1f2ab8 meta-local/recipes-local/octagon-dvb-modules/octagon-dvb-modules-sx88v2.bbappend (sha256 c138d8533bc0c9ea2044db1ae1707c8107b8608a79aebd7b5401d6cb369c648f)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/lib/modules/4.4.176/extra/hi_gpio.ko",
@@ -645,7 +745,12 @@
    "package": "octagon-dvb-modules-sx88v2",
    "source": "sx88v2-hiko-20240313.zip:hiko/hi_venc.ko",
    "algorithm": "sha256",
-   "hash": "7abcf63039adceb4b7f5cc6fcef7d89d110dca980f910b08b3d9ea59468eeb45"
+   "hash": "7abcf63039adceb4b7f5cc6fcef7d89d110dca980f910b08b3d9ea59468eeb45",
+   "exception": {
+    "reason": "Spider X uses a single module loader and one copy per driver",
+    "decision": "hdsatelit-unelte 5e2c1f2ab8 meta-local/recipes-local/octagon-dvb-modules/octagon-dvb-modules-sx88v2.bbappend (sha256 c138d8533bc0c9ea2044db1ae1707c8107b8608a79aebd7b5401d6cb369c648f)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/lib/modules/4.4.176/extra/hi_vfmw.ko",
@@ -680,7 +785,12 @@
    "package": "octagon-dvb-modules-sx88v2",
    "source": "sx88v2-hiko-20240313.zip:hiko/hisi-ir.ko",
    "algorithm": "sha256",
-   "hash": "6c4f30d5b7e7e2618d2126a35f5d5f140c82b6d1643c62bd3a49e18406c125c0"
+   "hash": "6c4f30d5b7e7e2618d2126a35f5d5f140c82b6d1643c62bd3a49e18406c125c0",
+   "exception": {
+    "reason": "Spider X uses a single module loader and one copy per driver",
+    "decision": "hdsatelit-unelte 5e2c1f2ab8 meta-local/recipes-local/octagon-dvb-modules/octagon-dvb-modules-sx88v2.bbappend (sha256 c138d8533bc0c9ea2044db1ae1707c8107b8608a79aebd7b5401d6cb369c648f)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/lib/modules/4.4.176/extra/hisi_encoder.ko",
@@ -720,9 +830,9 @@
   {
    "path": "/lib/modules/4.4.176/extra/load",
    "package": "octagon-dvb-modules-sx88v2",
-   "source": "sx88v2-hiko-20240313.zip:hiko/load",
+   "source": "hdsatelit-unelte meta-local/recipes-local/octagon-dvb-modules/files/spiderx4k-load",
    "algorithm": "sha256",
-   "hash": "6ea755cdd349458372003be2f711e2d021996145f476cbf0551a7997c000b560"
+   "hash": "4411ac4269ade729637f904ba7fcf24b5fdbf14eb9fbe74dc65c0d099ac02aa6"
   },
   {
    "path": "/lib/modules/4.4.176/extra/mali.ko",
@@ -995,7 +1105,13 @@
    "package": "octagon-libs-sx88v2",
    "source": "sx88v2-hilib-20221203.tar.gz:hilib/libhi_msp.so",
    "algorithm": "sha256",
-   "hash": "60d440b15867b732664174b1619e300b586efdcc0d4ff2b400033b0bf87712f5"
+   "hash": "60d440b15867b732664174b1619e300b586efdcc0d4ff2b400033b0bf87712f5",
+   "exception": {
+    "reason": "Spider X 4K PT_GNU_STACK RW for libhi_msp.so loaded by hds-play",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-octagon/recipes-graphics/octagon-libs-sx88v2.bb; hdsatelit-unelte e503d49514 meta-local/recipes-local/octagon-libs/octagon-libs-sx88v2.bbappend (sha256 bfc5cbfe2dca9c7ac2ff3cff23bf05afad19cfec2a2514b5e20e8365f9efee35)",
+    "algorithm": "sha256",
+    "hash": "29937402c6e7e44757068abd871366078a6df8eceecd3db15d510d440385ccd9"
+   }
   },
   {
    "path": "/usr/lib/libhi_securec.so",
@@ -1128,13 +1244,7 @@
    "package": "octagon-opengl-hisi3798mv300",
    "source": "hisi3798mv300-opengl-20221203.tar.gz:usr/lib/libMali.so",
    "algorithm": "sha256",
-   "hash": "6be1f4dac3c4a5fc3d4c9903a9335d94c301367396ba204bd45dbd79ce66a7d0",
-   "exception": {
-    "reason": "OE-Alliance recipe octagon-opengl.inc: patchelf --set-soname libMali.so",
-    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-octagon/recipes-graphics/octagon-opengl.inc; patchelf-native 0.19.2 (openembedded-core ae5caface, sha256 9c274443ded7d5e1553cf7542b344a57837f5e4d838ff5054407224856e617c3)",
-    "algorithm": "sha256",
-    "hash": "959c9caf5ab4f0a0131fb90c025c5b7218731071fe02839e8fd3c621afb6cea3"
-   }
+   "hash": "6be1f4dac3c4a5fc3d4c9903a9335d94c301367396ba204bd45dbd79ce66a7d0"
   },
   {
    "path": "/etc/init.d/flash-apploader",
@@ -1143,8 +1253,8 @@
    "algorithm": "sha256",
    "hash": "35b48543308a3060e9cba2ddac361d8c906e45160d790b67a425ee6d1baddddd",
    "exception": {
-    "reason": "the script that writes apploader.bin to the boot memory at every boot is removed (nothing is written to the boot partitions from the image)",
-    "decision": "hdsatelit-unelte 0e50f8447 meta-local/recipes-local/octagon-partitions/octagon-partitions-sx88v2.bbappend (sha256 0719267a3bd3d45fed4eacb7d926ec5998be35b3b7c926d5d417cbbf67b5debf)",
+    "reason": "Spider X: slot only, no boot files",
+    "decision": "hdsatelit-unelte 5e2c1f2ab8 meta-local/recipes-local/octagon-partitions/octagon-partitions-sx88v2.bbappend (sha256 c44da75a3e8c0699c3db49c0b95d9a585b794496cc4de01538d478365b97326e)",
     "kind": "absent"
    }
   },
@@ -1153,21 +1263,36 @@
    "package": "octagon-partitions-sx88v2",
    "source": "sx88v2-partitions-20221216.zip:partitions/apploader.bin",
    "algorithm": "sha256",
-   "hash": "18ae49a0e31d7d76d86e5a18a15f89b49562594b7c47e702ecf28d514fdc47db"
+   "hash": "18ae49a0e31d7d76d86e5a18a15f89b49562594b7c47e702ecf28d514fdc47db",
+   "exception": {
+    "reason": "Spider X: slot only, no boot files",
+    "decision": "hdsatelit-unelte 5e2c1f2ab8 meta-local/recipes-local/octagon-partitions/octagon-partitions-sx88v2.bbappend (sha256 c44da75a3e8c0699c3db49c0b95d9a585b794496cc4de01538d478365b97326e)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/share/bootargs.bin",
    "package": "octagon-partitions-sx88v2",
    "source": "sx88v2-partitions-20221216.zip:partitions/bootargs.bin",
    "algorithm": "sha256",
-   "hash": "b27f909ddbc97fa840d97385c43915b7a574055ae2a7ac2b30a60db23d4f0fc9"
+   "hash": "b27f909ddbc97fa840d97385c43915b7a574055ae2a7ac2b30a60db23d4f0fc9",
+   "exception": {
+    "reason": "Spider X: slot only, no boot files",
+    "decision": "hdsatelit-unelte 5e2c1f2ab8 meta-local/recipes-local/octagon-partitions/octagon-partitions-sx88v2.bbappend (sha256 c44da75a3e8c0699c3db49c0b95d9a585b794496cc4de01538d478365b97326e)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/share/fastboot.bin",
    "package": "octagon-partitions-sx88v2",
    "source": "sx88v2-partitions-20221216.zip:partitions/fastboot.bin",
    "algorithm": "sha256",
-   "hash": "e948b348e23bea79aca684cf12ab14fe2186ae383220402e194e552007d70bf1"
+   "hash": "e948b348e23bea79aca684cf12ab14fe2186ae383220402e194e552007d70bf1",
+   "exception": {
+    "reason": "Spider X: slot only, no boot files",
+    "decision": "hdsatelit-unelte 5e2c1f2ab8 meta-local/recipes-local/octagon-partitions/octagon-partitions-sx88v2.bbappend (sha256 c44da75a3e8c0699c3db49c0b95d9a585b794496cc4de01538d478365b97326e)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/bin/libreader",
@@ -1176,10 +1301,9 @@
    "algorithm": "sha256",
    "hash": "9d17820181d84f4fce18d247524aa5ea5f2011db9576b2eb77b5fe5e0df01c78",
    "exception": {
-    "reason": "the authorization flag byte of libreader (do_install:append of the OE-Alliance recipe octagon-reader-sx88v2.bb)",
-    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-octagon/recipes-bsp/octagon-reader-sx88v2.bb",
-    "algorithm": "sha256",
-    "hash": "69d4ca0225236cc526f845cbac0c6dda50cf8c00d74fcd46807326d9caf060a2"
+    "reason": "Spider X uses its own player",
+    "decision": "hdsatelit-unelte 5e2c1f2ab8 meta-local/recipes-local/octagon-reader/octagon-reader-sx88v2.bbappend (sha256 a19048a3c2f1671eac8426fbe804599abd4f44989420fb33a0f291acbb7f5bfc)",
+    "kind": "absent"
    }
   },
   {
@@ -1187,7 +1311,12 @@
    "package": "octagon-showiframe-hisi3798mv300",
    "source": "hisi3798mv300-showiframe-20221203.tar.gz:showiframe",
    "algorithm": "sha256",
-   "hash": "2ff7bc0bb176f1a420bc00bcfd0da15aa32adef97637b68dc4019c7c324a431c"
+   "hash": "2ff7bc0bb176f1a420bc00bcfd0da15aa32adef97637b68dc4019c7c324a431c",
+   "exception": {
+    "reason": "Spider X keeps the deviceinfo label unchanged",
+    "decision": "hdsatelit-unelte b6f23b644e meta-local/recipes-local/octagon-showiframe/octagon-showiframe-hisi3798mv300.bbappend (sha256 3991b6e6daa47bd4be67808ac950b6bfec04b2df6d6e53ba18728ea4e46399af)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/etc/modules-load.d/tntfs.conf",

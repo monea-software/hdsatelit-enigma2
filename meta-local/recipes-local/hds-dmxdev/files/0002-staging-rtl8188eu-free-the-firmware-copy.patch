@@ -1,0 +1,25 @@
+HDSatelit LOT2212R: staging: rtl8188eu: free the copy of the firmware
+
+rtl88eu_download_fw() takes 16 KB at every start of the chip and stores it in
+rtlhal->pfirmware over the pointer of the last start; only netdev_close()
+frees one of them. A stick that is not connected to a network is powered off
+between two scans (rtw_ips_mode, on by default) and started again for the next
+one, so every scan lost 16 KB of low memory, outside the slab counters: about
+8 MB an hour. On a Novaler 4K PRO (reports RAM1212V, RAF1212B) the 508 MB of
+low memory were gone after two days and the kernel killed every new enigma2.
+
+Upstream-Status: Backport [the driver of 4.10 frees its copy after the download]
+Signed-off-by: HD Satelit <contact@hdsatelit.com>
+---
+--- a/drivers/staging/rtl8188eu/hal/fw.c	2016-11-26 10:55:04.000000000 +0200
++++ b/drivers/staging/rtl8188eu/hal/fw.c	2026-12-22 04:51:32.046414922 +0200
+@@ -228,5 +228,9 @@
+ 	_rtl88e_write_fw(adapt, pfwdata, fwsize);
+ 	_rtl88e_enable_fw_download(adapt, false);
+ 
++	/* the chip has it: nobody reads the copy after this point */
++	kfree(rtlhal->pfirmware);
++	rtlhal->pfirmware = NULL;
++
+ 	return _rtl88e_fw_free_to_go(adapt);
+ }

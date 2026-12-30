@@ -1,0 +1,34 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# S04 entry outside the modules tree. Never run a loader imported by a boot plugin.
+case "${1:-start}" in
+    start) ;;
+    *) exit 0 ;;
+esac
+# devtmpfs is already present at S04. Keep stderr from this boot only.
+log=/dev/.hds-spx-s04
+if (umask 077; : > "$log") 2>/dev/null; then
+    exec 3>>"$log"
+else
+    exec 3>&2
+fi
+echo "SPX try kernel" >&3
+# Reject an old flash kernel even when the guest's Python cannot start.
+if ! read -r release < /proc/sys/kernel/osrelease || [ "$release" != 4.4.176 ]; then
+    echo "SPX fail kernel 1" >&3
+    echo "Spider X: kernel ${release:-unknown}, expected 4.4.176. Boot a native Multiboot slot. Do not copy files, drivers or the kernel from flash." >&2
+    exit 1
+fi
+if [ -e /.multinfo ] || [ -L /.multinfo ]; then
+    echo "SPX fail NeoBoot 1" >&3
+    echo 'Spider X: NeoBoot guest. Start the previous image and use a native Multiboot slot. Do not copy files, drivers or the kernel from flash.' >&2
+    exit 1
+fi
+echo "SPX try integrity" >&3
+/usr/bin/python3 -I -S -B /usr/lib/hds-b0/integrity.py 2>&3 || {
+    echo "SPX fail integrity $?" >&3
+    echo 'Spider X: drivers or system files changed. Start the previous image. Do not copy files, drivers or the kernel from flash.' >&2
+    exit 1
+}
+echo "SPX try load" >&3
+exec /lib/modules/4.4.176/extra/load 2>&3

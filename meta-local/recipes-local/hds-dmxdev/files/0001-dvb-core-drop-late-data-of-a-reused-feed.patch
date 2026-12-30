@@ -1,0 +1,121 @@
+HDSatelit LOT2212A: dvb-core: drop the late data of a feed whose place was reused
+
+The dmx_work thread of the HiSilicon demux drivers delivers PES data to
+dvb_dmxdev_section_callback after the feed was closed and its place became a
+section feed ("Unable to handle kernel ... dvb_dmxdev_section_callback", 16
+receivers in the reports: Novaler 4K, 4K SE, 4K PRO, Zgemma H8.2H Plus; the
+enigma2 then waits in down() and the watchdog restarts the receiver).
+No structure changes, so the closed modules load as before.
+
+Upstream-Status: Inappropriate [closed vendor demux drivers]
+Signed-off-by: HD Satelit <contact@hdsatelit.com>
+---
+--- a/drivers/media/dvb-core/dmxdev.c	2026-12-22 02:42:17.881936258 +0200
++++ b/drivers/media/dvb-core/dmxdev.c	2026-12-22 02:42:18.037720095 +0200
+@@ -38,6 +38,61 @@
+ 
+ #define dprintk	if (debug) printk
+ 
++/*
++ * HDSatelit: the demux drivers of HiSilicon boards (h8_4, multiboxse_4, ...)
++ * queue the data of a feed and deliver it later, from their dmx_work thread.
++ * When the feed was closed in between and its place was given to another feed,
++ * PES data reaches the section callback (or the other way round) and "filter"
++ * is not a section filter: its priv is garbage, the kernel oopses and every
++ * later user of the demux waits for ever. Take a filter only when it is one
++ * of the filters of a registered dmxdev, of the expected type.
++ */
++#define HDS_DMXDEVS 64
++static struct dmxdev *hds_dmxdevs[HDS_DMXDEVS];
++static int hds_dmxdevs_full;
++
++static struct dmxdev_filter *hds_dmxdev_filter(void *priv, void *sec)
++{
++	struct dmxdev_filter *f = priv;
++	struct dmxdev *dmxdev;
++	int i, known = 0;
++
++	for (i = 0; i < HDS_DMXDEVS; i++) {
++		dmxdev = ACCESS_ONCE(hds_dmxdevs[i]);
++		if (dmxdev)
++			known = 1;
++		if (!dmxdev || !dmxdev->filter || f < dmxdev->filter ||
++		    f >= dmxdev->filter + dmxdev->filternum)
++			continue;
++		if (((char *)f - (char *)dmxdev->filter) % sizeof(*f))
++			return NULL;
++		if (sec)
++			return f->type == DMXDEV_TYPE_SEC &&
++			       f->filter.sec == sec ? f : NULL;
++		return f->type == DMXDEV_TYPE_PES ? f : NULL;
++	}
++	/* nothing to compare with: as before */
++	return known && !hds_dmxdevs_full ? NULL : f;
++}
++
++static void hds_dmxdev_register(struct dmxdev *dmxdev)
++{
++	int i;
++
++	for (i = 0; i < HDS_DMXDEVS; i++)
++		if (!cmpxchg(&hds_dmxdevs[i], NULL, dmxdev))
++			return;
++	hds_dmxdevs_full = 1;
++}
++
++static void hds_dmxdev_unregister(struct dmxdev *dmxdev)
++{
++	int i;
++
++	for (i = 0; i < HDS_DMXDEVS; i++)
++		cmpxchg(&hds_dmxdevs[i], dmxdev, NULL);
++}
++
+ static int dvb_dmxdev_buffer_write(struct dvb_ringbuffer *buf,
+ 				   const u8 *src, size_t len)
+ {
+@@ -358,9 +413,12 @@
+ 				       const u8 *buffer2, size_t buffer2_len,
+ 				       struct dmx_section_filter *filter)
+ {
+-	struct dmxdev_filter *dmxdevfilter = filter->priv;
++	struct dmxdev_filter *dmxdevfilter;
+ 	int ret;
+ 
++	dmxdevfilter = filter ? hds_dmxdev_filter(filter->priv, filter) : NULL;
++	if (!dmxdevfilter)
++		return 0;
+ 	if (dmxdevfilter->buffer.error) {
+ 		wake_up(&dmxdevfilter->buffer.queue);
+ 		return 0;
+@@ -391,10 +449,13 @@
+ 				  const u8 *buffer2, size_t buffer2_len,
+ 				  struct dmx_ts_feed *feed)
+ {
+-	struct dmxdev_filter *dmxdevfilter = feed->priv;
++	struct dmxdev_filter *dmxdevfilter;
+ 	struct dvb_ringbuffer *buffer;
+ 	int ret;
+ 
++	dmxdevfilter = feed ? hds_dmxdev_filter(feed->priv, NULL) : NULL;
++	if (!dmxdevfilter)
++		return 0;
+ 	spin_lock(&dmxdevfilter->dev->lock);
+ 	if (dmxdevfilter->params.pes.output == DMX_OUT_DECODER) {
+ 		spin_unlock(&dmxdevfilter->dev->lock);
+@@ -1261,6 +1322,7 @@
+ 		dvb_dmxdev_filter_state_set(&dmxdev->filter[i],
+ 					    DMXDEV_STATE_FREE);
+ 	}
++	hds_dmxdev_register(dmxdev);
+ 
+ 	dvb_register_device(dvb_adapter, &dmxdev->dvbdev, &dvbdev_demux, dmxdev,
+ 			    DVB_DEVICE_DEMUX);
+@@ -1289,6 +1351,7 @@
+ 	dvb_unregister_device(dmxdev->dvbdev);
+ 	dvb_unregister_device(dmxdev->dvr_dvbdev);
+ 
++	hds_dmxdev_unregister(dmxdev);
+ 	vfree(dmxdev->filter);
+ 	dmxdev->filter = NULL;
+ 	dmxdev->demux->close(dmxdev->demux);
