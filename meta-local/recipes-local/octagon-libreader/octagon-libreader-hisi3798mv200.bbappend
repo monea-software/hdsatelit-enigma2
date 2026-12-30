@@ -6,4 +6,5 @@
 # niciodata si pornirea se opreste acolo, fara retea, fara interfata si fara diagnostic. Scriptul nostru (files/) face
 # aceiasi pasi, cu libreader in fundal si asteptat cel mult 60 de secunde.
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-PR:append = ".hds1"
+# hds2: the model guard before the board program; nothing of the host in a NeoBoot guest (GRD082)
+PR:append = ".hds2"

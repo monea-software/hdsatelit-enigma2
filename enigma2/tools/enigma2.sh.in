@@ -7,11 +7,6 @@
 # similar board started the program of another board there. They look for the name of this mark first: an older enigma2.sh would take
 # the word for a usual start. Same block, own state file in /dev (at S05 /tmp may not be there and the drivers may still be
 # loading, so the verdict of the start is made again later). Nothing else of this script runs.
-# Check before any normal GUI startup action, including the legacy board helper.
-hds_spx=${HDS_PAZA_RADACINA:-}@bindir@/hds-spiderx4k
-if [ -x "$hds_spx" ]; then
-	"$hds_spx" mediu || exit 1
-fi
 if [ "${1:-}" = --paza ]; then
 	HDS_PAZA_STARE=${HDS_PAZA_STARE_PLACA:-/dev/.hds-paza-placa.stare}
 	rm -f "$HDS_PAZA_STARE"
@@ -310,13 +305,10 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 		# our driver: this name is the only sign of a sister board. The names that prove another receiver are in the rules (alta_placa=), which
 		# come only with a written image, never with an update; without that key the name is only shown.
 		hds_ml=$(tr ' ' '\n' < "$hds_p/proc/cmdline" 2>/dev/null | sed -n 's/^MODEL=//p' | head -n 1 | tr -cd 'A-Za-z0-9_.-' | cut -c1-32)
-		# The stock driver may not expose our I2C frontend in nim_sockets.
+		# gx1133 in the same list: the tuner of the Spider X 4K, which no image of this family has a driver for. It is seen only when the image
+		# is a NeoBoot guest there (kernel and drivers of the host, loaded at S01), and its loader says sf8008m, as a real SF8008 MINI does.
 		hds_gx=''
-		grep -Eiqs '^[[:space:]]*Name:(.*[^[:alnum:]_])?GX1133([^[:alnum:]_]|$)' "$hds_p/proc/bus/nim_sockets" && hds_gx=gx1133
-		if [ "$(cat "$hds_p/sys/module/hds_gx1133/parameters/adapter" 2>/dev/null)" = 0 ] &&
-			[ -d "$hds_p/sys/class/dvb/dvb0.frontend0" ] && [ -e "$hds_p/dev/dvb/adapter0/frontend0" ]; then
-			hds_gx=gx1133
-		fi
+		grep -qs GX1133 "$hds_p/proc/bus/nim_sockets" && hds_gx=gx1133
 		hds_cl=""
 		[ -n "$(tr -d ' \t\r\n' < "$hds_p/proc/cmdline" 2>/dev/null | head -c 1)" ] && hds_cl=1
 		# the device tree: a known model name other than the one of the rules is another receiver (E108)
@@ -573,19 +565,18 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 						if (!ok) m = m " partitii"
 						if (kr) m = m " kernel"
 					}
-					if (R["machinebuild"] != "spiderx4k" && (bt == "" || !(bt in TT))) m = m " boxtype"
+					if (bt == "" || !(bt in TT)) m = m " boxtype"
 				}
 				# the BOX_TYPE of the label, quotes removed; only one that is there and differs counts
 				lt = ""
 				if (bune && match(et, /BOX_TYPE:[^ ]*/)) {
 					lt = substr(et, RSTART + 9, RLENGTH - 9); gsub(/[\047"]/, "", lt)
 				}
-				if (R["machinebuild"] != "spiderx4k" && lt != "" && !(lt in TT)) m = m " eticheta"
+				if (lt != "" && !(lt in TT)) m = m " eticheta"
 				# modelul placii (HdsPazaModel.modelDiferit): cu model_id= in reguli, modelul cerut trebuie sa fie printre cele
 				# citite din toate sursele (niciunul citit: model_id gol, E208); fara el hotaraste numai arborele (dtgresit)
 				if (bune && (("model_id" in R) ? !index("," ids ",", "," R["model_id"] ",") : dtgresit())) m = m " model_id"
 				ap = bune ? altaplaca() : ""
-				if (bune && R["machinebuild"] == "spiderx4k" && tgx != "gx1133") ap = "no-gx1133"
 				if (ap != "") { if (index(m " ", " model_id ") == 0) m = m " model_id"; ids = ap }
 				# the internal memory: the same limits as HdsPazaModel.limiteEmmc (EMMC_IMPLICIT for viper4kv20)
 				ek = ("mmcblk0" in S) ? S["mmcblk0"] : ""
@@ -703,29 +694,7 @@ elif [ -f "$HDS_PAZA_REGULI" ]; then
 		*" cip "*|*" boxtype "*) hds_placa=nedovedit ;;
 	esac
 fi
-# Require positive evidence before either S05 or the watchdog starts the Octagon board program.
-if grep -qx 'machinebuild=sx88v2' "$HDS_PAZA_REGULI" 2>/dev/null; then
-	if [ "$hds_placa" != da ] || ! awk '
-		{ for (i=1; i<=NF; i++) {
-			if ($i ~ /^MODEL=/ && (++m > 1 || tolower($i) != "model=sx88v2")) bad=1
-			if ($i ~ /^OEM=/ && (++o > 1 || tolower($i) != "oem=octagon")) bad=1
-			if ($i ~ /^MACHINEBUILD=/ && (++b > 1 || tolower($i) != "machinebuild=sx88v2")) bad=1
-		} }
-		END { exit (bad || m != 1) }' "$HDS_PAZA_RADACINA/proc/cmdline" 2>/dev/null ||
-		[ -d "$HDS_PAZA_RADACINA/sys/module/hds_gx1133" ] ||
-		grep -iqs GX1133 "$HDS_PAZA_RADACINA/proc/bus/nim_sockets"; then
-		hds_placa=alta
-	fi
-fi
 # HDS_PAZA_SFARSIT
-
-if [ -x "$hds_spx" ] || grep -qsx 'machinebuild=spiderx4k' "$HDS_PAZA_REGULI"; then
-	# A restored libreader or an old helper must never be used on this board.
-	HDS_LIBREADER=/dev/null
-	HDS_PLACA=/dev/null
-	[ "$hds_placa" = da ] && [ -x "$hds_spx" ] && grep -qsx 'machinebuild=spiderx4k' "$HDS_PAZA_REGULI" || exit 1
-	"$hds_spx" porneste || exit 1
-fi
 
 # HDS_SWAP_TIMPURIU_BEGIN
 # Small-memory boxes need swap while importing Python, before the GUI can start its worker.

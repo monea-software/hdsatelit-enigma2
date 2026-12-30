@@ -4326,6 +4326,58 @@ msgstr "Der er ikke plads til mediecentrets data på nogen tilgængelig lagrings
 msgid "nim_linked"
 msgstr "forbundet til {0}"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "Pilene når de farvede knapper"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "Ja: NED på sidste linje går til de farvede knapper nederst; VENSTRE og HØJRE vælger knappen, OK trykker på den, OP går tilbage til listen. Til fjernbetjeninger uden farvede taster. Nej: NED virker som før."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "Ingen farvede taster: NED til knapperne nederst, derefter OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "Mus (pilen på skærmen)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "Museklik"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "Alle kommandoer"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "En anden tast"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "Tal"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "Hold %s nede: alle kommandoer"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "Forrige markør"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "Næste markør"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "Skjul eller vis"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "Kryds"
+
 #~ msgid ""
 #~ "\n"
 #~ "\n"
@@ -27336,6 +27388,16 @@ msgstr "Browseren startede ikke inden for %d sekunder."
 msgid "Navigatorul nu a pornit."
 msgstr "Browseren startede ikke."
 
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "Hold %s nede for at afslutte"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "Browseren kunne ikke starte."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "Afspil / Pause, holdt nede: Stop"
+
 msgid "Navigatorul nu este deschis pe televizor."
 msgstr "Browseren er ikke åben på tv'et."
 
@@ -42588,9 +42650,15 @@ msgstr "Op/Ned: rul · OK eller BLÅ: rå tekst · EXIT: tilbage"
 #~ msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · EXIT: închide"
 #~ msgstr "Op/Ned: næste post · Venstre/Højre: side · EXIT: luk"
 
-msgid ""
-"Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr "Op/Ned: næste punkt · Venstre/Højre: side · OK eller EXIT: luk"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK eller %s: luk"
+
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "Op/Ned: næste punkt · Venstre/Højre: side"
+
+msgid "Versiunile mai vechi"
+msgstr "Ældre versioner"
 
 msgid "Sus/Jos: tot textul"
 msgstr "Op/Ned: hele teksten"
@@ -99863,18 +99931,10 @@ msgstr "Pausen af udsendelsen stoppede: USB-stikket eller disken er næsten fuld
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Gendannelsen af kopien kunne ikke afsluttes. Du kan starte den igen fra „Kopi af indstillinger“."
 
-#: lib/python/Components/HdsRedareSpider.py
-msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
-msgstr "Billedet startede ikke. Modtageren sender os selv årsagen."
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "Undertekster på menusproget starter af sig selv"
 
-#: lib/python/Components/HdsPazaModel.py
-msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
-msgstr "Afspilleren startede ikke. Gå tilbage til imaget på den forrige plads."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
-msgstr "Spider X 4K kan ikke starte via NeoBoot. Brug en ledig plads i receiverens Multiboot-menu."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
-msgstr "GX1133-tuneren blev ikke fundet. Gå tilbage til imaget på den forrige plads."
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "Ved film og serier, når lyden er på et andet sprog. Slår du underteksterne fra eller vælger et andet sprog, bliver det sådan ved de næste film. På kanaler starter intet af sig selv."

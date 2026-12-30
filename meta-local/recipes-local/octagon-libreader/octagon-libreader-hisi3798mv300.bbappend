@@ -6,10 +6,5 @@
 # verificare de autorizare nu trece. Scriptul nostru (files/) face aceiasi pasi, cu libreader in fundal, asteptat cel mult
 # 60 de secunde. Scriptul producatorului pentru mv300 e IDENTIC cu cel mv200 (md5 7db27a86...), deci acelasi script al nostru.
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-# hds2: the model guard before the board program; nothing of the host in a NeoBoot guest (SPX2512A)
-PR:append = ".hds3"
-# Spider X has no board program. S05 only reports a guest installation.
-PR:append:spiderx4k = ".spx3"
-
-FILESEXTRAPATHS:prepend:hdssx88 := "${THISDIR}/files/hdssx88:"
-PR:append:hdssx88 = ".sx1"
+# hds2: the model guard before the board program; nothing of the host in a NeoBoot guest (GRD082)
+PR:append = ".hds2"

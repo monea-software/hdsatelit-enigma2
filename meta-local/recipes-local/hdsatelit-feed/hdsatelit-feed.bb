@@ -37,9 +37,6 @@ S = "${UNPACKDIR}"
 do_configure[noexec] = "1"
 
 HDS_FEED_ARHITECTURI = "all ${TUNE_PKGARCH} ${MACHINE_ARCH} ${MACHINEBUILD}"
-# The Spider X 4K has the machine of the Octagon SX88 V2 but not its kernel (another early start), nor its drivers and board
-# program: nothing from the folder of that machine may reach it, only from its own.
-HDS_FEED_ARHITECTURI:spiderx4k = "all ${TUNE_PKGARCH} ${MACHINEBUILD}"
 # Set HDS_FEED_PROPRIU = "1" and DISTRO_FEED_URI in local.conf for a private build.
 # The official feed remains the default; the custom feed has the same architecture subdirectories.
 HDS_FEED_PROPRIU ?= "0"

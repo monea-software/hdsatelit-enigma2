@@ -3825,8 +3825,6 @@ MODELE.update({'spiderx4k': {'architecture': 'cortexa15hf-neon-vfpv4',
                'wqhdskin': False,
                'wwol': False,
                'yuv': False}})
-# Both machine builds use the Octagon BSP profile. Keep their runtime entries independent.
-MODELE["sx88v2"] = MODELE["spiderx4k"].copy()
 # MDB1912B (19.12.2026): Edision OS mio+ 4K, OS mio 4K, OS mini 4K, generated with genereaza_boxinfo_modele.model(m, m)
 # from the OE-Alliance conf files (osmio4kplus.conf, osmio4k.conf, osmini4k.conf, edision-arm.inc; 87fb81188); only these
 # three keys, the other models are not regenerated.

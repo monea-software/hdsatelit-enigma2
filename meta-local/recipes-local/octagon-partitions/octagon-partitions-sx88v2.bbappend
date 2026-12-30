@@ -28,14 +28,3 @@ do_install:append() {
         [ -s ${D}/usr/share/$f ] || bbfatal "HDSatelit: lipseste /usr/share/$f din pachetul ${PN}"
     done
 }
-
-# Spider X ships a slot image only. Keep the machine dependency empty.
-PR:append:spiderx4k = ".spx1"
-ALLOW_EMPTY:${PN}:spiderx4k = "1"
-# Do not even unpack the foreign payload on Spider X.
-SRC_URI:spiderx4k = ""
-python () {
-    if d.getVar("MACHINEBUILD") == "spiderx4k":
-        d.setVarFlag("do_install", "noexec", "1")
-        d.setVarFlag("do_deploy", "noexec", "1")
-}
