@@ -28,10 +28,6 @@
 #include <cstdio>
 #include <map>
 
-#if HAVE_HDS_PCDEC
-bool hdsPcDecodeaza(int tip); /* lib/dvb/hdspcsession.cpp */
-#endif
-
 namespace
 {
 	struct StareJurnalPat
@@ -919,12 +915,6 @@ int eDVBServicePMTHandler::getProgramInfo(program &program)
 						continue;
 					}
 
-#if HAVE_HDS_PCDEC
-					/* RBX2212A: HK1 RBOX R1 has no H.265 decoder that the kernel can use and the processor cannot follow it: the
-					   track stays among the unknown ones, for the message with the format name; the sound plays */
-					if ((streamtype == 0x24 || streamtype == 0x27) && !hdsPcDecodeaza(videoStream::vtH265_HEVC))
-						streamtype = -1;
-#endif
 					switch (streamtype)
 					{
 					case 0x1b: // AVC Video Stream (MPEG4 H264)
@@ -1303,7 +1293,7 @@ int eDVBServicePMTHandler::getProgramInfo(program &program)
 						{
 							program::pistaNecunoscuta necunoscuta;
 							necunoscuta.pid = (*es)->getPid();
-							necunoscuta.stream_type = (*es)->getType();
+							necunoscuta.stream_type = streamtype;
 							necunoscuta.inregistrare = 0;
 							necunoscuta.nr_etichete = 0;
 							for (DescriptorConstIterator desc = (*es)->getDescriptors()->begin();
@@ -2533,6 +2523,18 @@ int eDVBCAService::findById(uint32_t id, eServiceReferenceDVB &ref)
 	}
 	return -1;
 }
+
+#if HDS_CALCULATOR
+int eDVBCAService::dataDemux(uint32_t id, ePtr<iDVBDemux> &demux)
+{
+	for (const auto &entry : exist)
+		if (entry.second->m_id == id)
+			for (const auto &use : entry.second->m_access_uses) // the owners are the PMT handlers that registered the service (register_service)
+				if (use.first && !static_cast<eDVBServicePMTHandler*>(const_cast<void*>(use.first))->getDataDemux(demux))
+					return 0;
+	return -1;
+}
+#endif
 
 void eDVBCAService::resendLegacy()
 {

@@ -175,6 +175,9 @@ private:
 	int m_state;
 #if HAVE_HDS_PCDEC
 	eHdsPcSession *m_hds_pc = nullptr; /* PCX1112A: computer software decoder */
+#if HDS_CALCULATOR
+	ePtr<iServiceScrambled> m_hds_descrambler;
+#endif
 #endif
 #ifdef HAVE_DREAMBOX_MESON
 	int m_hds_meson_state = -1;
@@ -196,6 +199,10 @@ public:
 	enum { pidNone = -1 };
 	eTSMPEGDecoder(eDVBDemux *demux, int decoder);
 	virtual ~eTSMPEGDecoder();
+#if HDS_CALCULATOR
+	/* LNX3112A: see eHdsPcSession::setDescrambler; given before the decoder starts */
+	void setHdsDescrambler(ePtr<iServiceScrambled> descrambler);
+#endif
 	RESULT setVideoPID(int vpid, int type);
 	void setFCCVideo(bool enabled) override { m_fcc_video = enabled; }
 	int hdsReapplyPid(bool audio) override;

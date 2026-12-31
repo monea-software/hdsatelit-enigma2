@@ -418,13 +418,11 @@ def pune(rad, fel, sufix, opkg=None, al_nostru=None, ruleaza=None, pachet=None):
 
 
 def _ruleaza(comanda, termen):
-	def ruleaza(comanda):
-		try:
-			r = subprocess.run(comanda, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=termen)
-			return r.returncode, r.stdout.decode("utf-8", "replace")[-8192:]
-		except Exception as e:
-			return -1, str(e)
-	return R._cu_lista(comanda, ruleaza)         # COR2412A
+	try:
+		r = subprocess.run(comanda, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=termen)
+		return r.returncode, r.stdout.decode("utf-8", "replace")[-8192:]
+	except Exception as e:
+		return -1, str(e)
 
 
 def textRezultat(r, nume):

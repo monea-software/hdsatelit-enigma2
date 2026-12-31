@@ -14,6 +14,12 @@
 #include <sys/un.h>
 #include <arpa/inet.h>
 #include <linux/dvb/ca.h>
+#include <lib/base/hdscalculator.h>
+#if HDS_CALCULATOR
+#include <map>
+#include <memory>
+#include <set>
+#endif
 #include <string>
 #include <vector>
 #include <mutex>
@@ -21,6 +27,9 @@
 
 #include <lib/dvb/cahandler.h>
 #include <lib/dvb/pmt.h>
+#if HDS_CALCULATOR
+#include <lib/dvb/demux.h>
+#endif
 #include <lib/dvb/cwhandler.h>
 #include <lib/dvb/csaengine.h>
 #include <lib/dvb/csasession.h>
@@ -37,6 +46,171 @@ int64_t accessNowMs()
 	clock_gettime(CLOCK_MONOTONIC, &ts);
 	return int64_t(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
 }
+
+#if HDS_CALCULATOR
+/* AS2807 (29.12.2026), LNX3112A (31.12.2026): an access module set to "pc-nodmx" has no demux of its own (HD Satelit Windows, Linux and OS). It asks for the ECM and EMM
+ * sections with DMX_SET_FILTER on this connection and waits for them as FILTER_DATA; the request was skipped, so the module never saw an ECM. Each filter is a section
+ * reader on the data demux of the service. The state is kept here, by client: the classes of the header are the same everywhere. */
+struct NetFilter: public sigc::trackable
+{
+	ePMTClient *client = nullptr;
+	uint32_t service = 0;
+	uint8_t demux = 0, number = 0;
+	ePtr<iDVBDemux> device;
+	ePtr<iDVBSectionReader> reader;
+	ePtr<eConnection> conn;
+	~NetFilter()
+	{
+		if (reader) reader->stop();
+		conn = nullptr;
+		reader = nullptr;
+	}
+	void section(const uint8_t *data)
+	{
+		if (!data || client->closed()) return;
+		size_t len = (((data[1] & 0x0F) << 8) | data[2]) + 3;
+		if (len > 4096) return;
+		std::vector<uint8_t> p{0xA5, uint8_t(service >> 24), uint8_t(service >> 16), uint8_t(service >> 8), uint8_t(service),
+			0xFF, 0xFF, 0x00, 0x00, demux, number};
+		p.insert(p.end(), data, data + len);
+		client->writeBlock(reinterpret_cast<const char*>(p.data()), p.size());
+	}
+};
+
+struct NetLink
+{
+	bool used = false; // the module asked for a filter: it has no demux and sends every key here
+	uint32_t last = 0;
+	std::map<uint32_t, std::set<uint16_t>> services; // the ECM PIDs of its CA PMT
+	std::map<uint8_t, uint32_t> demuxes; // demux number of the module -> service, learned from the ECM filters
+	std::map<uint16_t, std::unique_ptr<NetFilter>> filters;
+};
+std::map<const ePMTClient*, NetLink> netLinks;
+
+bool netUsed(const ePMTClient *client)
+{
+	auto it = netLinks.find(client);
+	return it != netLinks.end() && it->second.used;
+}
+
+void netForget(NetLink &link, uint32_t id)
+{
+	for (auto f = link.filters.begin(); f != link.filters.end(); )
+		if (f->second->service == id) f = link.filters.erase(f);
+		else ++f;
+	for (auto d = link.demuxes.begin(); d != link.demuxes.end(); )
+		if (d->second == id) d = link.demuxes.erase(d);
+		else ++d;
+	link.services.erase(id);
+	if (link.last == id) link.last = link.services.empty() ? 0 : link.services.rbegin()->first;
+}
+
+/* p: the 5 bytes of protocol 3, then the CA PMT object; keeps the ECM PIDs of the service */
+void netCapmt(const ePMTClient *client, const uint8_t *p, size_t n)
+{
+	if (n < 5 + 4 + 7) return;
+	const uint32_t id = hdsdvbapi::word(p + 1);
+	size_t pos = 5 + 3, len = p[pos++];
+	if (len & 0x80)
+	{
+		size_t count = len & 0x7F;
+		if (!count || count > 3 || pos + count > n) return;
+		for (len = 0; count--; ) len = (len << 8) | p[pos++];
+	}
+	if (len < 7 || pos + len > n) return;
+	const size_t stop = pos + len;
+	size_t info = ((p[pos + 4] & 0x0F) << 8) | p[pos + 5];
+	pos += 6;
+	if (!info || pos + info > stop) return;
+	NetLink &link = netLinks[client];
+	if (p[pos] == CMD_NOT_SELECTED)
+	{
+		netForget(link, id);
+		return;
+	}
+	std::set<uint16_t> pids;
+	auto descriptors = [&](size_t from, size_t to) {
+		while (from + 2 <= to && from + 2 + p[from + 1] <= to)
+		{
+			if (p[from] == 0x09 && p[from + 1] >= 4) pids.insert(((p[from + 4] & 0x1F) << 8) | p[from + 5]);
+			from += 2 + p[from + 1];
+		}
+	};
+	descriptors(pos + 1, pos + info);
+	pos += info;
+	while (pos + 5 <= stop)
+	{
+		size_t es = ((p[pos + 3] & 0x0F) << 8) | p[pos + 4];
+		pos += 5;
+		if (pos + es > stop) break;
+		if (es) descriptors(pos + 1, pos + es);
+		pos += es;
+	}
+	link.services[id] = pids;
+	link.last = id;
+}
+
+/* p: demux number of the module, filter number, then PID, filter, mask and mode (16 bytes each), timeout, flags */
+void netSetFilter(ePMTClient *client, const uint8_t *p)
+{
+	NetLink &link = netLinks[client];
+	link.used = true;
+	const uint16_t pid = ((p[2] & 0x1F) << 8) | p[3];
+	const uint16_t key = (p[0] << 8) | p[1];
+	link.filters.erase(key);
+	uint32_t id = 0;
+	auto learned = link.demuxes.find(p[0]);
+	if (learned != link.demuxes.end() && link.services.count(learned->second)) id = learned->second;
+	if (!id || !link.services[id].count(pid))
+	{
+		/* the service just announced first: two transponders can use the same ECM PID */
+		auto last = link.services.find(link.last);
+		if (last != link.services.end() && last->second.count(pid)) id = link.last;
+		else
+			for (auto &s : link.services)
+				if (s.second.count(pid)) id = s.first;
+	}
+	if (!id) id = link.last; // CAT and EMM: not in the CA PMT
+	auto service = link.services.find(id);
+	if (!id || service == link.services.end()) return;
+	if (service->second.count(pid)) link.demuxes[p[0]] = id;
+
+	std::unique_ptr<NetFilter> f(new NetFilter);
+	f->client = client;
+	f->service = id;
+	f->demux = p[0];
+	f->number = p[1];
+	/* the demux of the service itself, not its number: every card of the computer has a demux0 */
+	if (eDVBCAService::dataDemux(id, f->device) || f->device->createSectionReader(eApp, f->reader) || !f->reader)
+	{
+		eDebug("[ePMTClient] section filter %u/%u: PID %04X, no data demux for service %u", p[0], p[1], pid, id);
+		return;
+	}
+	f->reader->connectRead(sigc::mem_fun(*f, &NetFilter::section), f->conn);
+	eDVBSectionFilterMask mask;
+	memset(&mask, 0, sizeof(mask));
+	mask.pid = pid;
+	for (int i = 0; i < DMX_FILTER_SIZE && i < 16; ++i)
+	{
+		mask.data[i] = p[4 + i];
+		mask.mask[i] = p[20 + i];
+		mask.mode[i] = p[36 + i];
+	}
+	if (f->reader->start(mask))
+	{
+		eDebug("[ePMTClient] section filter %u/%u: PID %04X refused", p[0], p[1], pid);
+		return;
+	}
+	eDebug("[ePMTClient] section filter %u/%u: PID %04X service %u", p[0], p[1], pid, id);
+	link.filters[key] = std::move(f);
+}
+
+void netStopFilter(const ePMTClient *client, const uint8_t *p)
+{
+	auto it = netLinks.find(client);
+	if (it != netLinks.end()) it->second.filters.erase(uint16_t((p[0] << 8) | p[1]));
+}
+#endif
 }
 
 eHdsAccesEvents *eHdsAccesEvents::getInstance()
@@ -70,6 +244,9 @@ ePMTClient::ePMTClient(eDVBCAHandler *handler, int fd)
 
 ePMTClient::~ePMTClient()
 {
+#if HDS_CALCULATOR
+	netLinks.erase(this);
+#endif
 	m_write_timeout->stop();
 	m_sn = 0;
 	eDVBCWHandler::getInstance()->removeConnection(m_fd);
@@ -141,6 +318,28 @@ void ePMTClient::dataAvailable()
 		if (tag == 0x40106F86) processCaSetDescrPacket();
 		else if (tag == 0xFFFF0002) processServerInfoPacket();
 		else if (tag == 0xFFFF0003) processEcmInfoPacket();
+#if HDS_CALCULATOR
+		else if (tag == 0x403C6F2B || tag == 0x00006F2A)
+		{
+			uint8_t request[61]; // adapter number, then the request itself
+			memset(request, 0, sizeof(request));
+			int length = std::min<int>(size - header, sizeof(request));
+			readBlock(reinterpret_cast<char*>(request), length);
+			m_in.skip(size - header - length);
+			if (tag == 0x403C6F2B) netSetFilter(this, request + 1);
+			else netStopFilter(this, request + 1);
+		}
+		else if (netUsed(this) && tag == 0x400C6F88 && header == 9)
+		{
+			auto it = parent->m_service_state.find(hdsdvbapi::word(receivedHeader));
+			if (it != parent->m_service_state.end() && it->second.generation == m_generation)
+			{
+				frame[header] = 0; // without a demux of its own the module counts our data demux as the adapter
+				it->second.mode.set(frame + header);
+			}
+			m_in.skip(size - header);
+		}
+#endif
 		else
 		{
 			if (m_pc_demux && tag == 0x400C6F88 && header == 9)
@@ -297,6 +496,9 @@ bool ePMTClient::processCaSetDescrPacket()
 			state.caid = caid;
 			bool wasStandard = state.standard;
 			state.standard = m_pc_demux && receivedData[0] == 0 && state.mode.accepts(descr.index);
+#if HDS_CALCULATOR
+			state.standard = state.standard || (netUsed(this) && state.mode.accepts(descr.index));
+#endif
 			bool notify = state.standard && !wasStandard;
 			state.mode = hdsdvbapi::StandardMode();
 			eHdsAccesEvents::getInstance()->changed();
@@ -394,6 +596,9 @@ bool ePMTClient::processEcmInfoPacket()
 
 int ePMTClient::writeCAPMTObject(const char* capmt, int len, uint32_t service)
 {
+#if HDS_CALCULATOR
+	if (m_protocolVersion == 3) netCapmt(this, reinterpret_cast<const uint8_t*>(capmt), size_t(len) + 5);
+#endif
 	if (m_pc_demux)
 	{
 		std::vector<uint8_t> copy(capmt, capmt + 5 + len);

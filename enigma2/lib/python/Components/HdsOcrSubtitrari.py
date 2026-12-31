@@ -1133,10 +1133,10 @@ def _setareOcr():
 
 
 def _tvStins():
-	"""Components/HdsStandbyTv.nimeniNuSeUita (TV off, via HDMI driver, and /ecran open nowhere); without module, False"""
+	"""Components/HdsStandbyTv.tvStins (TV off, via HDMI driver); without module, False"""
 	try:
 		from Components import HdsStandbyTv
-		return bool(HdsStandbyTv.nimeniNuSeUita())
+		return bool(HdsStandbyTv.tvStins())
 	except Exception:
 		return False
 

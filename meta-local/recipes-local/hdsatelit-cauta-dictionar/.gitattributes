@@ -1,4 +1,0 @@
-# datele din files/ (<limba>.json) raman octet cu octet la orice checkout, si pe Windows: amprenta din .bb le acopera,
-# iar paza verifica_dictionar.py le citeste la do_install; reteta ramane cu LF (bitbake)
-files/** -text
-*.bb text eol=lf
