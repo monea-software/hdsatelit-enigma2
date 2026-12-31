@@ -40,6 +40,8 @@ VARIANTE_MODEL = {
 	"zgemmah92hse": {"h9.2h.se": "Zgemma H9.2H SE", "h9se": "Zgemma H9S SE", "h9sse": "Zgemma H9S SE",
 		"h9s.se": "Zgemma H9S SE", "h9.s.se": "Zgemma H9S SE", "h9.2s.se": "Zgemma H9.2S SE"},
 	"zgemmah9combo": {"h9combo": "Zgemma H9 COMBO", "h9twin": "Zgemma H9 TWIN"},
+	# one image for H11.S and H11.2H (machine h11, MDL2412A); "h11" alone does not say which, so it keeps the name of the rules
+	"zgemmah11s": {"h11.s": "Zgemma H11.S", "h11s": "Zgemma H11.S", "h11.2h": "Zgemma H11.2H"},
 }
 
 

@@ -51,13 +51,11 @@ From here on, the page is about the source code: what is in this repository and 
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
-| `android-mirror/` | HD Satelit Mirror, the app for Android TV and Google TV: its source and how to build it ([README](android-mirror/README.md)) |
 
-The branch `main` has the newest published code of the image and, in `meta-local/`, the build layers of all the published
-models together, each file at its newest version. The git tree of the `enigma2/` folder is `b3a5d3ada3ea715f54508bde09d087000339fe43`,
-the same as the one that was built (`git rev-parse HEAD:enigma2`). Every published build has its own tag, with exactly
-the files it was made from. The table [Published models and variants](#published-models-and-variants),
-at the end of this page, says which tag belongs to which model: to build a model exactly as it was published, start from its tag and from the README there.
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `33607bf565a203db7db487c5485251c40d9f0b6c`,
+the same as the one that was built (`git rev-parse HEAD:enigma2`).
+Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
+at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
 
 ## Building
 
@@ -211,7 +209,7 @@ contact@hdsatelit.com
 | `gis8120` | `gis8120` | `v0.8.2-amikoalien` | `90f38edf1eb7` | `c785eb1b8e10` |
 | `gtcombo` | `gtcombo` | `v0.8.2-gtcombo-r2` | `c90c7a7051ce` | `b7bfce284605` |
 | `gtxcombo` | `gtxcombo` | `v0.8.2-gtxcombo` | `90f38edf1eb7` | `606168eedb77` |
-| `h11` | `h11` | `v0.8.2-h11` | `41fa2e8f09cd` | `753205cf1594` |
+| `h11` | `h11` | `v0.8.2-h11-r2` | `41fa2e8f09cd` | `753205cf1594` |
 | `h17` | `h17` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `h3` | `h3` | `v0.8.2-zgemmah2s` | `90f38edf1eb7` | `19f9a703ca4f` |
 | `h7` | `h7` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
@@ -281,6 +279,7 @@ contact@hdsatelit.com
 | `vuzero-usb` | `vuzero-usb` | `v0.8.2-vusolo2` | `90f38edf1eb7` | `7cf221030d2e` |
 | `vuzero4k` | `vuzero4k` | `v0.8.2-vuzero4k` | `c90c7a7051ce` | `ad9d9f4d4980` |
 | `xcyber` | `xcyber` | `v0.8.2-xcyber` | `c90c7a7051ce` | `e04f8b54ed55` |
+| `zgemmah11s` | `zgemmah11s` | `v0.8.2-h11-r2` | `41fa2e8f09cd` | `753205cf1594` |
 | `zgemmah17combo` | `zgemmah17combo` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `zgemmah17twin` | `zgemmah17twin` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
 | `zgemmah2s` | `zgemmah2s` | `v0.8.2-zgemmah2s` | `90f38edf1eb7` | `19f9a703ca4f` |
@@ -301,10 +300,19 @@ contact@hdsatelit.com
 
 | Directory | Git tree |
 |---|---|
-| `enigma2` | `b3a5d3ada3ea715f54508bde09d087000339fe43` |
-| `meta-local` | `4a906ac9abc33273a6628d7d1a7df6bb0cec5f58` |
+| `enigma2` | `33607bf565a203db7db487c5485251c40d9f0b6c` |
+| `meta-local` | `9e3f6a4d5b789bc0f0129d16204223a1d413c733` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`
 
 <!-- HDS-ARBORI:sfarsit -->
+
+
+## Completarea sursei / Source completion
+
+`v0.8.2-h11-r2` completează `v0.8.2-h11`, care rămâne neschimbată. Tabelul arată hash-urile de arbore Git ale noii etichete.
+`v0.8.2-h11-r2` completes `v0.8.2-h11`, which remains unchanged. The table shows Git tree hashes of the new tag.
+
+Fișierul `po/enigma2.pot` este restaurat octet cu octet din sursa originală de referință.
+`po/enigma2.pot` is restored byte for byte from the original reference source.
