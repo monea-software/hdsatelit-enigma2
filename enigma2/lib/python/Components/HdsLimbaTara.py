@@ -258,6 +258,60 @@ def _primaPornire():
 		return False
 
 
+# Windows and Linux names of languages whose code in the menus has other first letters
+ALTE_NUME = {"nb": "no_NO", "nn": "no_NO", "bs": "hr_HR", "mo": "ro_RO"}
+
+
+def limbaCalculatorului(nume=None):
+	"""The language of the computer (HD Satelit for Windows and Linux) as one of the 35 of the menus, "" when it is not known. Windows: the
+	region chosen by the user, then the language of Windows itself. Linux: the language of the desktop, kept by the launcher in
+	HDS_GAZDA_LIMBA (the program itself runs in C.UTF-8)."""
+	import os
+	import sys
+	if nume is None:
+		nume = []
+		if sys.platform == "win32":
+			try:
+				import ctypes
+				k32, loc = ctypes.windll.kernel32, ctypes.create_unicode_buffer(85)
+				if k32.GetUserDefaultLocaleName(loc, 85):
+					nume.append(loc.value)
+				if k32.LCIDToLocaleName(k32.GetUserDefaultUILanguage(), loc, 85, 0):
+					nume.append(loc.value)
+			except (AttributeError, OSError) as e:
+				jurnal("limba calculatorului: %r" % (e,))
+		else:
+			nume = [os.environ.get(x, "") for x in ("HDS_GAZDA_LIMBA", "LC_ALL", "LC_MESSAGES", "LANG")]
+	from Components.Language import LIMBI_COMPLETE
+	coduri = dict((c[:2], c) for c in LIMBI_COMPLETE)
+	coduri.update(ALTE_NUME)
+	for n in nume:
+		cod = coduri.get(n[:2].lower()) if len(n) == 2 or n[2:3] in ("-", "_") else None
+		if cod:
+			return cod
+	return ""
+
+
+def _peCalculator():
+	try:
+		from Components.HdsSetariAplicatie import pe_pc
+		return pe_pc()
+	except ImportError:
+		return False
+
+
+def _dupaCalculator(element):
+	"""HD Satelit Windows starts without the wizard: with no language row in settings, the menus take the language of the computer. A language
+	once chosen (in the installer, in Settings) has its row, so it is never changed."""
+	if getattr(element, "saved_value", None) or not _peCalculator():
+		return
+	limba = limbaCalculatorului()
+	if limba:
+		element.value = limba
+		element.save()
+		jurnal("limba de inceput %s: cea a calculatorului" % limba)
+
+
 def laPornire(element, prima=None, **k):
 	"""From Components/SetupDevices.py, after config.osd.language (`element`) has read its row from settings. Do not discard."""
 	try:
@@ -265,6 +319,7 @@ def laPornire(element, prima=None, **k):
 			prima = _primaPornire()
 		_pune(stare=NIMIC, tara="", motiv="", limba_om="", cod=None, corp=b"")
 		if not prima:
+			_dupaCalculator(element)
 			return
 		om = aleasaDeOm(element)
 		if om:
@@ -292,7 +347,9 @@ def limbaDeInceput(coduri):
 		limba = alege(s["tara"], coduri)
 		jurnal("limba de inceput %s: %s" % (limba, _deCe(s["tara"], s["motiv"], limba)))
 		return limba
-	limba = alege("", coduri)
+	limba = limbaCalculatorului() if _peCalculator() else ""
+	if limba not in (coduri or ()):
+		limba = alege("", coduri)
 	if s["stare"] == LUCREAZA:
 		jurnal("limba de inceput %s pana raspunde serverul (tara se cauta inca)" % limba)
 	elif s["stare"] == OM:

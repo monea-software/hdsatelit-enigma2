@@ -131,7 +131,7 @@ def citeste(text):
 # signature passes, same with one bit changed does not. Only EVP_DigestVerify == 1 means good signature (0, -1, -2 do not).
 # Any failure on load or autotest = ImportError, so FARA_VERIFICARE, as without cryptography: nothing is skipped.
 # Name: without ldconfig on receiver, so the soname directly (OpenSSL 4.x in 6.0 tree: libcrypto.so.4).
-NUME_LIBCRYPTO = ('libcrypto.so.4', 'libcrypto.so.3', 'libcrypto.so')
+NUME_LIBCRYPTO = ('libcrypto.so.4', 'libcrypto.so.3', 'libcrypto.so', 'libcrypto-4-x64.dll', 'libcrypto-3-x64.dll')  # WIN1112D: Windows (MSYS2 has libcrypto-4-x64.dll, not python3-cryptography)
 EVP_PKEY_ED25519 = 1087  # NID_ED25519 (obj_mac.h), same in OpenSSL 1.1.1, 3.x and 4.x
 _RFC8032_PUBLICA = binascii.unhexlify('d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a')
 _RFC8032_SEMNATURA = binascii.unhexlify(

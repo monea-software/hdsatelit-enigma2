@@ -8,38 +8,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Toate comenzile"
-msgstr ""
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Altă tastă"
-msgstr ""
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cifre"
-msgstr ""
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Ține %s apăsat: toate comenzile"
-msgstr ""
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul anterior"
-msgstr ""
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul următor"
-msgstr ""
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Ascunde sau arată"
-msgstr ""
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cruce"
-msgstr ""
-
 #, python-format
 msgid ""
 "\n"
@@ -30369,16 +30337,6 @@ msgstr ""
 msgid "Navigatorul nu a pornit."
 msgstr ""
 
-#, python-format
-msgid "Ține %s apăsat ca să ieși"
-msgstr ""
-
-msgid "Navigatorul nu a putut porni."
-msgstr ""
-
-msgid "Redare / Pauză, ținut: Stop"
-msgstr ""
-
 msgid "Navigatorul nu este deschis pe televizor."
 msgstr ""
 
@@ -49781,14 +49739,6 @@ msgstr ""
 msgid "Subtitrările filmelor"
 msgstr ""
 
-#: data/setup.xml
-msgid "Subtitrarea în limba meniului pornește singură"
-msgstr ""
-
-#: data/setup.xml
-msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
-msgstr ""
-
 msgid "Subtitrările filmului"
 msgstr ""
 
@@ -50253,14 +50203,8 @@ msgstr ""
 msgid "Sus/Jos: derulare · OK sau ALBASTRU: textul brut · EXIT: înapoi"
 msgstr ""
 
-#, python-format
-msgid "OK sau %s: închide"
-msgstr ""
-
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
-msgstr ""
-
-msgid "Versiunile mai vechi"
+msgid ""
+"Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
 msgstr ""
 
 msgid "Sus/Jos: tot textul"
@@ -73140,22 +73084,86 @@ msgstr ""
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr ""
 
-#: data/setup.xml
-msgid "Săgețile ajung la butoanele colorate"
+#: lib/python/Components/HdsImportSurse.py
+msgid "Folder %s"
 msgstr ""
 
-#: data/setup.xml
-msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+#: lib/python/Components/HdsImportSurse.py
+msgid "Receiver in the network: %s"
 msgstr ""
 
-#: lib/python/Components/HdsSagetiButoane.py
-msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+#: lib/python/Components/HdsImportSurse.py
+msgid "Backups made on this computer"
 msgstr ""
 
-#: lib/python/Components/HdsControlere.py
-msgid "Mouse (săgeata de pe ecran)"
+#: lib/python/Components/HdsImportSurse.py
+msgid "No backup of the channels was found. Connect to this computer a USB stick that has one: the etc/enigma2 folder of another image, a folder with lamedb and bouquets.tv, or a backup archive (.tar.gz or .zip). A receiver in your home network is found too, while it is on. Then choose “%s”."
 msgstr ""
 
-#: lib/python/Components/HdsControlere.py
-msgid "Clic de mouse"
+#: lib/python/Components/HdsImportSurse.py
+msgid "Backups in Downloads, Desktop and Documents are found as well."
+msgstr ""
+
+#: lib/python/Components/HdsImportSurse.py
+msgid "The picons from the picon folder of the backup."
+msgstr ""
+
+#: lib/python/Components/HdsImportSurse.py
+msgid "Searching for backups on sticks and disks, and for receivers in your home network…"
+msgstr ""
+
+#: lib/python/Components/HdsImportSurse.py
+msgid "The chosen channels and settings are replaced with those from “%s”. The current ones stay in a backup on this computer. Continue?"
+msgstr ""
+
+#: lib/python/Screens/HdsListeImplicite.py
+msgid "Import channels from a receiver or a stick"
+msgstr ""
+
+#: lib/python/Screens/HdsListeImplicite.py
+msgid "The channel list of a receiver in your home network, or a backup on a USB stick or on this computer."
+msgstr ""
+
+#: lib/python/Screens/HdsListeImplicite.py
+msgid "Download a ready-made channel list, or bring the channels of a receiver in your home network."
+msgstr ""
+
+#: lib/python/Components/HdsCanaleRetea.py
+msgid "%s is in your home network. Do you want its channels on this computer too? You watch them here through the receiver, which has to stay on."
+msgstr ""
+
+#: lib/python/Components/HdsCanaleRetea.py
+msgid "The channels of %s are on this computer now. Open the channel list and choose one: the picture comes through the receiver."
+msgstr ""
+
+#: lib/python/Components/HdsCanaleRetea.py
+msgid "The channels of %s could not be brought: %s. Other ways: %s."
+msgstr ""
+
+#: lib/python/Components/HdsCanaleRetea.py
+msgid "the receiver does not answer"
+msgstr ""
+
+#: lib/python/Components/HdsCanaleRetea.py
+msgid "%s asks for a password. In “%s” choose “%s” and write user:password@%s, then search again."
+msgstr ""
+
+#: lib/python/Components/HdsCanaleRetea.py
+msgid "the receiver does not give its channel list"
+msgstr ""
+
+#: lib/python/Components/HdsCanaleRetea.py
+msgid "Which receiver's channels do you want on this computer too? You watch them here through that receiver, which has to stay on."
+msgstr ""
+
+#: lib/python/Components/HdsCanaleRetea.py
+msgid "Added: %s. Your own bouquets stayed as they were."
+msgstr ""
+
+#: lib/python/Components/HdsCanaleRetea.py
+msgid "The list from before is in the backup %s; to go back to it, choose it in “%s”."
+msgstr ""
+
+#: lib/python/Components/HdsImportSurse.py
+msgid "Only in OneDrive, not on this computer, so not searched: %s. Download them in Windows, then search again."
 msgstr ""

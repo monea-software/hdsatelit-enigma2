@@ -855,44 +855,6 @@ def _swaponPrioritate(dev, prioritate, ruleaza):
 	return cod2, "%s; swapon -p: %s %s; %s" % (text, cod, (iesire or "").strip()[:80], (iesire2 or "").strip()[:80])
 
 
-ZRAM_MIPS_NUCLEU = (4, 10)
-ZRAM_OPRIRE_KB = 8192
-
-
-def zramSigur(masina=None, nucleu=None):
-	"""ZRM2812A: not on a MIPS processor with a kernel before 4.10. zram writes the page that comes back through the address of the kernel, and the processors with
-	aliases in the data cache (all our MIPS boards say so at the start) need it written back to the memory before the program reads it through its own address. The
-	kernel puts that off until the page is mapped (__flush_dcache_page), and there it does it only while the page still has a mapping (page_mapping() in
-	__update_cache, gone in 4.10); a page the program writes to leaves the swap cache first, so the program reads old bytes. A start with zram of a DM800SE with
-	0.8.2 ended enigma2 three times, the watchdog three times, dbus and avahi; its starts without zram ended nothing (reports 686452, 284370, journal 48973).
-	A swap on a disk is not touched by it: USB and SATA write into the memory itself. SH4 (GI S 8120) does it without asking for the mapping."""
-	if masina is None or nucleu is None:
-		try:
-			u = os.uname()
-		except (AttributeError, OSError):
-			return True
-		masina, nucleu = u.machine if masina is None else masina, u.release if nucleu is None else nucleu
-	if not masina.startswith("mips"):
-		return True
-	m = re.match(r"(\d+)\.(\d+)", nucleu)
-	return bool(m) and (int(m.group(1)), int(m.group(2))) >= ZRAM_MIPS_NUCLEU
-
-
-def _opresteZramNesigur(cale_swaps, dev, ruleaza):
-	"""The zram that a start script of an older image put on (hds-zram-pornire, Vu+ Solo): off, while little is in it. -> what is written in the log"""
-	try:
-		with open(cale_swaps or "/proc/swaps") as f:
-			folosit = next((int(c[3]) for c in (l.split() for l in f) if len(c) > 3 and c[0] == dev), None)
-	except (OSError, ValueError):
-		return None
-	if folosit is None:
-		return None
-	if folosit > ZRAM_OPRIRE_KB:
-		return "left on, %d kB in it" % folosit
-	cod, text = ruleaza(["swapoff", dev])
-	return "stopped, %d kB were in it" % folosit if cod == 0 else "swapoff: %s %s" % (cod, (text or "").strip()[:80])
-
-
 def pornesteZram(ruleaza=None, cale_swaps=None, sys_zram=None, dev=None, total_mb=None, swapon=None, are_module=None):
 	"""On the worker thread: zram0 as swap with high priority, on receivers with low memory. {"status": "already" |
 	"started" | "no" (enough memory) | "missing" (kernel lacks zram) | "busy" (zram0 used otherwise) | "error",
@@ -904,12 +866,6 @@ def pornesteZram(ruleaza=None, cale_swaps=None, sys_zram=None, dev=None, total_m
 	sys_zram = sys_zram or SYS_ZRAM
 	dev = dev or DEV_ZRAM
 	total = memorieTotalaMb() if total_mb is None else total_mb
-	if not zramSigur():
-		with _zram_zavor:
-			oprit = _opresteZramNesigur(cale_swaps, dev, ruleaza)
-		if oprit:
-			print("[HdsSwap] zram on this processor and kernel: %s" % oprit)
-		return {"stare": "nesigur"}
 	with _zram_zavor:
 		if zramActiv(cale_swaps=cale_swaps):
 			return {"stare": "deja"}

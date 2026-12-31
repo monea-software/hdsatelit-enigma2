@@ -1,3 +1,0 @@
-*.bb text eol=lf
-files/*.cpp text eol=lf
-files/*.h text eol=lf

@@ -811,8 +811,6 @@ def pazaPachet(c, a=None):
 		if cod == HdsPazaModel.PACHET_BUN and _copieKexecFaraPornire(c, a=a):
 			return REFUZ_COPIE_KEXEC_VECHE, textCopieKexecVeche()
 		return HdsPazaModel.REFUZ_VUPLUS, HdsPazaModel.textRefuz(HdsPazaModel.REFUZ_VUPLUS)
-	if cod == HdsPazaModel.PACHET_BUN:
-		text = HdsPazaModel.textModeleInstalare(HdsPazaModel.modeleInstalare(_marcaj))
 	return cod, text
 
 
@@ -2782,8 +2780,6 @@ class HdsSoftwareUpdate(Screen):
 			text = textStickCazut(c)
 		elif c is not None and c.get("fel") == FEL_STRAINA:
 			text = textImagineStraina(c)
-		elif c is not None and (c.get("paza") or (None,))[0] == HdsPazaModel.PACHET_BUN and c["paza"][1]:
-			text = c["paza"][1]
 		elif self._candidati:
 			text = textGasite(len(self._candidati))
 		if c is not None and r is None:
@@ -3298,9 +3294,6 @@ class HdsSoftwareUpdate(Screen):
 		"""Mark from the package folder against the receiver (fast), then SHA-256 checksums on a separate thread; simulation
 		starts only after checksums are good."""
 		cod, text, marcaj = HdsPazaModel.verificaPachetLoc(_textMarcaj(os.path.join(cale, NUME_MARCAJ)))
-		# The extracted marker takes precedence over the earlier directory listing.
-		self._modeleAcceptate = None
-		self._candidatAles["modele"] = HdsPazaModel.modeleInstalare(marcaj) if cod == HdsPazaModel.PACHET_BUN else None
 		if self._primitDupaAvertisment(cod):
 			# without a sign there are no checksums to verify; it is only remembered that files do not change until writing
 			self._semnVerificat = (cale, HdsPazaModel.semnFisiere(cale))
@@ -3376,8 +3369,6 @@ class HdsSoftwareUpdate(Screen):
 				return text
 		cod, text, _marcaj = HdsPazaModel.verificaPachetLoc(_textMarcaj(os.path.join(cale, NUME_MARCAJ)))
 		trece = cod == HdsPazaModel.PACHET_BUN or self._primitDupaAvertisment(cod)
-		if cod == HdsPazaModel.PACHET_BUN and HdsPazaModel.modeleInstalare(_marcaj) != getattr(self, "_modeleAcceptate", None):
-			trece, text = False, HdsPazaModel.textRefuz(HdsPazaModel.REFUZ_SCHIMBAT)
 		if trece and (not self._semnVerificat or self._semnVerificat[0] != cale or
 				HdsPazaModel.semnFisiere(cale) != self._semnVerificat[1]):
 			text = HdsPazaModel.textRefuz(HdsPazaModel.REFUZ_SCHIMBAT)
@@ -3404,7 +3395,7 @@ class HdsSoftwareUpdate(Screen):
 
 	# -------------------------------------------------------------- phase 3: verification (ofgwrite -n)
 
-	def _porneesteVerificare(self, cale_pachet, loc_masurat=False):
+	def _porneesteVerificare(self, cale_pachet):
 		self._pornireVerificata = None
 		refuz = self._refuzMediu(cale_pachet)
 		if refuz:
@@ -3440,9 +3431,6 @@ class HdsSoftwareUpdate(Screen):
 			self._arataCorect = False
 			self._eroareInapoiLaLista(str(eroare))
 			return
-		self._tintaSimulata = tinta
-		if not loc_masurat and self._masoaraLocul(cale_pachet, argumente):
-			return
 		self._argumenteVerificate = argumente
 		self._cmdlineVerificare = cmdline
 		self._faza = "verificare"
@@ -3467,41 +3455,6 @@ class HdsSoftwareUpdate(Screen):
 		self._ecranInainte = citesteEcranul()
 		self._pornestePas(PAS_SIMULARE)
 		self._console.ePopen(comanda, self._verificareGata, ("simulare", self._simulareNr))
-
-	def _masoaraLocul(self, cale_pachet, argumente):
-		"""Room for the new system, asked before the one that runs is erased (VAL2712A, Components/HdsLocImagine.py). False: surely enough
-		room, the simulation starts at once, as before. True: the archive is read once to its end, on a separate thread, with the
-		percentage of step 2 and EXIT as at the sums; the verification goes on by itself, from its beginning, only when it fits."""
-		try:
-			from Components.HdsLocImagine import sigur, text, verifica
-			if sigur(argumente, cale_pachet):
-				return False
-		except Exception as eroare:
-			print("[HdsSoftwareUpdate] locul sistemului nou: %s" % eroare)
-			return False
-		self._ocupat = True
-		self._opreste = False
-		progres = {}
-		self._pornestePas(PAS_SUME, progres)
-		self._buton("key_green", "")
-		self._buton("key_yellow", "")
-		self._lucrare = HdsPazaModel.LucrareFundal(
-			lambda: text(verifica(argumente, cale_pachet, None, self._oprit, lambda n, total: progres.update(gata=n, total=total),
-				jurnal=lambda rand: print("[HdsSoftwareUpdate] %s" % rand))),
-			lambda motiv, eroare: self._loculGata(cale_pachet, motiv, eroare))
-		return True
-
-	def _loculGata(self, cale_pachet, motiv, eroare):
-		self._opresteePas()
-		self._lucrare = None
-		self._ocupat = False
-		if eroare:
-			print("[HdsSoftwareUpdate] locul sistemului nou nu s-a putut masura: %s" % eroare)
-		if motiv:
-			self._arataCorect = False
-			self._eroareInapoiLaLista(motiv)
-			return
-		self._porneesteVerificare(cale_pachet, True)
 
 	def _alegereIntreg(self, cale_pachet):
 		"""Express choice "entire partition" (MBW0912A, LOCATION WITHOUT rootsubdir), only for this package: (cmdline, package)
@@ -3602,23 +3555,15 @@ class HdsSoftwareUpdate(Screen):
 	def _intreabaFlashReal(self):
 		"""Last confirmation, in the question window, with "No" chosen: simple text at the top, folder for Maintenance
 		Mode and smaller package, below."""
-		refuz = HdsPazaModel.refuzLocScriere(getattr(self, "_tintaSimulata", None))
-		if refuz:
-			return self._blocheazaScrierea(refuz)
 		inregistrare = False
 		try:
 			inregistrare = bool(self.session.nav.getRecordings())
 		except Exception:
 			pass
-		modele = self._candidatAles.get("modele")
-		text = textUltimaConfirmare(self._candidatAles, inregistrare, self._textRecuperare(), subdosarRadacina(),
-			discUsbTinta(), loc=self._infoLoc())
-		raspunde = self._dupaConfirmareFlashReal
-		if modele:
-			text = HdsPazaModel.textModeleInstalare(modele) + "\n" + text
-			raspunde = lambda da: self._dupaConfirmareFlashReal(da, modele)
-		self._intreaba(raspunde, text, _("Ultima confirmare"), _("Da, instalează acum"), False,
-			(12, 4) if modele else RANDURI_CONFIRMARE)
+		self._intreaba(self._dupaConfirmareFlashReal,
+			textUltimaConfirmare(self._candidatAles, inregistrare, self._textRecuperare(), subdosarRadacina(), discUsbTinta(),
+				loc=self._infoLoc()),
+			_("Ultima confirmare"), _("Da, instalează acum"), False, RANDURI_CONFIRMARE)
 
 	def _textRecuperare(self):
 		"""Phrase with the folder on the stick where it looks for Maintenance Mode, calculated as
@@ -3632,11 +3577,10 @@ class HdsSoftwareUpdate(Screen):
 		except Exception:
 			return ""
 
-	def _dupaConfirmareFlashReal(self, raspuns, modele=None):
-		if raspuns is not True or self._candidatAles is None or self._scriereRealaPornita:
+	def _dupaConfirmareFlashReal(self, raspuns):
+		if not raspuns or self._candidatAles is None or self._scriereRealaPornita:
 			return
 		cale_pachet = self._candidatAles["cale_finala"]
-		self._modeleAcceptate = modele
 		refuz = self._refuzMediu(cale_pachet) or self._refuzPazaInainteDeScriere(cale_pachet)
 		if refuz:
 			self._blocheazaScrierea(refuz)
@@ -3736,9 +3680,6 @@ class HdsSoftwareUpdate(Screen):
 		if (vuplus or " -m" in argumente or getattr(self, "_pornireVerificata", None) is not None) and (not self._arataCorect or
 				getattr(self, "_pornireVerificata", None) != (cmdline, os.path.realpath(cale_pachet))):
 			return _("Slotul sau pachetul nu mai corespunde verificării. Verifică din nou software-ul înainte de instalare.")
-		refuz = HdsPazaModel.refuzLocScriere(tinta)
-		if refuz:
-			return refuz
 		try:
 			jurnal = open(cale_jurnal, "wb")
 		except OSError as eroare:

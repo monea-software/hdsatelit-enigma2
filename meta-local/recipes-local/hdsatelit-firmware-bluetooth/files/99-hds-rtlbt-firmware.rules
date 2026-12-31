@@ -1,3 +1,0 @@
-# BTF1512A: stickurile Bluetooth Realtek primesc firmware-ul din spatiul utilizator pe nucleele vechi (hds-rtlbt-firmware).
-# Numai interfata 0 a clasei Bluetooth; programul verifica singur ID-ul (tabela Realtek din btusb 6.18), fabricantul si nucleul.
-ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ATTR{bInterfaceClass}=="e0", ATTR{bInterfaceSubClass}=="01", ATTR{bInterfaceProtocol}=="01", ATTR{bInterfaceNumber}=="00", RUN+="/usr/bin/python3 /usr/lib/hdsatelit/hds-rtlbt-firmware %k"

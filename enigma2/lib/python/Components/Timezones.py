@@ -6,6 +6,7 @@ from os import environ, unlink, symlink
 from os.path import isfile
 from functools import lru_cache
 import time
+import sys
 
 
 @lru_cache(maxsize=1)
@@ -70,6 +71,13 @@ class Timezones:
 			self.timezones.append(("UTC", "UTC"))
 		
 	def activateTimezone(self, index):
+		if sys.platform == "win32" or environ.get("HDS_PROGRAM") == "linux":
+			# Programele de birou (Windows; Linux, PLO1312A) folosesc fusul sistemului, inclusiv regulile pentru ora de vara.
+			# Un nume IANA in TZ este interpretat gresit de biblioteca Windows.
+			environ.pop('TZ', None)
+			from enigma import e_tzset
+			e_tzset()
+			return
 		if len(self.timezones) <= index:
 			return
 		

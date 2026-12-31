@@ -135,7 +135,9 @@ def _hdmi(D=None, O=None):
 			else:
 				randuri.append({"eticheta": r[1], "valoare": r[2], "ton": r[3]})
 		coloane.append(randuri)
-	coloane.append(_coloanaOsd(O))
+	import sys
+	if sys.platform != 'win32':
+		coloane.append(_coloanaOsd(O))
 	return {"result": True, "pagina": "hdmi", "titlu": _t(D.TITLU), "coloane": coloane}
 
 

@@ -2116,9 +2116,9 @@ def applySingleAttribute(guiObject, desktop, attrib, value, scale = ((1,1),(1,1)
 		elif attrib == 'size':
 			guiObject.resize(parseSize(value, scale))
 		elif attrib == 'title':
-			guiObject.setTitle(_(value) if value else "")          # gettext gives the header of the catalogue for an empty text
+			guiObject.setTitle(_(value))
 		elif attrib == 'text':
-			guiObject.setText(_(value) if value else "")
+			guiObject.setText(_(value))
 		elif attrib == 'font':
 			guiObject.setFont(parseFont(value, scale))
 		elif attrib == 'headerFont' and hasattr(guiObject, "setHeaderFont"):
@@ -3343,9 +3343,6 @@ def _citesteTemaInEtape(screen, skin, names, desktop):
 
 	# ecranele scrise pentru alta rezolutie (si culorile, fonturile noastre sub alt skin): ScaraEcran, vezi mai sus
 	scara = scaraEcran(myscreen, path, desktop, screen.__class__.__module__ if path is None else None)
-	if screen.__class__.__module__ == "Plugins.Extensions.IPTVPlayer.components.iptvplayerwidget" and style_id == 0:
-		from Components.HdsAdaptariPluginuri import cadruE2iPlayer
-		myscreen = cadruE2iPlayer(myscreen)
 	fereastra = fereastraPlugin(myscreen, path, desktop, screen.__class__.__module__)
 	if fereastra is not None:
 		scara = fereastra[0]
@@ -3363,10 +3360,6 @@ def _citesteTemaInEtape(screen, skin, names, desktop):
 	pluginStrain = path is None and not modulImagine(modulEcran) and (modulEcran.startswith("Plugins.") or any(
 		type(v).__name__ in ("cython_function_or_method", "fused_cython_function", "cyfunction")
 		for v in vars(screen.__class__).values()))
-	# This player anchors its panel to the desktop after layout. It reads and moves
-	# pixmaps in screen pixels, like its labels and sliders. XML is still scaled once.
-	grilaPixmap = pluginStrain and not (modulEcran == "Plugins.Extensions.IPTVPlayer.components.iptvextmovieplayer"
-		and getattr(screen, "skinUsesRefCanvas", False))
 	if dosareSkinStraine:
 		screen.hdsSursaTema = path
 
@@ -3457,9 +3450,9 @@ def _citesteTemaInEtape(screen, skin, names, desktop):
 					raise SkinError("component '%s' not found" % wname)
 				attributes = screen[wname].skinAttributes = [ ]
 				collectAttributes(attributes, widget, prefix, ignore=('name', 'conditional', 'excludes', 'objectTypes'))
-				# Other plugins move pixmaps in the widget's XML grid.
+				# Pixmapurile mutate din codul pluginului folosesc aceeasi grila ca XML-ul acestui widget.
 				if getattr(screen[wname], "GUI_WIDGET", None) is ePixmap:
-					screen[wname].hdsScaraPixmap = sc if grilaPixmap and sc is not None and sc.scaleaza else None
+					screen[wname].hdsScaraPixmap = sc if pluginStrain and sc is not None and sc.scaleaza else None
 					screen[wname].hdsMarimePixmap = widget.get("size")
 					# alphatest=off disables background painting even before a picture exists.
 					# Keep the parent visible until setPixmap checks the actual image size.
@@ -3529,7 +3522,7 @@ def _citesteTemaInEtape(screen, skin, names, desktop):
 				w.widget = ePixmap
 			elif w_tag in ("eRectangle", "rectangle"):
 				# skin-urile straine: un dreptunghi plin (culoare, degrade, colturi rotunjite); la noi o eticheta fara text
-				w.widget = getattr(modules.get("enigma"), "eRectangle", eLabel)
+				w.widget = eLabel
 			else:
 				raise SkinError("unsupported element <%s>" % w_tag)
 
