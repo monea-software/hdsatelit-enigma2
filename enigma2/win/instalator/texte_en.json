@@ -1,0 +1,21 @@
+{
+"c1": "Watch satellite, cable and IPTV in one place",
+"c2": "Your channels, organised the way you like",
+"c3": "A full TV guide with reminders and recordings",
+"c4": "YouTube and apps, right on your TV screen",
+"c5": "Themes and skins to make it yours",
+"c6": "Control everything from your phone or browser",
+"c7": "Subtitles and audio tracks, always at hand",
+"c8": "Align your dish with the live signal meter",
+"pApp": "Installing: the HD Satelit program",
+"pCodecs": "Installing: video and audio codecs",
+"pPython": "Installing: Python and tools",
+"pUi": "Installing: the interface and skins",
+"pPlug": "Installing: plugins",
+"pTuner": "Installing: satellite and network tuner support",
+"pLic": "Installing: licences and data",
+"etaCalc": "Estimating the remaining time...",
+"etaMin": "About %1 min %2 s remaining",
+"etaSec": "About %1 s remaining",
+"taskFw": "Allow HD Satelit Windows through the Windows firewall (asks for Windows permission)"
+}

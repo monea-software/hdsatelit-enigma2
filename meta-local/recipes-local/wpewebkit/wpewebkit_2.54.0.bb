@@ -426,6 +426,14 @@ SRC_URI:append:meson64 = " file://0008-GStreamer-require-gl-and-mpegts-only-when
                            file://0011-GStreamer-hdsdvb-stops-decodebin3-at-the-caps-of-the-board-sinks.patch \
                            file://0012-GStreamer-hdsdvb-board-sinks-preroll-e2-async-for-playbin3-and-MSE.patch"
 
+# PCP1312A 15.12: si HD Satelit OS (hdspc, x86-64) are navigatorul (NOTA 12:43); 0037 cere aceleasi peticele 0008-0012 inaintea lui
+# (fara ele do_patch: „1 out of 1 hunk ignored”). Quirk-ul hdsdvb ramane inactiv fara sink-urile de placa ale receptoarelor.
+SRC_URI:append:hdspc = " file://0008-GStreamer-require-gl-and-mpegts-only-when-their-options-are-on.patch \
+                         file://0009-GStreamer-add-the-hdsdvb-quirk-for-the-board-decoder-of-satellite-receivers.patch \
+                         file://0010-GStreamer-punch-the-video-hole-when-painting-without-compositing.patch \
+                         file://0011-GStreamer-hdsdvb-stops-decodebin3-at-the-caps-of-the-board-sinks.patch \
+                         file://0012-GStreamer-hdsdvb-board-sinks-preroll-e2-async-for-playbin3-and-MSE.patch"
+
 # Registrul comun contine toate decodoarele instalate.
 SRC_URI:append = " file://0037-GStreamer-shared-decoder-registry.patch"
 PR:append = ".codec1"
@@ -447,3 +455,9 @@ CFLAGS:append:gbquad4k = " -DBROADCOM_PLATFORM"
 CFLAGS:append:gbue4k = " -DBROADCOM_PLATFORM"
 CXXFLAGS:append:gbquad4k = " -DBROADCOM_PLATFORM"
 CXXFLAGS:append:gbue4k = " -DBROADCOM_PLATFORM"
+
+# PCP1312A 15.12: on HD Satelit OS (x86-64) the cmake install does not create ${libdir}/cmake, so the rmdir above failed (do_install).
+# The empty folder made here keeps the receivers unchanged (their signature stays the same).
+do_install:prepend:hdspc() {
+    mkdir -p ${D}${libdir}/cmake ${D}${datadir}/wpe-webkit-2.0
+}

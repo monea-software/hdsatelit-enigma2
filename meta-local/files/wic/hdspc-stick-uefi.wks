@@ -4,7 +4,8 @@
 #   ultima: se mareste pana la capatul stickului la prima pornire, hdspc-primapornire). Partitiile se monteaza dupa eticheta
 #   (hdspc-fstab), de aceea --no-fstab-update. Marimea unui slot: 3 GiB (sistemul trebuie sa incapa; actualizarea refuza altfel).
 part /boot --source bootimg-efi --sourceparams="loader=systemd-boot,initrd=" --ondisk sda --label HDSBOOT --active --align 1024 --size 512M --fstype=vfat --no-fstab-update
-part / --source rootfs --ondisk sda --fstype=ext4 --label HDSROOTA --align 1024 --size 3072M --no-fstab-update
+part / --source rootfs --ondisk sda --fstype=ext4 --label HDSROOTA --use-uuid --align 1024 --size 3072M --no-fstab-update
 part --ondisk sda --fstype=ext4 --label HDSROOTB --align 1024 --size 3072M --no-fstab-update
 part /media/hdd --ondisk sda --fstype=ext4 --label HDS-DATE --align 1024 --size 1024M --no-fstab-update
 bootloader --ptable gpt --timeout=1 --append="rootwait console=tty0 quiet loglevel=3 vt.global_cursor_default=0"
+# PCP1312A 16.12: --use-uuid: root=PARTUUID al stickului, nu PARTLABEL=HDSROOTA (un disc cu HD Satelit OS instalat are aceeasi eticheta)

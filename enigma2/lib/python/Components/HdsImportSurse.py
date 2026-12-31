@@ -157,6 +157,9 @@ DOSAR_MEMORIE = "/tmp/hds-locuri-ro-%s"
 CALE_MOUNTINFO = "/proc/self/mountinfo"
 TIPAR_PARTITIE_MEMORIE = re.compile(r"^/dev/mmcblk0p[1-9][0-9]*$")
 CALE_GAZDA = "/oldroot"
+# HD Satelit OS (OSL2812A): the settings and the home folder of the running image are folders of its data partition (HDS-DATE) mounted
+# there, so they are not a medium with the channels "of another image".
+LOCURI_PROPRII = (CALE_ETC, "/home/root")
 TIPAR_LOC_MEMORIE = re.compile(r"^linuxrootfs[1-9][0-9]*$")
 TERMEN_MEMORIE_S = 5.0          # searching in memory locations, from TERMEN_S
 # 0.7.5/0.7.6 (SMB, TODO 15.11 06:20 (import .zip)): copies of some images are zip archives. The zip is read via _ArhivaZip,
@@ -191,9 +194,6 @@ NUME_SETARI = ("settings", "settings-fara-token")
 MAX_OCTETI_NUME = 250
 _TIPAR_NUME_BUCHET = re.compile('^userbouquet\\.[^\\x00-\\x1f\\x7f-\\x9f/\\\\":%\\u2028\\u2029\\ud800-\\udfff]+'
 	'\\.(tv|radio)\\Z')
-# AS1561, ACD2212A (24.12.2026): the lists made by IPTV players and by other images keep their channels in subbouquet.* files, to which a
-# userbouquet.* only points: left behind, every group of the imported list was empty (972 of 972)
-TIPAR_SUBBUCHET = re.compile(_TIPAR_NUME_BUCHET.pattern.replace("^user", "^sub"))
 
 
 def _blocuri():
@@ -274,7 +274,7 @@ MAX_METADATE_ANTENA = 8192
 SURSA_NIM = "usr/lib/enigma2/python/Components/NimManager.py"
 MAX_SURSA_NIM = 512 * 1024
 
-ORDINE_MEDIU = {"calculator": -1, "stick": 0, "disc": 1, "intern": 2, "memorie": 3, "receptor": 4}
+ORDINE_MEDIU = {"calculator": -1, "retea": 0, "stick": 0, "disc": 1, "dosar": 2, "intern": 2, "memorie": 3, "receptor": 4}
 # import choices: (key, source field that must be true for the choice to make sense)
 ALEGERI = (("canale", "canale"), ("tunere", "setari"), ("temporizatoare", "temporizatoare"), ("retea", "retea"),
 	("picon", "picon"), ("generale", "setari"), ("acces", "acces"), ("pachete", "pachete"))
@@ -680,6 +680,32 @@ def _radacini_montari(cale_mountinfo):
 	return rez
 
 
+def _peCalculator():
+	"""HD Satelit on a computer (Windows, Linux, OS): the texts speak about the computer, not about a receiver."""
+	try:
+		from Components.HdsResursePC import pePC
+		return pePC()
+	except ImportError:
+		return False
+
+
+def _inWindows():
+	"""Inside HD Satelit Windows: there is no table of mounts there, the drives are asked from Windows (Components/HdsWindowsInfo.medii)."""
+	return sys.platform == "win32" and os.environ.get("HDS_PC") == "1"
+
+
+def medii_windows():
+	"""The sticks, the external disks and the person's own folders (Downloads, Desktop, Documents) of a Windows computer, in the form of medii(). WIN3012A: until 0.8.2.1 no
+	stick was ever found there, whatever it had on it."""
+	from Components import HdsWindowsInfo
+	rez = [{"punct": punct, "dispozitiv": "", "fel": fel, "eticheta": nume} for punct, fel, nume in HdsWindowsInfo.medii()]
+	for m in rez:
+		if m["fel"] == "dosar":
+			m["adancime"] = 2     # a backup that was downloaded, or unpacked there; not every folder of the person
+	rez.sort(key=lambda m: ORDINE_MEDIU[m["fel"]])
+	return rez
+
+
 def medii(cale_mounts=CALE_MOUNTS, sys_block=CALE_SYS_BLOCK, citeste=None, realpath=None, discul_pornirii=False,
 		cale_mountinfo=None, jurnal=None):
 	"""Media scanned: [{"point", "device", "type" (stick / disk / internal), "label"}], sticks first, then
@@ -694,6 +720,8 @@ def medii(cale_mounts=CALE_MOUNTS, sys_block=CALE_SYS_BLOCK, citeste=None, realp
 	each block device mount that does not become a medium, with the reason."""
 	if cale_mounts == CALE_MOUNTS and os.environ.get("HDS_COPIE_MEDII"):
 		return medii_de_proba(os.environ["HDS_COPIE_MEDII"])
+	if cale_mounts == CALE_MOUNTS and _inWindows():
+		return medii_windows()
 	montari = _montari(cale_mounts)
 	dispozitiv_radacina = None
 	for disp, punct, _fel in montari:
@@ -719,6 +747,9 @@ def medii(cale_mounts=CALE_MOUNTS, sys_block=CALE_SYS_BLOCK, citeste=None, realp
 			continue
 		if not fel_fs_mediu(fel_fs):
 			sarit(disp, punct, fel_fs, "felul sistemului de fisiere")
+			continue
+		if punct in LOCURI_PROPRII:
+			sarit(disp, punct, fel_fs, "dosarul imaginii pornite")
 			continue
 		if TIPAR_MONTARE_LUCRU.match(punct):
 			sarit(disp, punct, fel_fs, "montare de lucru a receptorului")
@@ -774,6 +805,12 @@ def nume_mediu(mediu):
 		return _("Memoria receptorului")
 	if fel == "calculator":
 		return _("Trimisă din calculator")
+	if fel == "dosar":
+		return _("Folder %s") % nume
+	if fel == "retea":
+		return _("Receiver in the network: %s") % nume
+	if _peCalculator():
+		return _("Backups made on this computer")
 	return _("Copiile de siguranță de pe receptor")
 
 
@@ -1131,8 +1168,8 @@ def _antena_din_loc(sursa, mediu):
 
 def _sursa_radacina(mediu, dosar, rel, termen, proprii):
 	"""Inspect only the settings directory under this image root."""
-	etc = os.path.join(dosar, "etc")
-	e2 = os.path.join(etc, "enigma2")
+	etc = posixpath.join(dosar, "etc")
+	e2 = posixpath.join(etc, "enigma2")
 	if os.path.islink(etc) or os.path.islink(e2) or (proprii and _cheie_dosar(e2) in proprii):
 		return None
 	intrari = _intrari(e2, termen)
@@ -1140,6 +1177,12 @@ def _sursa_radacina(mediu, dosar, rel, termen, proprii):
 	if cuprins:
 		return _sursa(mediu, e2, "dosar", cuprins, _timp_dosar(e2, intrari[0]),
 			posixpath.join(rel, "etc", "enigma2"), identifica_distributie(dosar))
+
+
+def numai_in_cloud(stare_fisier):
+	"""A file that OneDrive (or another cloud) shows in the folder without keeping it on this computer: opened, it would be downloaded, and the search would wait for it.
+	Windows: FILE_ATTRIBUTE_OFFLINE, _RECALL_ON_OPEN, _RECALL_ON_DATA_ACCESS; asking for the attributes does not download anything. Elsewhere always False."""
+	return bool(getattr(stare_fisier, "st_file_attributes", 0) & (0x1000 | 0x40000 | 0x400000))
 
 
 def cauta_pe_mediu(mediu, termen, adancime=ADANCIME, max_dosare=MAX_DOSARE, max_arhiva=MAX_ARHIVA_MEDIU, necitite=None,
@@ -1151,6 +1194,7 @@ def cauta_pe_mediu(mediu, termen, adancime=ADANCIME, max_dosare=MAX_DOSARE, max_
 	own: (device, inode) of folders not read (currently booted location, _own_keys). status (dict, optional)
 	receives "folders" (how many read) and "archives" (how many searched)."""
 	radacina = mediu["punct"]
+	adancime = mediu.get("adancime", adancime)
 	gasite = []
 	coada = [(radacina, 0)]
 	citite = 0
@@ -1179,7 +1223,7 @@ def cauta_pe_mediu(mediu, termen, adancime=ADANCIME, max_dosare=MAX_DOSARE, max_
 		if intrari is None:
 			continue
 		fisiere, dosare, arhive = intrari
-		rel = os.path.relpath(dosar, radacina)
+		rel = os.path.relpath(dosar, radacina).replace(os.sep, "/")
 		rel = "" if rel == "." else rel
 		# a folder with backup files (or another image's etc/enigma2 under it): source; it does not search further under it, except
 		# for the media root, where other backups may reside
@@ -1196,16 +1240,21 @@ def cauta_pe_mediu(mediu, termen, adancime=ADANCIME, max_dosare=MAX_DOSARE, max_
 					continue
 		if nivel < adancime:
 			sistem = DOSARE_SISTEM + ("etc",) if _radacina_imagine(dosare) else ()
-			coada.extend((os.path.join(dosar, n), nivel + 1) for n in dosare if n not in sistem)
+			coada.extend((posixpath.join(dosar, n), nivel + 1) for n in dosare if n not in sistem)
 		for n in sorted(arhive, key=lambda n: (-_timp(os.path.join(dosar, n)), n)):
 			if time.time() >= termen:
 				break
 			if este_tar(n) and TIPAR_ROOTFS.match(n):
 				continue
-			cale = os.path.join(dosar, n)
+			cale = posixpath.join(dosar, n)
 			try:
-				marime = os.path.getsize(cale)
+				stare_fisier = os.stat(cale)
 			except OSError:
+				continue
+			marime = stare_fisier.st_size
+			if numai_in_cloud(stare_fisier):
+				if necitite is not None:
+					necitite.append((posixpath.join(rel, n), "cloud"))
 				continue
 			limita = MAX_ZIP if este_zip(n) else max_arhiva
 			if not 0 < marime <= limita:
@@ -1592,6 +1641,29 @@ def surse_memorie(termen, cautate=(), necitite=None, cale_mountinfo=CALE_MOUNTIN
 	return rez
 
 
+def _receptoarele_din_retea(termen):
+	"""On a computer: the receivers of the home network that give their channel list (Components/HdsCanaleRetea.py), asked while the sticks are searched. Returns a
+	function(unread) that waits for them and gives the sources, or None (a receiver keeps its own ways)."""
+	if not _peCalculator() or (os.environ.get("HDS_COPIE_MEDII") and not os.environ.get("HDS_RECEPTOARE_PROBA")):
+		return None
+	from Components import HdsCanaleRetea
+	rez, cu_parola = [], []
+
+	def lucru():
+		try:
+			rez.extend(HdsCanaleRetea.surse(termen, cu_parola))
+		except Exception as eroare:
+			_jurnal("receivers in the network: %r" % (eroare,))
+	fir = threading.Thread(target=lucru, name="hds-import-retea", daemon=True)
+	fir.start()
+
+	def gata(necitite):
+		fir.join(max(0.0, termen - time.time()) + 5.0)
+		necitite.extend((nume, ip, "parola") for nume, ip in cu_parola)
+		return list(rez)
+	return gata
+
+
 def cauta_surse(cale_mounts=CALE_MOUNTS, sys_block=CALE_SYS_BLOCK, dosar_etc=CALE_ETC, termen_s=TERMEN_S,
 		citeste=None, realpath=None, necitite=None, dosar_calculator=DOSAR_CALCULATOR, cale_mountinfo=None, memorie=None):
 	"""All sources, in the order shown: sticks (newest backups first), disks, internal memory, other image locations
@@ -1610,6 +1682,7 @@ def cauta_surse(cale_mounts=CALE_MOUNTS, sys_block=CALE_SYS_BLOCK, dosar_etc=CAL
 			surse.append(s)
 	# a log row for each skipped mount and for each searched media: the receiver report says by itself why a
 	# backup does not appear
+	din_retea = _receptoarele_din_retea(termen) if cale_mounts == CALE_MOUNTS else None
 	sarite_medii = []
 	lista_medii = medii(cale_mounts, sys_block, citeste, realpath, discul_pornirii=True, cale_mountinfo=cale_mountinfo,
 		jurnal=sarite_medii)
@@ -1642,6 +1715,11 @@ def cauta_surse(cale_mounts=CALE_MOUNTS, sys_block=CALE_SYS_BLOCK, dosar_etc=CAL
 			if s["id"] not in vazute:
 				vazute.add(s["id"])
 				surse.append(s)
+	if din_retea is not None:
+		for s in din_retea(colector):
+			if s["id"] not in vazute:
+				vazute.add(s["id"])
+				surse.insert(sum(1 for x in surse if x["mediu"] in ("calculator", "retea")), s)
 	colector.extend(sarite_memorie)
 	for s in din_memorie:
 		if s["id"] not in vazute:
@@ -1701,6 +1779,8 @@ def cuprins_text(s):
 
 def descriere_sursa(s):
 	"""Text below the list for the selected source: location, copy type, date, contents."""
+	if s.get("fel") == "retea":
+		return "%s\n%s." % (s.get("mediu_nume", ""), cuprins_text(s))
 	if s.get("fel") == "arhiva":
 		fel = _("arhivă de copie")
 	elif s.get("imagine"):
@@ -1733,7 +1813,7 @@ def ajutor_alegere(cheie):
 		"tunere": _("Tunerele, LNB-urile, DiSEqC și motorul antenei, din copie."),
 		"temporizatoare": _("Înregistrările programate în copie."),
 		"retea": _("Cablul și Wi-Fi-ul din copie. Fără legătură cu ele, rămâne rețeaua de acum."),
-		"picon": _("Piconurile din dosarul picon al copiei, în memoria receptorului."),
+		"picon": _("The picons from the picon folder of the backup.") if _peCalculator() else _("Piconurile din dosarul picon al copiei, în memoria receptorului."),
 		"generale": _("Fusul orar, ecranul și alte setări din copie. Limba nu se schimbă."),
 		"acces": _("Fișierele modulelor de acces, copiate așa cum sunt, și modulele, instalate din nou din sursele de "
 			"pachete."),
@@ -1742,9 +1822,29 @@ def ajutor_alegere(cheie):
 
 
 def text_fara_surse():
+	if _peCalculator():
+		text = _("No backup of the channels was found. Connect to this computer a USB stick that has one: the etc/enigma2 folder of another image, a folder with lamedb and "
+			"bouquets.tv, or a backup archive (.tar.gz or .zip). A receiver in your home network is found too, while it is on. Then choose “%s”.") % _("Caută din nou")
+		if _inWindows():
+			text += " " + _("Backups in Downloads, Desktop and Documents are found as well.")
+		return text
 	return _("Nu am găsit nicio copie a canalelor. Pune în receptor un stick USB care are o copie: dosarul "
 		"etc/enigma2 al altei imagini, un dosar cu lamedb și bouquets.tv sau o arhivă de copie (.tar.gz sau .zip), apoi "
 		"alege „Caută din nou”.")
+
+
+def text_se_cauta():
+	if _peCalculator():
+		return _("Searching for backups on sticks and disks, and for receivers in your home network…")
+	return _("Se caută copiile pe stick-uri, discuri și în memoria receptorului…")
+
+
+def text_confirmare():
+	"""The question before an import; %s = the short name of the source."""
+	if _peCalculator():
+		return _("The chosen channels and settings are replaced with those from “%s”. The current ones stay in a backup on this computer. Continue?")
+	return _("Canalele și setările alese se înlocuiesc cu cele din „%s”. Cele de acum rămân într-o copie de "
+		"siguranță pe receptor. Continui?")
 
 
 def text_necitite(necitite):
@@ -1757,7 +1857,16 @@ def text_necitite(necitite):
 		"prea_mare": _("arhiva e prea mare"),
 	}
 	randuri = []
+	in_cloud = [nume for _mediu, nume, motiv in necitite or [] if motiv == "cloud"]
+	if in_cloud:      # one row for all: a person can have dozens, and none of them may be a backup
+		randuri.append(_("Only in OneDrive, not on this computer, so not searched: %s. Download them in Windows, then search again.") % (", ".join(in_cloud[:3]) + (", …" if len(in_cloud) > 3 else "")))
 	for _mediu, nume, motiv in necitite or []:
+		if motiv == "cloud":
+			continue
+		if motiv == "parola":      # (name of the receiver, its address, "parola"): Components/HdsCanaleRetea.py
+			from Components import HdsCanaleRetea
+			randuri.append(HdsCanaleRetea.text_parola(_mediu, nume))
+			continue
 		randuri.append(_("Arhiva %s nu apare în listă: %s.") % (nume, motive.get(motiv, motive["rupta"])))
 	return randuri
 
@@ -1806,10 +1915,11 @@ def _pregateste(sursa, dest, max_membri, max_octeti, max_decomprimat, cu_acces=F
 		if not os.path.isdir(sursa.get("cale", "")):
 			return None, _("dosarul nu mai există: %s") % sursa.get("cale", "")
 		return sursa["cale"], None
+	din_retea = sursa.get("fel") == "retea"
 	tarfile = _arhive()
 	cale = sursa.get("cale", "")
 	try:
-		if os.path.getsize(cale) > (MAX_ZIP if este_zip(os.path.basename(cale)) else MAX_ARHIVA_MEDIU):
+		if not din_retea and os.path.getsize(cale) > (MAX_ZIP if este_zip(os.path.basename(cale)) else MAX_ARHIVA_MEDIU):
 			return None, _("arhiva e prea mare")
 	except OSError:
 		return None, _("arhiva nu mai există: %s") % cale
@@ -1825,7 +1935,10 @@ def _pregateste(sursa, dest, max_membri, max_octeti, max_decomprimat, cu_acces=F
 		return None, str(eroare)
 	extra = sursa.get("extra") or ()
 	interioara = sursa.get("arhiva_interioara") or ""
-	if interioara:
+	if din_retea:
+		from Components import HdsCanaleRetea
+		rez = HdsCanaleRetea.descarca(sursa, lucru)
+	elif interioara:
 		# scheduled image copy: first the internal archive, into a preparation file, then the files within it
 		cale_interioara = os.path.join(lucru, ".interioara.tar")
 		rez = _scoate_membrul(tarfile, cale, interioara, cale_interioara, max_membri, max_decomprimat)
@@ -1974,9 +2087,9 @@ def _scoate_din_arhiva(tarfile, cale, dosar_arhiva, lucru, max_membri, max_octet
 							g.write(f.read(m.size))
 					continue
 				dosar_iptv = posixpath.join(dosar_arhiva, DOSAR_IPTV) if dosar_arhiva else DOSAR_IPTV
-				if ((dosar == dosar_arhiva and TIPAR_SUBBUCHET.match(nume))
+				if ((dosar == dosar_arhiva and TIPAR_GRUPA_IPTV.match(nume))
 						or (dosar == dosar_iptv and TIPAR_FISIER_IPTV.match(nume))):
-					# HD Satelit copy IPTV (importa_iptv) and sub-lists of any list: with their own cap, without stopping the preparation
+					# HD Satelit copy IPTV (importa_iptv): with its own cap, without stopping the preparation
 					if m.size > MAX_FISIER_IPTV or iptv_total + m.size > MAX_TOTAL_IPTV:
 						continue
 					f = t.extractfile(m)
@@ -2177,7 +2290,7 @@ def _fisiere_de_copiat(dosar_etc):
 	# origin of positions (Components/HdsIstoricSemnal.py) works with the list: import return restores it
 	nume = [n for n in FISIERE_CANALE + FISIERE_TEMPORIZATOARE + (NUME_ORIGINE,)]
 	try:
-		nume += sorted(n for n in os.listdir(dosar_etc) if TIPAR_BUCHET.match(n) or (TIPAR_SUBBUCHET.match(n) and not TIPAR_GRUPA_IPTV.match(n)))
+		nume += sorted(n for n in os.listdir(dosar_etc) if TIPAR_BUCHET.match(n))
 	except OSError:
 		pass
 	rez = []
@@ -2708,28 +2821,6 @@ def _buchet_din_rand(rand):
 	return m.group(1) if m else None
 
 
-def _aduce_subbuchete(dosar, dest, aduse, mesaje):
-	"""The sub-lists (subbouquet.*) the imported bouquets point to, and theirs in turn; adds them to `aduse`, returns how many. The groups of the
-	image's own IPTV application come through importa_iptv, together with their accounts."""
-	n = 0
-	coada = sorted(aduse)
-	while coada:
-		try:
-			with open(os.path.join(dest, coada.pop()), "r", encoding="utf-8", errors="surrogateescape") as f:
-				copii = [_buchet_din_rand(rand) for rand in f if rand.startswith("#SERVICE")]
-		except (OSError, IOError):
-			continue
-		for copil in copii:
-			if not copil or copil in aduse or not TIPAR_SUBBUCHET.match(copil) or TIPAR_GRUPA_IPTV.match(copil):
-				continue
-			cale = os.path.join(dosar, copil)
-			if os.path.isfile(cale) and not os.path.islink(cale) and _copiaza(cale, os.path.join(dest, copil), mesaje):
-				aduse.add(copil)
-				coada.append(copil)
-				n += 1
-	return n
-
-
 def locuri_extensii(dest=CALE_ETC):
 	"""Root bouquets of extension locations (Components/HdsLocuriLista.py, e.g., Online Radio:
 	userbouquet.radioonline.radio): written and linked by the extension from its state, not from the channel list."""
@@ -3093,6 +3184,9 @@ def _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa=
 		mesaje.append(_("Importul nu a pornit: copia de siguranță a setărilor de acum nu s-a putut face (%s).")
 			% eroare)
 		return rez
+	if folder:
+		rez["copie"] = data_text(_timp_dosar(folder, fisiere))      # as the copy is named in the source list
+		rez["copie_canale"] = bool(set(fisiere) & set(FISIERE_CANALE[:2]))
 	if fisiere:
 		# folder name is sufficient: copy stays next to settings, in /etc/enigma2, and appears in source list
 		mesaje.append(_("Copia de siguranță de acum: %s (%s).") % (os.path.basename(folder or ""),
@@ -3158,7 +3252,6 @@ def _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa=
 					imported_tv.add(nume)
 				if nume.startswith("userbouquet.novaler4k_"):
 					buchete_novaler.add(nume)
-		copiate += _aduce_subbuchete(dosar, dest, aduse, mesaje)
 		if imported_tv and not din_copia_receptorului:
 			# Restore missing regional IDs before the normal TV/web bouquet reload.
 			try:
@@ -3455,10 +3548,19 @@ def pregateste_si_importa(sursa, alegeri, text_setari=None, anulat=None, dest_tm
 				return {"ok": False, "mesaje": [_("Importul nu a pornit: %s.") % motiv]}
 			if anulat is not None and anulat.is_set():
 				return {"ok": False, "anulat": True, "mesaje": [_("Importul s-a oprit înainte să schimbe ceva.")]}
-			return importa(dosar, alegeri, dest=dest, text_setari=text_setari, sursa=sursa, context=context,
+			adaugate, inlocuite = [], []
+			if sursa.get("fel") == "retea" and alegeri.get("canale"):
+				# the list of a receiver of the home is added to what the person has on this computer
+				from Components import HdsCanaleRetea
+				adaugate, inlocuite = HdsCanaleRetea.pastreaza_ale_omului(dosar, dest, sursa["receptor"])
+			rez = importa(dosar, alegeri, dest=dest, text_setari=text_setari, sursa=sursa, context=context,
 				dest_picon=dest_picon, catalog=catalog,
 				radacina_pregatita=os.path.join(dosar, "extra") if sursa.get("fel") == "arhiva" else None,
 				rad_sistem=rad_sistem, opkg=opkg)
+			if (adaugate or inlocuite) and rez.get("canale"):
+				rez["adaugate"], rez["inlocuite"] = adaugate, inlocuite
+				rez["mesaje"].append(HdsCanaleRetea.text_adaugate(adaugate, inlocuite))
+			return rez
 		finally:
 			curata_tmp(dest_tmp)
 

@@ -1728,15 +1728,12 @@ class MemorieProces(object):
 		self.scrie = scrie
 		self.prima = None
 		self.ultima = None
-		self.rss = None
 
 	def pas(self, mostra):
 		m = mostra.get("memorie_proces")
 		acum = mostra.get("t")
 		if not m or acum is None or "VmRSS" not in m:
 			return
-		if "rss_kb" in mostra:
-			self.rss = acum, mostra["rss_kb"]
 		if self.ultima is not None and 0 <= acum - self.ultima < 300:
 			return
 		if self.prima is None:
@@ -1744,15 +1741,8 @@ class MemorieProces(object):
 		self.ultima = acum
 		campuri = ["%s=%d%s" % (k, m[k], "" if k == "Threads" else "kB") for k in
 			("VmRSS", "VmHWM", "VmData", "VmSize", "VmSwap", "RssAnon", "RssFile", "RssShmem", "Threads") if k in m]
-		rand = "memorie proces: %s; diferenta_RSS=%+dkB in %ds" % (
-			", ".join(campuri), m["VmRSS"] - self.prima[1], max(0, int(acum - self.prima[0])))
-		if "memorie" in mostra:
-			rand += "; sistem: libera=%dkB" % mostra["memorie"][0]
-		if mostra.get("ram_kb"):
-			rand += "; RAM kB: " + ", ".join("%s=%d" % item for item in mostra["ram_kb"].items())
-		if self.rss and self.rss[1] and 0 <= acum - self.rss[0] <= 2 * PAS_PROCESE_S:
-			rand += "; top RSS kB (%ds ago): " % (acum - self.rss[0]) + ", ".join("%s=%d" % item for item in self.rss[1])
-		self.scrie(rand)
+		self.scrie("memorie proces: %s; diferenta_RSS=%+dkB in %ds" % (
+			", ".join(campuri), m["VmRSS"] - self.prima[1], max(0, int(acum - self.prima[0]))))
 
 
 def mostraSistem(proc=None, ceas=None, procese=True):
@@ -1800,11 +1790,9 @@ def mostraSistem(proc=None, ceas=None, procese=True):
 		mem = {}
 		for rand in _citeste(proc + "/meminfo").splitlines():
 			cheie, _sep, rest = rand.partition(":")
-			if cheie in ("MemTotal", "MemAvailable", "MemFree", "Buffers", "Cached", "SwapTotal", "SwapFree", "CmaTotal", "CmaFree", "Shmem", "AnonPages", "Slab"):
+			if cheie in ("MemTotal", "MemAvailable", "MemFree", "Buffers", "Cached", "SwapTotal", "SwapFree"):
 				mem[cheie] = int(rest.split()[0])
 		if "MemTotal" in mem:
-			# CMA and shared pages overlap other counters. Keep the kernel values separate.
-			m["ram_kb"] = {k: mem[k] for k in ("CmaTotal", "CmaFree", "AnonPages", "Shmem", "Cached", "Slab", "SwapTotal", "SwapFree") if k in mem}
 			liber = mem.get("MemAvailable")
 			if liber is None:
 				liber = mem.get("MemFree", 0) + mem.get("Buffers", 0) + mem.get("Cached", 0)
@@ -1813,12 +1801,6 @@ def mostraSistem(proc=None, ceas=None, procese=True):
 		pass
 	if cu_procese:
 		procese = {}
-		# Field 24 of stat is already in this sweep. Never open cmdline or smaps.
-		rss = []
-		try:
-			page_kb = os.sysconf("SC_PAGE_SIZE") // 1024
-		except (AttributeError, OSError, ValueError):
-			page_kb = 0
 		# Only sample storage counters under load, on the existing full sweep.
 		masoara_io = bool(m.get("load") and m["load"][0] >= 4)
 		blocate, trafic, navigator = [], {}, []
@@ -1832,8 +1814,6 @@ def mostraSistem(proc=None, ceas=None, procese=True):
 					nume = t[t.index("(") + 1:t.rindex(")")]
 					c = t[t.rindex(")") + 2:].split()
 					procese[int(n)] = (nume, int(c[11]) + int(c[12]))
-					if page_kb > 0 and len(c) > 21 and c[21].isdigit() and int(c[21]) and re.fullmatch(r"[a-zA-Z0-9._+-]{1,16}", nume):
-						rss.append((int(c[21]) * page_kb, nume))
 					if c[0] == "D" and len(blocate) < 5:
 						blocate.append(nume)
 					if len(navigator) < 5 and nume.startswith(("hds-navigator", "WPEWeb", "WPENetwork", "WPEGPU")):
@@ -1846,7 +1826,6 @@ def mostraSistem(proc=None, ceas=None, procese=True):
 				except Exception:
 					continue
 			m["procese"] = procese
-			m["rss_kb"] = [(name, kb) for kb, name in sorted(rss, reverse=True)[:6]]
 			if navigator:
 				m["navigator"] = navigator
 			if blocate:
@@ -2841,6 +2820,18 @@ def curatenieRapida(modul_gc=None):
 		return False
 
 
+def _incheieInWindows():
+	"""HD Satelit Windows: everything is written now, and what is left of Py_Finalize kept the process for half a minute without a window
+	(win/python/HdsIesirePC.py, only in that program). Anywhere else: nothing."""
+	if sys.platform != "win32":
+		return
+	try:
+		import HdsIesirePC
+	except ImportError:
+		return
+	HdsIesirePC.incheie()
+
+
 def laSfarsitulIesirii(ceas=None, scrie=None, modul_gc=None):
 	"""atexit (runs first among atexit functions, being registered last): exit line until Python
 	cleanup, times in exit mark, then fast cleanup. Only once. -> text or None. Do not raise."""
@@ -2854,6 +2845,7 @@ def laSfarsitulIesirii(ceas=None, scrie=None, modul_gc=None):
 		(scrie or jurnalPaznic)(text)
 		scrieOreleIesirii(inceput, ceas)
 		curatenieRapida(modul_gc)
+		_incheieInWindows()
 		return text
 	except Exception as e:
 		try:

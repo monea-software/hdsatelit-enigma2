@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """One bounded worker for the TV/web IPK folder picker."""
 import os
+import sys
 import threading
 import time
 
@@ -23,6 +24,42 @@ def enabled():
 		return False
 
 
+def local_drives():
+	if sys.platform != 'win32':
+		return []
+	import ctypes
+	kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+	kernel.GetLogicalDrives.restype = ctypes.c_uint32
+	kernel.GetDriveTypeW.argtypes = [ctypes.c_wchar_p]
+	kernel.GetDriveTypeW.restype = ctypes.c_uint
+	kernel.QueryDosDeviceW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
+	kernel.QueryDosDeviceW.restype = ctypes.c_uint32
+	own = os.path.splitdrive(os.path.abspath('/'))[0].upper()
+	bits = kernel.GetLogicalDrives()
+	r = []
+	for n in range(26):
+		letter = chr(65 + n) + ':'
+		if not bits & (1 << n) or kernel.GetDriveTypeW(letter + '\\') not in (2, 3, 5):
+			continue
+		target = ctypes.create_unicode_buffer(32768)
+		if keep_drive(letter, target.value if kernel.QueryDosDeviceW(letter, target, len(target)) else '', own):
+			r.append(letter + '/')
+	return r
+
+
+def keep_drive(letter, target, own):
+	# A launcher maps its root folder to a DOS alias (\??\...). Other copies of the program would show up as extra
+	# disks; the folders are already on their real disk. The root of this program stays, for its /tmp.
+	return not target.startswith('\\??\\') or letter.upper() == own
+
+
+def contains(path, root):
+	try:
+		return os.path.commonpath([os.path.normcase(path), os.path.normcase(root)]) == os.path.normcase(root)
+	except ValueError:
+		return False
+
+
 class Browser:
 	def __init__(self):
 		self.lock = threading.Lock()
@@ -33,6 +70,8 @@ class Browser:
 		self.when = 0
 
 	def roots(self):
+		if sys.platform == "win32":
+			return local_drives()
 		from Components.HdsNavigator import readMountTable, NETWORK_FS
 		from Components.HdsPachete import RADACINI_FISIERE, RADACINI_REALE
 		r = []
@@ -47,11 +86,12 @@ class Browser:
 		if not path:
 			return {'path': '', 'parent': None, 'rows': [('dir', p, p) for p in roots], 'truncated': False}, {}
 		real = os.path.realpath(path)
-		root = next((p for p in sorted(roots, key=len, reverse=True) if real == p or real.startswith(p + os.sep)), None)
+		root = next((p for p in sorted(roots, key=len, reverse=True) if contains(real, p)), None)
 		if root is None:
 			raise ValueError('Choose a mounted disk or temporary storage.')
 		# Never walk into an automounted network share nested below a local disk.
 		from Components.HdsNavigator import readMountTable, NETWORK_FS
+		# PLO1312A: fara garda win32: pe Windows tabelul montarilor e gol (fara /proc/mounts), deci acelasi rezultat; pe Linux/OS ramane paza
 		network = [os.path.realpath(p) for p, (dev, fs) in readMountTable().items() if fs in NETWORK_FS or dev.startswith('//')]
 		def allowed(p):
 			return not any(p == n or p.startswith(n + os.sep) for n in network)

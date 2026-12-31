@@ -1,0 +1,121 @@
+#!/bin/bash
+# HD Satelit Linux de birou: lansatorul (LNX1112A, 11.12.2026). Pune mediul, datele utilizatorului si porneste enigma2.
+# Date: ${XDG_DATA_HOME:-~/.local/share}/hdsatelit (setari, liste de canale, inregistrari in media/hdd, pluginuri).
+APP=$(dirname "$(dirname "$(readlink -f "$0")")")
+# in AppImage lansatorul e chemat prin AppRun, care pune APPDIR
+[ -n "${APPDIR:-}" ] && APP=$APPDIR/opt/hdsatelit
+export HDS_APP=$APP
+# Portabil (de pe stick, fara instalare): daca langa AppImage exista HDSatelit.AppImage.home sau un dosar "date", datele stau acolo
+# (setari, liste, pluginuri, inregistrari); la fel daca langa dosarul pachetului exista "date". Altfel ~/.local/share/hdsatelit.
+if [ -z "${HDS_DATA:-}" ]; then
+	if [ -n "${APPIMAGE:-}" ] && [ -d "$APPIMAGE.home" ]; then HDS_DATA=$APPIMAGE.home
+	elif [ -n "${APPIMAGE:-}" ] && [ -d "$(dirname "$APPIMAGE")/date" ]; then HDS_DATA=$(dirname "$APPIMAGE")/date
+	elif [ -d "$(dirname "$APP")/date" ] && [ -w "$(dirname "$APP")/date" ]; then HDS_DATA=$(dirname "$APP")/date
+	else HDS_DATA=${XDG_DATA_HOME:-$HOME/.local/share}/hdsatelit; fi
+fi
+export HDS_DATA
+export HDS_PROGRAM=linux HDS_PC=1
+# LNX3112A 31.12.2026: started with sudo, the program left files of root in the folder of the person, and the next start without sudo could not write them: the settings were
+# lost and it closed by itself. With sudo they are given back at the end, and the sound goes to the sound server of the person (root has none).
+EU=$(id -u)
+if [ "$EU" = 0 ] && [ -n "${SUDO_UID:-}" ] && [ "$SUDO_UID" != 0 ]; then
+	CASA=$(getent passwd "$SUDO_UID" | cut -d: -f6)
+	case $HDS_DATA in "$CASA"/*) [ -n "$CASA" ] && trap 'chown -R "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$HDS_DATA" 2>/dev/null' EXIT ;; esac
+	if [ -z "${PULSE_SERVER:-}" ] && [ -S "/run/user/$SUDO_UID/pulse/native" ]; then
+		export PULSE_SERVER=unix:/run/user/$SUDO_UID/pulse/native
+		[ ! -r "$CASA/.config/pulse/cookie" ] || export PULSE_COOKIE=$CASA/.config/pulse/cookie
+	fi
+elif [ "$EU" != 0 ] && [ -d "$HDS_DATA" ] && { [ ! -e "$HDS_DATA/.pornit" ] || flock -n "$HDS_DATA/.pornit" true; } && [ -n "$(find "$HDS_DATA" ! -user "$EU" ! -writable -print -quit 2>/dev/null)" ]; then
+	# not while the program started with sudo still runs, and not on a disk without owners (NTFS), where everything seems to be somebody else's but can be written
+	# left by 0.8.2 or by a start that was killed: the folder goes aside (hdsatelit.sudo) and what can be read comes in a new one; the recordings are not copied, a link shows them
+	VECHI=$HDS_DATA.sudo; while [ -e "$VECHI" ]; do VECHI=$VECHI-; done
+	if mv "$HDS_DATA" "$VECHI" 2>/dev/null; then
+		mkdir -p "$HDS_DATA/root/media/hdd/movie"
+		tar -C "$VECHI" --exclude=./root/media/hdd/movie --exclude='./gst-registry*' --exclude=./.pornit --ignore-failed-read -cf - . 2>/dev/null | tar -C "$HDS_DATA" --no-same-owner -xf - 2>/dev/null
+		[ -z "$(ls -A "$VECHI/root/media/hdd/movie" 2>/dev/null)" ] || ln -s "$VECHI/root/media/hdd/movie" "$HDS_DATA/root/media/hdd/movie/sudo"
+		echo "HD Satelit Linux: the files left by a start with sudo were taken over; the old folder is $VECHI" >&2
+	else echo "HD Satelit Linux: $HDS_DATA has files of another user and cannot be taken over: sudo chown -R $(id -un) \"$HDS_DATA\"" >&2; fi
+fi
+# PCP1312A 16.12: distributia GAZDEI pentru „Tunerele calculatorului” (Repara automat): hdspath muta /etc in dosarul de date, deci se citeste aici
+if [ -r /etc/os-release ]; then
+	HDS_GAZDA_ID=$(. /etc/os-release; echo "$ID"); HDS_GAZDA_ID_LIKE=$(. /etc/os-release; echo "$ID_LIKE"); HDS_GAZDA_NUME=$(. /etc/os-release; echo "$PRETTY_NAME")
+	export HDS_GAZDA_ID HDS_GAZDA_ID_LIKE HDS_GAZDA_NUME
+fi
+export HDS_OPKG_PROGRAM=$APP/bin/hds-opkg
+D=$HDS_DATA/root
+mkdir -p "$D/etc/enigma2" "$D/etc/tuxbox" "$D/media/hdd/movie" "$D/media/hdd/picon" "$D/var/lib/opkg" "$D/var/cache/opkg" "$D/home/root/logs" "$HDS_DATA/tmp"
+# WIN3012A 31.12.2026: a second click on the icon started a second program over the same settings and the same ports. Now it asks the one that runs to show its window (the
+# window reads this file, lib/gdi/sdl.cpp comenziFereastra) and ends; when that one is just closing, it waits for it and starts as usual. The lock is held by this script only (9>&-).
+if command -v flock >/dev/null 2>&1; then
+	exec 9>>"$HDS_DATA/.pornit"
+	if ! flock -n 9; then
+		C=$HDS_DATA/tmp/hds-aplicatie-comanda; printf 'arata\n' >"$C.nou" && mv -f "$C.nou" "$C"
+		for _i in 1 2 3 4 5 6 7 8 9 10 11 12; do [ -e "$C" ] || exit 0; flock -w 0.5 9 && break; done
+		# not read and still held: the program is starting (its first click is answered as soon as the window is there) or it hangs
+		if [ -e "$C" ] && ! flock -n 9; then exit 0; fi
+		rm -f "$C"
+	fi
+fi
+if [ ! -f "$D/etc/enigma2/settings" ]; then
+	# PCL2412A 24.12.2026: -n, not --update=none, which Ubuntu 22.04, Debian 12 and Mint 21 do not know (coreutils before 9.3): there nothing was copied, and nothing was said
+	cp -an "$APP/usr/share/hdsatelit/seed/etc/." "$D/etc/" 2>/dev/null
+fi
+[ -L "$D/hdd" ] || ln -sfn "$D/media/hdd" "$D/hdd" 2>/dev/null
+export PYTHONHOME=$APP/usr
+export PYTHONPATH=$D/usr/lib/enigma2/python:$D/usr/lib/python3.13/site-packages:$D/usr/lib/python3.13/dist-packages:$APP/usr/lib/enigma2/python:$APP/usr/lib/python3.13/dist-packages
+export HDS_OPKG_PYTHON=$APP/usr/bin/python3
+export PYTHONDONTWRITEBYTECODE=1
+export LD_LIBRARY_PATH=$D/usr/lib:$D/lib:$APP/usr/lib/hds/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+export GST_PLUGIN_SYSTEM_PATH_1_0=$APP/usr/lib/hds/gst
+export GST_PLUGIN_PATH_1_0=$APP/usr/lib/hds/gst
+export GST_PLUGIN_SCANNER=$APP/usr/lib/hds/gst-plugin-scanner
+export GST_REGISTRY_1_0=$HDS_DATA/gst-registry.bin
+export PATH=$APP/usr/bin:$PATH
+export PULSE_SERVER=${PULSE_SERVER:-}
+[ -z "$PULSE_SERVER" ] && unset PULSE_SERVER
+export ENIGMA_SDL_TITLE=${ENIGMA_SDL_TITLE:-HD Satelit Linux}
+export ENIGMA_SDL_WINDOW=${ENIGMA_SDL_WINDOW:-auto}
+PRE=$APP/usr/lib/hds/hdspath.so
+[ -f "$APP/usr/lib/hds/dvbfals.so" ] && [ -n "${HDS_TUNER:-}" ] && PRE=$PRE:$APP/usr/lib/hds/dvbfals.so
+# the language of the desktop, for the first start (Components/HdsLimbaTara.limbaCalculatorului); the program itself runs in C.UTF-8
+export HDS_GAZDA_LIMBA=${HDS_GAZDA_LIMBA:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}
+export LC_ALL=C.UTF-8 LANG=C.UTF-8
+# MOD ROOTFS: daca pachetul poarta rootfs-ul HD Satelit OS (hdspc) in $APP/rootfs, enigma2, Python-ul, opkg-ul si bibliotecile
+# vin de acolo, pornite cu ld-linux-ul lui; pluginurile din feedul hdspc merg neschimbate.
+RFS=$APP/rootfs
+if [ -x "$RFS/lib64/ld-linux-x86-64.so.2" ] || [ -x "$RFS/lib/ld-linux-x86-64.so.2" ]; then
+	LDS=$RFS/lib64/ld-linux-x86-64.so.2; [ -x "$LDS" ] || LDS=$RFS/lib/ld-linux-x86-64.so.2
+	export HDS_ROOTFS=$RFS HDS_APP=$RFS HDS_LDSO=$LDS
+	# PCP1312A 15.12: SDL-ul din rootfs-ul OS are numai directfb (fara x11/wayland); pe desktop ia-l pe al pachetului (usr/lib/hds/desktop:
+	# SDL 2.32 cu x11/wayland incarcate la nevoie + bibliotecile X11/xcb/wayland/xkbcommon), inaintea rootfs-ului
+	# PCL2412A 24.12.2026: usr/lib/pulseaudio holds libpulsecommon, asked for by GStreamer's pulsesink; without it a desktop with PipeWire or PulseAudio had no sound
+	LP=$APP/usr/lib/hds/desktop:$D/usr/lib:$D/lib:$RFS/usr/lib:$RFS/usr/lib/x86_64-linux-gnu:$RFS/usr/lib/pulseaudio:$RFS/lib:$RFS/lib/x86_64-linux-gnu
+	# hdspath.so sends all of /etc to the user's folder: the certificate authorities (every https channel failed without them) and the font settings are linked
+	# from the package at each start (the folder of an AppImage changes every time), and the version of the program is written again, also after an update
+	for x in ssl fonts; do [ -d "$D/etc/$x" ] && [ ! -L "$D/etc/$x" ] || ln -sfn "$RFS/etc/$x" "$D/etc/$x"; done
+	cp -f "$APP/usr/share/hdsatelit/seed/etc/image-version" "$D/etc/image-version"
+	export HDS_LIBPATH=$LP
+	PY=$(ls -d "$RFS"/usr/lib/python3.* 2>/dev/null | head -1)
+	PYVER=$(basename "$PY")
+	export PYTHONHOME=$RFS/usr PYTHONPATH=$D/usr/lib/enigma2/python:$D/usr/lib/$PYVER/site-packages:$D/usr/lib/$PYVER/dist-packages:$RFS/usr/lib/enigma2/python${PY:+:$PY/site-packages}
+	export HDS_OPKG_PYTHON=$RFS/usr/bin/python3
+	export GST_PLUGIN_SYSTEM_PATH_1_0=$RFS/usr/lib/gstreamer-1.0 GST_PLUGIN_SCANNER=/usr/libexec/gstreamer-1.0/gst-plugin-scanner   # a path of the image: hdspath.so starts it with the loader of the package
+	export PATH=$RFS/usr/bin:$RFS/bin:$RFS/usr/sbin:$PATH
+	"$LDS" --library-path "$LP" "$HDS_OPKG_PYTHON" "$APP/usr/share/hdsatelit/pregateste-pluginuri.py" 9>&- || exit $?
+	while :; do
+		T=$SECONDS
+		LD_PRELOAD=$APP/usr/lib/hds/hdspath.so "$LDS" --library-path "$LP" "$RFS/usr/bin/enigma2" "$@" 9>&-
+		r=$?
+		case $r in 2|3|4) sleep 1; continue ;; 129|130|143) exit $r ;; esac
+		# PCL2412A: a crash in the first minute, with the drawing left to the driver of the computer: once more, drawn by the processor
+		if [ $r -gt 128 ] && [ $((SECONDS - T)) -lt 60 ] && [ -z "${HDS_DESENATOR_FARA:-}" ]; then export HDS_DESENATOR_FARA=tot; continue; fi
+		exit $r
+	done
+fi
+"$HDS_OPKG_PYTHON" "$APP/usr/share/hdsatelit/pregateste-pluginuri.py" 9>&- || exit $?
+while :; do
+	LD_PRELOAD=$PRE "$APP/usr/bin/enigma2" "$@" 9>&-
+	r=$?
+	# 3 = reporneste interfata, 2/4 = repornire/actualizare: pe birou tot repornirea programului; 0,1 = iesire
+	case $r in 2|3|4) sleep 1 ;; *) exit $r ;; esac
+done

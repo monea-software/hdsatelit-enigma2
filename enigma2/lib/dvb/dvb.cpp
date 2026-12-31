@@ -183,6 +183,13 @@ eDVBResourceManager::eDVBResourceManager()
 		/* vtuner bridge (lib/dvb/hdsvtuner.cpp, as in enigma2 OE-Alliance): first USB tuners (adapter1..N), linked to vtuner, which
 		   create virtual frontends on adapter0; only then adapter0, with the board's frontends and the virtual ones.
 		   Without a stick in the port, the order and adapters remain as before (adapter0, then 1..N which are not USB). */
+#if HDS_CALCULATOR
+	/* LNX3112A: a computer has no board and no vtuner. Every card or stick is an adapter of the kernel with its own frontends and demux, so each of them is used
+	   as it is, also when adapter0 is missing (a stick taken out and put back can come as adapter1). */
+	for (int num_adapter = 0; num_adapter < 32; ++num_adapter)
+		if (eDVBAdapterLinux::exist(num_adapter))
+			addAdapter(new eDVBAdapterLinux(num_adapter));
+#else
 	if (eDVBAdapterLinux::exist(0))
 	{
 		std::vector<int> other_adapters;
@@ -197,6 +204,7 @@ eDVBResourceManager::eDVBResourceManager()
 		for (size_t k = 0; k < other_adapters.size(); ++k)
 			addAdapter(new eDVBAdapterLinux(other_adapters[k]));
 	}
+#endif
 	eDVBUsbAdapter::scrieLista();
 
 	int fd = open("/proc/stb/info/model", O_RDONLY);
@@ -229,6 +237,9 @@ eDVBResourceManager::eDVBResourceManager()
 
 	eDebug("found %zd adapter, %zd frontends(%zd sim) and %zd demux, boxtype %d",
 		m_adapter.size(), m_frontend.size(), m_simulate_frontend.size(), m_demux.size(), m_boxtype);
+#if HDS_CALCULATOR
+	eDebug("[hdsdemux] demux choice for a computer: a tuner shares its demux, playback takes the last free one (boxtype not used)");
+#endif
 #if HAVE_HISILICON || defined(__sh__)
 #if defined(__sh__)
 	eDebug("[hdsdemux] demux choice for spark: tuners from the first free demux, playback from the last (boxtype not used)");
@@ -262,6 +273,11 @@ void eDVBAdapterLinux::scanDevices()
 {
 		// scan frontends
 	int num_fe = 0;
+#if HDS_CALCULATOR
+	/* the frontends of the computer are counted over all the adapters, in the same order as NimManager.hdsNimuriPC: on two cards both are frontend0 */
+	static int s_hds_total_fe = 0;
+	const int hds_first_fe = s_hds_total_fe;
+#endif
 
 	eDebug("scanning for frontends..");
 	while (1)
@@ -292,6 +308,9 @@ void eDVBAdapterLinux::scanDevices()
 		{
 			int ok = 0;
 			fe = new eDVBFrontend(m_nr, num_fe, ok, true, NULL, device);
+#if HDS_CALCULATOR
+			fe->setHdsNumar(hds_first_fe + num_fe);
+#endif
 			if (ok)
 				m_simulate_frontend.push_back(ePtr<eDVBFrontend>(fe));
 		}
@@ -299,11 +318,17 @@ void eDVBAdapterLinux::scanDevices()
 		{
 			int ok = 0;
 			fe = new eDVBFrontend(m_nr, num_fe, ok, false, fe, device);
+#if HDS_CALCULATOR
+			fe->setHdsNumar(hds_first_fe + num_fe);
+#endif
 			if (ok)
 				m_frontend.push_back(ePtr<eDVBFrontend>(fe));
 		}
 		++num_fe;
 	}
+#if HDS_CALCULATOR
+	s_hds_total_fe += num_fe;
+#endif
 		/* vtuner bridge: the board's vtuner driver put the virtual frontend on a different index than expected */
 	for (std::map<std::string, std::string>::iterator m = mappedFrontendName.begin(); m != mappedFrontendName.end(); ++m)
 	{
@@ -723,7 +748,10 @@ alloc_fe_by_id_not_possible:
 
 #define capHoldDecodeReference 64
 
-#if HAVE_HISILICON || defined(__sh__)
+/* LNX3112A (31.12.2026): the computer (HDS_CALCULATOR) uses the same rule. There is no /proc/stb/info/model there and the empty text counted as DM7025, whose rule wants
+ * two demuxes for one live channel: a card of the kernel has a single one, so the guide and the stream of port 8001 worked and the decoder got no demux (no picture at all).
+ * On Windows the virtual tuner has several, and there the playback next to a live channel got none (SoftCSA had the key and no loop). */
+#if HAVE_HISILICON || defined(__sh__) || HDS_CALCULATOR
 // ==== HDS_DEMUX_HISI_INCEPUT ====
 // Demux choice on HiSilicon boxes. The driver has one TS buffer and one dvr device per demux; DMX_SET_SOURCE with a
 // dvr source attaches the RAM port of that same demux. There may be fewer ca devices than demuxes (3 demux and 2 ca
@@ -799,7 +827,7 @@ RESULT eDVBResourceManager::allocateDemux(eDVBRegisteredFrontend *fe, ePtr<eDVBA
 
 	ePtr<eDVBRegisteredDemux> unused;
 
-#if HAVE_HISILICON || defined(__sh__)
+#if HAVE_HISILICON || defined(__sh__) || HDS_CALCULATOR
 	cap |= capHoldDecodeReference; // this is checked in eDVBChannel::getDemux
 	{
 		std::vector<hdsdemux::Slot> slots;
@@ -2346,7 +2374,7 @@ RESULT eDVBChannel::getDemux(ePtr<iDVBDemux> &demux, int cap)
 {
 	ePtr<eDVBAllocatedDemux> &our_demux = (cap & capDecode) ? m_decoder_demux : m_demux;
 
-#if HAVE_HISILICON || defined(__sh__)
+#if HAVE_HISILICON || defined(__sh__) || HDS_CALCULATOR
 	/* A playback channel (no frontend) feeds a single demux through the dvr device of that demux. The role asking
 	   second (decoding or not) takes the demux the first role already holds; a second demux would get no data. */
 	if (!our_demux && !m_frontend)

@@ -132,10 +132,19 @@ RESULT eDVBDemux::setSourceFrontend(int fenum)
 	eDebug("[hdsdemux] demux%d source=%d DMX_SET_SOURCE result=%d errno=%d", demux, n, res, res < 0 ? saved_errno : 0);
 	errno = saved_errno;
 #endif
+#if HDS_CALCULATOR
+	/* LNX3112A: a card of a computer: the demux belongs to its adapter and the kernel has no DMX_SET_SOURCE (gone since 4.16). It is fed by the tuner of the
+	   card without asking, so the number is kept: eDVBResourceManager::allocateDemux shares the demux by it. The virtual tuner takes the request. */
+	source = fenum;
+	m_hds_placa_pc = res != 0;
+	if (res)
+		eDebug("[eDVBDemux] adapter%d demux%d belongs to its card (DMX_SET_SOURCE: %m)", adapter, demux);
+#else
 	if (res)
 		eDebug("DMX_SET_SOURCE failed! - %m");
 	else
 		source = fenum;
+#endif
 	::close(fd);
 	return res;
 #endif

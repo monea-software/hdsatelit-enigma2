@@ -129,7 +129,8 @@ def textSemnatura(versiune=None):
 	"""Line written over the image: "HD Satelit 0.1.6 · moneasoftware.com & hdsatelit.com"; without known version,
 	only the sites."""
 	if versiune is None:
-		versiune = versiuneImagine()
+		from Components.HdsResursePC import versiunePC
+		versiune = versiunePC() or versiuneImagine()
 	if versiune:
 		return "%s %s  ·  %s" % (NUME_IMAGINE, versiune, SITURI)
 	return SITURI
@@ -294,7 +295,8 @@ def textColt(limba=None, dosar=None):
 	""""Enigma2 starting..." in the given language (default is the one from settings, "ro_RO" from factory): from the language's gettext catalog,
 	loaded separately; a language without a catalog or without translation defaults to English (en catalog, then TEXT_COLT_EN). Do not discard."""
 	if limba is None:
-		limba = limbaSetari() or "ro_RO"
+		from Components.HdsResursePC import pePC
+		limba = limbaSetari() or ("en_EN" if pePC() else "ro_RO")     # LNX3112A: before a language was chosen a computer showed this in Romanian
 	if limba.split("_")[0].lower() == "ro":
 		return TEXT_COLT
 	if dosar is None:

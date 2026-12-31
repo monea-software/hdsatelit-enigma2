@@ -2,18 +2,12 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
 """Public NordVPN recommendations, independent of the connection worker."""
-import builtins
 import base64
 import json
 import re
 import threading
 import time
-
-
-def _(text):
-	"""The language of the interface, put in builtins by Components/Language.py. gettext.gettext asks a catalogue that does not exist: nothing was translated."""
-	return getattr(builtins, "_", str)(text)
-
+from gettext import gettext as _
 
 API = "https://api.nordvpn.com/v1/servers"
 HOST = re.compile(r"^[a-z]{2}(?:-[a-z]{2})?[0-9]{1,5}\.nordvpn\.com$")

@@ -882,6 +882,8 @@ class Stare(object):
 
 	@property
 	def gasit(self):
+		if getattr(self, 'windows', None):
+			return True
 		return bool(self.edid or self.amhdmi or self.hdmi0 or self.vo or self.ao or self.sink or self.disp or any(self.video.values())
 			or any(self.vmpeg.values()))
 
@@ -896,6 +898,12 @@ def citeste(radacina='/', anterior=None, brut=False):
 	"""Reads HDMI status under `radacina`. `anterior` = status from last read: if nothing connected or
 	disconnected in the meantime, what the TV accepts (hdmi0_sink, longest file) is not read again. `brut`
 	= also reads entire /proc/stb folders, for the raw page. Does not throw exceptions."""
+	import sys
+	if sys.platform == 'win32' and radacina == '/':
+		from Components.HdsWindowsInfo import textPagina
+		s = Stare()
+		s.windows = textPagina('hdmi', _t)
+		return s
 	s = Stare()
 	for rel in ('proc/msp', 'proc/hisi/msp', 'proc/hisi'):
 		if any(os.path.isfile(cale(radacina, rel + '/' + n)) for n in ('hdmi0', 'hdmi0_vo', 'hdmi0_sink', 'hdmi0_ao')):
@@ -1015,6 +1023,8 @@ def citeste_sunet(radacina, brut, msp=False):
 
 def pagini_brute(stare):
 	"""[(translated title, absolute path on receiver, text)] for raw page; only sources that exist."""
+	if getattr(stare, 'windows', None):
+		return [(_t('Afișaj Windows'), 'Components/HdsWindowsInfo.py', stare.windows)]  # sursa ca o cale (probe HDI: fara text netradus)
 	rez = []
 	for titlu, rel, dosar in PAGINI_BRUTE:
 		if dosar:
@@ -1137,6 +1147,12 @@ def _rand(eticheta, valoare, ton=None):
 def coloane(s, ales_in_setari=None):
 	"""The three columns of the screen: lists of ('title', text) and ('value', label, value, tone).
 	`ales_in_setari` = mode from Settings (config.av.hds_videomode), if the screen knows it."""
+	if getattr(s, 'windows', None):
+		col = [_titlu(_t('Afișaj Windows'))]
+		for line in s.windows.splitlines():
+			key, _, value = line.lstrip(' •').partition(':')
+			col.append(_rand(key, value.strip()))
+		return [col, [], []]
 	try:
 		c = [_coloana_iesire(s, ales_in_setari), _coloana_legatura(s), _coloana_televizor(s)]
 	except Exception as e:

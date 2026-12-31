@@ -34,6 +34,15 @@ ACTIUNI = (
 )
 
 
+def pe_calculator():
+	"""HD Satelit on a computer (Windows, Linux, OS): most have no tuner, and the list serves the receiver of the house, through the network fallback tuner."""
+	try:
+		from Components.HdsResursePC import pePC
+		return pePC()
+	except Exception:
+		return False
+
+
 def _t(text):
 	try:
 		return _(text)  # noqa: F821
@@ -61,6 +70,9 @@ def are_liste(dosar=DOSAR_LISTE, adancime=3):
 
 def texte_actiune(cheie):
 	"""(row text, its explanation)."""
+	if cheie == "import" and pe_calculator():
+		return (_t("Import channels from a receiver or a stick"),
+			_t("The channel list of a receiver in your home network, or a backup on a USB stick or on this computer."))
 	return {
 		"pachete": (_t("Instalează listele din imagine"),
 			_t("Deschide asistentul listelor gata făcute din imagine.")),
@@ -81,18 +93,21 @@ def text_intro(cu_liste):
 	if cu_liste:
 		return _t("Imaginea are liste de canale gata făcute. Canalele se pot găsi și cu o scanare sau se pot aduce "
 			"dintr-o copie de pe stick.")
+	if pe_calculator() and not any(are_tuner(tip) for tip in ("DVB-S", "DVB-C", "DVB-T")):
+		return _t("Download a ready-made channel list, or bring the channels of a receiver in your home network.")
 	return _t("Download a ready-made channel list, scan for channels or import a backup from USB storage.")
 
 
 def actiuni(are_tuner, cu_liste=False):
 	"""Rows: [{"key", "text", "explanation", "web"}]; scans only for tuners the receiver has
-	(are_tuner(type) -> bool), import always."""
+	(are_tuner(type) -> bool), import always. On a computer the ready-made lists are always there: downloading one needs no tuner, and
+	without the row a new installation had no way to a satellite list (0.8.2.1)."""
 	rez = []
 	if cu_liste:
 		text, explicatie = texte_actiune("pachete")
 		rez.append({"cheie": "pachete", "text": text, "explicatie": explicatie, "web": ""})
 	for cheie, tip, _modul, _clasa, _fel, web in ACTIUNI:
-		if tip is not None and not are_tuner(tip):
+		if tip is not None and not are_tuner(tip) and not (cheie == "internet" and pe_calculator()):
 			continue
 		text, explicatie = texte_actiune(cheie)
 		rez.append({"cheie": cheie, "text": text, "explicatie": explicatie, "web": web})

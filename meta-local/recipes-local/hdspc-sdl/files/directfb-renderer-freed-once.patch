@@ -1,0 +1,18 @@
+DirectFB: the renderer is freed by SDL_DestroyRenderer, not by the driver
+
+In SDL 2.32.10 SDL_DestroyRenderer frees the structure itself, for all drivers; the DirectFB driver still does it too, and the second free ends
+the program with signal 6. Found on HD Satelit OS (PCL2412A, 24.12.2026).
+
+Upstream-Status: Inappropriate [the DirectFB driver is gone in SDL 3]
+Signed-off-by: Monea Eduard <moneasoftware@gmail.com>
+
+--- a/src/video/directfb/SDL_DirectFB_render.c
++++ b/src/video/directfb/SDL_DirectFB_render.c
+@@ -1073,7 +1073,6 @@
+ #endif
+ 
+     SDL_free(data);
+-    SDL_free(renderer);
+ }
+ 
+ static int DirectFB_RenderReadPixels(SDL_Renderer * renderer, const SDL_Rect * rect,
