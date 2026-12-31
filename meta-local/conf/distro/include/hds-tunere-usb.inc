@@ -60,11 +60,6 @@ HDS_XBOX_TDA_MODUL:append:h8se = " h8se"
 HDS_XBOX_TDA_MODUL:append:h9se = " h9se"
 HDS_XBOX_TDA_MODUL:append:h9combo = " h9combo"
 HDS_XBOX_TDA_MODUL:append:h9combose = " h9combose"
-# MDL2412A (24.12.2026): Zgemma H11.S / H11.2H (h11), the same 4.4.176 airdigital source as h8, h8se and h9se. Its defconfig (OE-Alliance,
-# linux-airdigital-4.4.176/h11) has DVB_USB_DIB0700, DVB_USB_DVBSKY, DVB_MN88472 and the DiBcom parts =m and MEDIA_SUBDRV_AUTOSELECT not
-# set, like h9se; TDA18250 is a module from the same H8 tuner patch. With :append on the machine, so the others keep their signatures.
-HDS_XBOX_MASINI:append:h11 = " h11"
-HDS_XBOX_TDA_MODUL:append:h11 = " h11"
 # PXB2012: the abcom 4.4.176 kernel (pulse4k, pulse4kmini, also moved by ZGK1612A) gets TDA18250 as a module from the same
 # H8 tuner patch (recipes-local/abcom-kernel/linux-abcom_4.4.176.bb).
 HDS_XBOX_TDA_MODUL:append:pulse4k = " pulse4k"

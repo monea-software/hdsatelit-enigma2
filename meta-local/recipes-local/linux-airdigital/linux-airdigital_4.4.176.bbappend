@@ -18,9 +18,6 @@ SRC_URI:append:h9combo = " file://xbox-linux-44-h8.patch file://xbox-usb-h8.cfg"
 HDS_XBOX_CONFIG_FRAGMENT:h9combo = "xbox-usb-h8.cfg"
 SRC_URI:append:h9combose = " file://xbox-linux-44-h8.patch file://xbox-usb-h8.cfg"
 HDS_XBOX_CONFIG_FRAGMENT:h9combose = "xbox-usb-h8.cfg"
-# MDL2412A: h11 (Hi3798MV310) was born on 4.4.176, from the same source archive (linux-4.4.176-20210920-arm).
-SRC_URI:append:h11 = " file://xbox-linux-44-h8.patch file://xbox-usb-h8.cfg"
-HDS_XBOX_CONFIG_FRAGMENT:h11 = "xbox-usb-h8.cfg"
 
 # DVBv5 strength/CNR/counters share the tested Linux statistics backport.
 FILESEXTRAPATHS:append := ":${THISDIR}/../linux-vuplus/files"
@@ -94,12 +91,6 @@ kernel_do_install:append:h9combose() {
 }
 
 kernel_do_install:append:h10() {
-    hds_emmc_kernel
-}
-
-# MDL2412A: h11 is an eMMC board too. The recipe names /tmp/findkerneldevice.sh in the package of the kernel, but nothing installed it there,
-# so on h11 the postinst (dd of=/dev/kernel) had no /dev/kernel to write to and a kernel update stayed in the file /tmp/uImage.
-kernel_do_install:append:h11() {
     hds_emmc_kernel
 }
 

@@ -170,7 +170,6 @@ DOSARE_MODEL = {"ax51": "hd51", "gbquad4kpro": "gigablue/quad4kpro", "dm900": "d
 	"zgemmah92hse": "h9se", "zgemmah9sse": "h9se",
 	"zgemmah9combo": "h9combo", "zgemmah9twin": "h9combo",
 	"zgemmah9twinse": "h9combose", "zgemmah9combose": "h9combose",
-	"zgemmah11s": "h11", "zgemmah112h": "h11",
 	# Zgemma H17 TWIN (MDC1912B, 19.12.2026): the same h17 machine as the COMBO, site archive folder zgemma/h17twin
 	"zgemmah17twin": "zgemma/h17twin",
 	# GigaBlue UHD X3 4K (RZC0612A, 06.12.2026; published on site 05.12): hdsatelit-0.8.0-gbx34k-*.zip archive has
@@ -418,7 +417,7 @@ def forma(reguli):
 		f = dict(FORMA_EMMC, subcale=DOSARE_MODEL[masina])
 		if f["subcale"] in ("zgemma/h7", "zgemma/h17", "zgemma/h17twin"):
 			f["sufix"] = "_multi.zip"
-		elif f["subcale"] in ("multibox", "multiboxpro", "multiboxse", "h9se", "h9combo", "h9combose", "h11"):
+		elif f["subcale"] in ("multibox", "multiboxpro", "multiboxse", "h9se", "h9combo", "h9combose"):
 			f.update(kernel="uImage", sufix="_multi.zip")
 		elif masina in ("pulse4k", "pulse4kmini"):
 			f["kernel"] = "uImage"
