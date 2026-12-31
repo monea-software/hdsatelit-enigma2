@@ -94,6 +94,10 @@ def clasa_licenta(lic):
 		"LicenseRef-Fraunhofer-FDK-MPEG-H": "Fraunhofer-FDK-MPEG-H"}.get(lic, lic)
 	if lic in ("CLOSED", "Proprietary") or lic.startswith("Proprietary") or lic.startswith("Commercial"):
 		return "inchisa"
+	# LicenseRef-Amlogic (amlgx-vdec-firmware, the video decoder microcode of the GX boxes): LICENSE of LibreELEC/meson-firmware, "Amlogic Co., Inc.
+	# grants permission to use and redistribute aforementioned firmware files for the use with devices containing Amlogic chipsets", not under the GPL
+	if lic == "LicenseRef-Amlogic":
+		return "binar"
 	if lic.startswith("Firmware") or lic.startswith("LICENCE.") or lic.startswith("LicenseRef-Firmware") or lic.startswith("LicenseRef-ST-firmware"):
 		return "binar"
 	if lic in FARA:

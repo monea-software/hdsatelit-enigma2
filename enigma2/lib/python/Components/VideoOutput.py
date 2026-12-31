@@ -538,6 +538,15 @@ def chipsetBroadcom(infoDir="/proc/stb/info"):
 	return (readText_direct(os.path.join(infoDir, "model")) or "").strip().lower() in DREAMBOX_BROADCOM
 
 
+def chipsetE2osd(infoDir="/proc/stb/info"):
+	"""True for an Amlogic box on the mainline kernel (HdsHdmiDate.iesire_e2osd)"""
+	try:
+		from Components.HdsHdmiDate import iesire_e2osd
+	except ImportError:  # the tests load this file alone
+		return False
+	return iesire_e2osd(readText_direct(os.path.join(infoDir, "chipset")))
+
+
 def chipsetHisilicon(infoDir="/proc/stb/info"):
 	"""True for a HiSilicon board: /proc/stb/info/chipset names a Hi37xx chip (3798mv200 on the SF8008, hi3798mv200)"""
 	text = (readText_direct(os.path.join(infoDir, "chipset")) or "").strip().lower()
@@ -587,20 +596,6 @@ def defaultMode(options, preferred):
 	return (tv or options)[0]
 
 
-def fixedScreenMode():
-	"""RBX2212A: boxes that draw straight on the frame buffer (HDS_ECRAN_FB: HK1 RBOX R1) have no driver list and one output, set by the
-	kernel at start, at 60 Hz; the lists show it, not the simulated ones ("1080p 50 Hz" was shown while the box gave 1024x768). -> [mode],
-	or [] on the others."""
-	if not os.environ.get("HDS_ECRAN_FB"):
-		return []
-	try:
-		with open("/sys/class/graphics/fb0/virtual_size") as f:
-			w = int(f.read().split(",")[0])
-	except (OSError, ValueError):
-		return []
-	return ["2160p" if w >= 3840 else "1080p" if w >= 1920 else "720p"]
-
-
 class VideoOutput:
 	# setting name -> (config attribute, driver file with the current value, driver file with the choices)
 	SETTINGS = (
@@ -623,7 +618,7 @@ class VideoOutput:
 		self.colors = None         # HdmiColors, set by InitVideoOutput
 		self.simulation = not self.choices["videomode"]
 		if self.simulation:
-			self.choices["videomode"] = fixedScreenMode() or SIMULATED_MODES[:]
+			self.choices["videomode"] = SIMULATED_MODES[:]
 		# Vu+ Duo 4K Lite (Components/HdsPlacaVuplus.py): the driver lists wrong modes, the board has a fixed list, and
 		# a new mode is written again after a pause (writeMode)
 		try:
@@ -650,8 +645,11 @@ class VideoOutput:
 			(readText_direct(os.path.join(infoDir, "chipset")) or "").strip().lower() in ("hi3798mv200", "3798mv200")
 		# PULSe 4K can keep 1080p50 active even with 2160p50 in the 50 Hz profile.
 		# Apply the active mode too, keeping the rate profiles for channel changes.
+		# Amlogic boxes on the mainline kernel (X96 mini, XMI3012C): e2osd changes HDMI only at a write of videomode; the rate
+		# files alone left it at the 720p of the boot script, with 1080p50 chosen and shown.
 		self.mainToo = not self.simulation and not self.duo4kLite and \
-			(chipsetBroadcom(infoDir) or nativeH8 or self.novalerDirect or model in ("pulse4k", "pulse4kmini"))
+			(chipsetBroadcom(infoDir) or nativeH8 or self.novalerDirect or model in ("pulse4k", "pulse4kmini") or
+			chipsetE2osd(infoDir))
 		# on these the active mode is written only since after 0.8.0
 		self.heldFullHd = self.mainToo and not nativeH8 and \
 			(self.novalerDirect or model in ("pulse4k", "pulse4kmini") or model in DREAMBOX_BROADCOM)
@@ -664,7 +662,7 @@ class VideoOutput:
 		self.rateChoices = {}
 		for rate, name in RATE_FILES:
 			if self.simulation:
-				self.rateChoices[rate] = self.choices["videomode"][:]
+				self.rateChoices[rate] = SIMULATED_MODES[:]
 			elif os.path.exists(self.root + name):
 				self.rateChoices[rate] = self.choices["videomode"][:] if self.duo4kLite else \
 					(self.readChoices(name + "_choices") or self.choices["videomode"])

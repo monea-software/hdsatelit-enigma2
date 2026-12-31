@@ -1,0 +1,75 @@
+From: Monea Eduard <noreply@hdsatelit.com>
+Subject: dreamaudiod: wait while the kernel holds the output, do not close it
+
+A film or a channel started after another one stayed without sound for up to 17 s on the X96 mini. The audio of the
+player arrives ahead of the system clock and the kernel holds the output until its first frame is due; ALSA gives up a
+write to the full buffer sooner (-EIO). The service closed the output and threw away the 0.34 s in it, so the audio
+stayed as far ahead as it was.
+
+Upstream-Status: Pending
+---
+--- a/dreamaudiod.cpp
++++ b/dreamaudiod.cpp
+@@ -69,6 +69,8 @@
+ 
+ static bool g_debug;
+ static volatile sig_atomic_t g_quit;
++/* the audio decoder device: its state changes are POLLPRI */
++static int g_service = -1;
+ 
+ /* the AIU S/PDIF FIFO and the prefix of its sync controls (aiu.c) */
+ static const char *g_device = "hw:0,1";
+@@ -775,17 +777,45 @@
+ 		writeFrames(data, frames);
+ 	}
+ 
++	/* the player paused, stopped or cleared the stream meanwhile */
++	static bool stateChanged()
++	{
++		struct pollfd pfd = {g_service, POLLPRI, 0};
++		return g_service >= 0 && poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLPRI);
++	}
++
+ 	void writeFrames(const uint8_t *data, size_t frames)
+ 	{
++		int64_t held = 0;
+ 		while (frames > 0 && !g_quit) {
+ 			snd_pcm_sframes_t n = snd_pcm_writei(m_pcm, data, frames);
+ 			if (n > 0) {
+ 				data += n * frameBytes();
+ 				frames -= n;
++				held = 0;
+ 				continue;
+ 			}
+ 			if (n == -EAGAIN)
+ 				continue;
++			/*
++			 * The kernel holds the output until its first frame is due, up
++			 * to 4 s; ALSA gives up a write to the full buffer after a
++			 * fraction of that. Closing the output then threw away what
++			 * was in it (0.34 s), so the audio stayed as far ahead as it
++			 * was and nothing was heard for many seconds. Wait instead.
++			 */
++			if (n == -EIO && m_ptsElem && snd_pcm_state(m_pcm) == SND_PCM_STATE_RUNNING) {
++				struct timespec now;
++				clock_gettime(CLOCK_MONOTONIC, &now);
++				int64_t ms = (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
++				if (!held)
++					held = ms;
++				if (ms - held < 5000) {
++					if (stateChanged())
++						return;
++					continue;
++				}
++			}
+ 			DBG("writei: %s", snd_strerror(n));
+ 			if (snd_pcm_recover(m_pcm, n, 1) < 0) {
+ 				close();
+@@ -2216,6 +2246,7 @@
+ 		LOG("%s: another service runs: %m", path);
+ 		return 1;
+ 	}
++	g_service = fd;
+ 	LOG("serving %s", path);
+ 
+ 	Output out;

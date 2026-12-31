@@ -4372,58 +4372,6 @@ msgstr "Nė vienoje pasiekiamoje laikmenoje nėra vietos medijos centro duomenim
 msgid "nim_linked"
 msgstr "sujungtas su {0}"
 
-#: data/setup.xml
-msgid "Săgețile ajung la butoanele colorate"
-msgstr "Rodyklėmis pasiekiami spalvoti mygtukai"
-
-#: data/setup.xml
-msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
-msgstr "Taip: ŽEMYN paskutinėje eilutėje pereina prie apačioje esančių spalvotų mygtukų; KAIRĖN ir DEŠINĖN pasirenka mygtuką, OK jį paspaudžia, AUKŠTYN grįžta į sąrašą. Pulteliams be spalvotų mygtukų. Ne: ŽEMYN veikia kaip anksčiau."
-
-#: lib/python/Components/HdsSagetiButoane.py
-msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
-msgstr "Nėra spalvotų mygtukų: ŽEMYN iki mygtukų apačioje, tada OK."
-
-#: lib/python/Components/HdsControlere.py
-msgid "Mouse (săgeata de pe ecran)"
-msgstr "Pelė (rodyklė ekrane)"
-
-#: lib/python/Components/HdsControlere.py
-msgid "Clic de mouse"
-msgstr "Pelės spustelėjimas"
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Toate comenzile"
-msgstr "Visos komandos"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Altă tastă"
-msgstr "Kitas mygtukas"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cifre"
-msgstr "Skaitmenys"
-
-#: lib/python/Screens/HdsComenziEcran.py
-msgid "Ține %s apăsat: toate comenzile"
-msgstr "Laikykite nuspaudę %s: visos komandos"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul anterior"
-msgstr "Ankstesnė žyma"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Marcajul următor"
-msgstr "Kita žyma"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Ascunde sau arată"
-msgstr "Slėpti arba rodyti"
-
-#: lib/python/Components/HdsComenziEcran.py
-msgid "Cruce"
-msgstr "Kryžiukas"
-
 #~ msgid ""
 #~ "\n"
 #~ "\n"
@@ -27406,16 +27354,6 @@ msgstr "Naršyklė nepasileido per %d sekundžių."
 msgid "Navigatorul nu a pornit."
 msgstr "Naršyklė nepasileido."
 
-#, python-format
-msgid "Ține %s apăsat ca să ieși"
-msgstr "Kad išeitumėte, laikykite nuspaudę %s"
-
-msgid "Navigatorul nu a putut porni."
-msgstr "Naršyklė negalėjo pasileisti."
-
-msgid "Redare / Pauză, ținut: Stop"
-msgstr "Leisti / Pauzė, laikant: Stabdyti"
-
 msgid "Navigatorul nu este deschis pe televizor."
 msgstr "Naršyklė nėra atidaryta televizoriuje."
 
@@ -42561,15 +42499,11 @@ msgstr "Aukštyn/Žemyn: slinkimas · OK/MĖLYNAS: grynas tekstas · EXIT: atgal
 #~ msgstr ""
 #~ "Aukštyn/Žemyn: kitas įrašas · Kairėn/Dešinėn: puslapis · EXIT: uždaryti"
 
-#, python-format
-msgid "OK sau %s: închide"
-msgstr "OK arba %s: uždaryti"
-
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
-msgstr "Aukštyn/Žemyn: kitas įrašas · Kairėn/Dešinėn: puslapis"
-
-msgid "Versiunile mai vechi"
-msgstr "Senesnės versijos"
+msgid ""
+"Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
+msgstr ""
+"Aukštyn/Žemyn: kitas įrašas · Kairėn/Dešinėn: puslapis · OK arba EXIT: "
+"uždaryti"
 
 msgid "Sus/Jos: tot textul"
 msgstr "Aukštyn/Žemyn: visas tekstas"
@@ -101309,11 +101243,3 @@ msgstr "Laidos pauzė sustojo: USB atmintukas arba diskas beveik pilnas. Ištrin
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Kopijos atkūrimo užbaigti nepavyko. Gali jį paleisti iš naujo meniu „Nustatymų kopija“."
-
-#: data/setup.xml
-msgid "Subtitrarea în limba meniului pornește singură"
-msgstr "Subtitrai meniu kalba įsijungia patys"
-
-#: data/setup.xml
-msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
-msgstr "Filmams ir serialams, kai garsas yra kita kalba. Jei išjungsite subtitrus arba pasirinksite kitą kalbą, taip liks ir kitiems filmams. Kanaluose niekas neįsijungia savaime."

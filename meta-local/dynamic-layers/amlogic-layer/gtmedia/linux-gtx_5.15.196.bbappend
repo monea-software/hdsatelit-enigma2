@@ -5,10 +5,6 @@ SRCREV:gtcombo = "4b441b89793495b4642143b31c87f6a822f18acf"
 SRCREV:gtxcombo = "fdb52ec74d6a68e220c4f1cac541a936a6f7ab76"
 # XCONN X-CYBER (AML1312A, 13.12.2026): masina xcyber are override-ul gtxcombo, deci acelasi nucleu fixat; in plus
 # device tree-ul nostru (files/sm1_s905x3_xcyber.dts), pus langa celelalte dts-uri Amlogic si compilat odata cu ele.
-# XCB1712A (17.12.2026): on xcyber exactly the kernel of the X-CYBER boxes in the field (16b721e, vermagic with
-# modversions): our image runs as a guest on the shared kernel of the XC chain, with the modules of slot 1; with the same
-# revision both module sets match either way. fdb52ec (gtxcombo) = 16b721e + one drm/meson commit (HDMI 4:2:0).
-SRCREV:xcyber = "16b721e1f34067fa1a7b08100dc99aea97d97a58"
 FILESEXTRAPATHS:prepend:xcyber := "${THISDIR}/files:"
 SRC_URI:append:xcyber = " file://sm1_s905x3_xcyber.dts"
 do_configure:append:xcyber() {
@@ -40,17 +36,4 @@ do_configure:append:hk1box() {
     for c in DVB_VIDTV MEDIA_TUNER_M88RS6000T DVB_STV0910 DVB_STV6111 DVB_CX24117; do
         grep -q "^CONFIG_$c=m" ${B}/.config || bbfatal "hk1box: CONFIG_$c nu e modul in .config"
     done
-}
-# STARNET Twin 4000 (TWF1712A, 17.12.2026): the starnet-twin4000 machine has the gtcombo override, so the pinned GT Combo
-# kernel above; in addition our device tree (files/sm1_s905x3_starnet_twin4000.dts, a difference over the GT Combo one),
-# put next to the other Amlogic device trees and built with them.
-FILESEXTRAPATHS:prepend:starnet-twin4000 := "${THISDIR}/files:"
-SRC_URI:append:starnet-twin4000 = " file://sm1_s905x3_starnet_twin4000.dts"
-# TWN1912A (19.12.2026): the device tree now has the CPU supply table of the board; the kernel packages of this machine get
-# their own revision, so a feed never offers a different device tree under the version already installed.
-PR:append:starnet-twin4000 = ".twn1912a"
-do_configure:append:starnet-twin4000() {
-    install -m 0644 ${UNPACKDIR}/sm1_s905x3_starnet_twin4000.dts ${S}/arch/arm64/boot/dts/amlogic/
-    grep -q 'sm1_s905x3_starnet_twin4000.dtb' ${S}/arch/arm64/boot/dts/amlogic/Makefile || \
-        echo 'dtb-y += sm1_s905x3_starnet_twin4000.dtb' >> ${S}/arch/arm64/boot/dts/amlogic/Makefile
 }

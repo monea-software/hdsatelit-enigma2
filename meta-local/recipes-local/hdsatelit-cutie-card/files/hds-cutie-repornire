@@ -7,12 +7,9 @@
 # dupa ce discurile sunt sincronizate si demontate, inaintea lui S90reboot. Oprirea (nivelul 0) ramane neatinsa: dupa
 # oprire si pornire cutia porneste Androidul; cu cardul/stickul in ea, HD Satelit porneste tinand butonul din mufa AV.
 # Pentru Android: scoti cardul/stickul si repornesti.
-[ "$1" = "start" ] || exit 0
-# INS2312A (23.12.2026): with hdsatelit.auto=1 on the kernel command line (put by the start script) the box starts from the card by itself, so the
-# ordinary restart of S90reboot is enough. The update mode stays for a card without PORNIRE.TXT: there the factory U-Boot does not always read the
-# card and stops in the Android recovery (2 of 4 restarts on our HK1 BOX).
-[ -r "${HDS_CMDLINE:-/proc/cmdline}" ] || mount -t proc proc /proc 2>/dev/null
-grep -q "hdsatelit.auto=1" "${HDS_CMDLINE:-/proc/cmdline}" 2>/dev/null && exit 0
+# XMI3012C (30.12.2026): /etc/init.d/rc of the image calls the S scripts of runlevels 0 and 6 with "stop"; with "start" alone this one
+# never ran and every restart ended in Android.
+case "$1" in start|stop) ;; *) exit 0 ;; esac
 sync
 /usr/bin/python3 -c '
 import ctypes, sys

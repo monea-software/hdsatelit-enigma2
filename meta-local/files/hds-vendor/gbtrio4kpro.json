@@ -24,10 +24,7 @@
   {
    "package": "gigablue-ddbootup",
    "reason": "written entirely by the OE-Alliance recipe (meta-gigablue/recipes-cfe/gigablue-ddbootup.bb, no SRC_URI): /etc/init.d/ddbootup is made with echo in do_install, /etc/rcS.d/S39ddbootup is an ln -sf link to it; there is no vendor file or archive",
-   "files": [
-    "/etc/init.d/ddbootup",
-    "/etc/rcS.d/S39ddbootup"
-   ]
+   "files": []
   }
  ],
  "sources": [

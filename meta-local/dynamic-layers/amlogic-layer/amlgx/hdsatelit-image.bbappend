@@ -43,6 +43,8 @@ hds_x96mini_dtb() {
     mcopy -o -i "$disk@@1M" ::aml_autoscript aml_autoscript
     zip -q -X aml_autoscript.zip aml_autoscript
     mcopy -o -i "$disk@@1M" aml_autoscript.zip ::aml_autoscript.zip
+    # the same file under the name other update apps look for
+    mcopy -o -i "$disk@@1M" aml_autoscript.zip ::update.zip
     # The remote control of the X96 mini (hdsatelit-x96mini-telecomanda: remote.conf of its Android) as the taught keymap of
     # the card, amlx3sd/rc_keymap.toml: the boot menu (amlx3sd.py, initramfs) reads only that file, before any root, and
     # amlx3sd-ir-keymap loads it in every slot. Teaching another remote replaces it; forgetting it leaves the rootfs copy.
@@ -50,10 +52,31 @@ hds_x96mini_dtb() {
     mcopy -o -i "$disk@@1M" rc_keymap.toml ::amlx3sd/rc_keymap.toml
     mcopy -o -i "$disk@@1M" ::amlx3sd/rc_keymap.toml check.toml
     cmp rc_keymap.toml check.toml
+    # Keep Android off the slot partition (XMI3012C). The volume daemon of Android 7 and 8 on these boxes mounts every partition
+    # it can read, whatever its type in the partition table, and runs "chown -R media_rw" on ext4: seen on an X96 mini, SSH
+    # keys refused, su without its setuid bit. large_dir (Linux 4.13) is an incompatible feature for the 3.14 and 4.9
+    # kernels of Android 7 to 9, so the mount fails there; the label ROOTFS is the one that daemon skips by itself. The
+    # card is found by the label of its boot partition and by UUID, never by this label.
+    part="$disk?offset=336592896"
+    tune2fs -O large_dir -L ROOTFS "$part"
+    e2fsck -fn "$part"
+    # s_feature_incompat of the superblock, bit 14 (dumpe2fs does not take an offset)
+    incompat=$(od -An -tu4 -j 336594016 -N 4 "$disk" | tr -d ' ')
+    test $(expr \( "$incompat" / 16384 \) % 2) = 1
     rm -f "$out/$disk.zip"
     zip -q -6 "$out/$disk.zip" "$disk"
     cd "${WORKDIR}"
     rm -rf "$work"
+}
+
+# The files that are not root:root and the setuid programs, for amlx3sd-owner.py of the initramfs: what to put back when Android
+# changed the owners all the same. The last step of the root file system.
+ROOTFS_POSTPROCESS_COMMAND:append:amlgx = " hds_amlx3sd_owners"
+hds_amlx3sd_owners() {
+    install -d ${IMAGE_ROOTFS}${libdir}/amlx3sd
+    (cd ${IMAGE_ROOTFS} && find . -xdev \( -perm /6000 -o ! -user 0 -o ! -group 0 \) -printf '%m %U %G %P\n' | LC_ALL=C sort -k4) > ${WORKDIR}/hds-owners
+    grep -q ' bin/busybox.suid$' ${WORKDIR}/hds-owners
+    install -m 0644 ${WORKDIR}/hds-owners ${IMAGE_ROOTFS}${libdir}/amlx3sd/owners
 }
 
 # The card checks of a TV box: nothing that writes the eMMC, the P281 tree in dtb.img, the boot script of the BSP without
