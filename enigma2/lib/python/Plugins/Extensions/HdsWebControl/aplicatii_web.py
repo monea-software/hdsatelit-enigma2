@@ -1481,8 +1481,7 @@ class _Furnizor(object):
 		return rez
 
 	def tunere(self):
-		from Components.HdsTunerePC import nimSocketsSauPC
-		text = nimSocketsSauPC(_citesteMic("/proc/bus/nim_sockets"))
+		text = _citesteMic("/proc/bus/nim_sockets")
 		rez = []
 		for r in text.splitlines():
 			r = r.strip()

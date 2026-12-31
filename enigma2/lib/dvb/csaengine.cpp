@@ -150,12 +150,8 @@ bool csa_load_library()
 	g_csa_api.tried = true;
 
 	const char *candidates[] = {
-#ifdef _WIN32
-		"libdvbcsa-1.dll",
-#else
 		"libdvbcsa.so.1",
 		"libdvbcsa.so",
-#endif
 		0
 	};
 
@@ -454,15 +450,6 @@ std::string eDVBCSAEngine::getLibraryPath()
 
 std::string eDVBCSAEngine::getLibraryVersion()
 {
-#ifdef _WIN32
-	if (g_csa_api.available && g_csa_api.handle)
-	{
-		typedef const char *(*version_fn)();
-		version_fn version = (version_fn)dlsym(g_csa_api.handle, "hds_dvbcsa_version");
-		if (version) return version();
-	}
-	return "";
-#else
 	std::string path = getLibraryPath();
 	if (path.empty())
 		return "";
@@ -480,7 +467,6 @@ std::string eDVBCSAEngine::getLibraryVersion()
 	}
 
 	return "";
-#endif
 }
 
 void eDVBCSAEngine::setKey(int parity, uint8_t ecm_mode, const uint8_t* cw)

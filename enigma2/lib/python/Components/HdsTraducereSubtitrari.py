@@ -6200,10 +6200,10 @@ def traduceDvbAcum():
 
 
 def _tvStins():
-	"""Components/HdsStandbyTv.tvStins (TV off, via HDMI driver); without module, False"""
+	"""Components/HdsStandbyTv.nimeniNuSeUita (TV off, via HDMI driver, and /ecran open nowhere); without module, False"""
 	try:
 		from Components import HdsStandbyTv
-		return bool(HdsStandbyTv.tvStins())
+		return bool(HdsStandbyTv.nimeniNuSeUita())
 	except Exception:
 		return False
 

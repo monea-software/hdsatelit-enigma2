@@ -10,14 +10,6 @@
 #include <sys/wait.h>
 #include <fcntl.h>
 
-#ifdef _WIN32
-/* HD Satelit Windows: procesele se pornesc cu CreateProcess (win/src/hdswin.cpp), nu cu vfork */
-extern "C" int hds_spawn(const char *cmd, const char *const argv[], const char *cwd, int pfd[3]);
-int bidirpipe(int pfd[], const char *cmd , const char * const argv[], const char *cwd )
-{
-	return hds_spawn(cmd, argv, cwd, pfd);
-}
-#else
 int bidirpipe(int pfd[], const char *cmd , const char * const argv[], const char *cwd )
 {
 	int pfdin[2] = {-1, -1};  /* from child to parent */
@@ -83,8 +75,6 @@ failed:
 		return -1;
 	}
 }
-
-#endif
 
 DEFINE_REF(eConsoleAppContainer);
 

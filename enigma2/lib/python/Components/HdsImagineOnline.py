@@ -1109,6 +1109,10 @@ def citeste_tinta(rad=None, verifica_radacina=True):
 	tinta = tinta_scriere(cmdline, _paza().citesteReguli(rad), rad=rad)
 	if not tinta.get("bun"):
 		return dict(tinta, pas="citeste_tinta/tinta_scriere")
+	if verifica_radacina:
+		refuz = _paza().refuzLocScriere(tinta, rad)
+		if refuz:
+			return {"bun": False, "text": refuz, "loc_diferit": True}
 	if tinta.get("bun") and verifica_radacina and not radacina_e_aceea(tinta, _STAT):
 		return dict(_refuz_loc("sistemul nu ruleaza de pe dispozitivul din /proc/cmdline"), pas="citeste_tinta/radacina")
 	if tinta.get("bun") and tinta.get("vuplus") and verifica_radacina and not _paza().radacinaVuplusConfirmata(
@@ -2025,9 +2029,12 @@ def simuleaza(tinta, dosar, ruleaza=None):
 
 def comanda_scriere(tinta, dosar):
 	"""Write shell command. init 4 stops enigma2; if the program returns (did not write, did not reboot), the interface returns
-	by itself, so the receiver does not remain with a black screen."""
+	by itself, so the receiver does not remain with a black screen. It returns also when it goes on in the background (it
+	becomes a daemon, code 0): the interface then started for a moment over the image being written (SCR0712A), so it waits
+	until no ofgwrite_bin runs; a successful write ends with a restart of the receiver."""
 	return ("sync; echo '[hds] init 4'; init 4; sleep 3; echo '[hds] pornesc scrierea'; %s; cod=$?; "
-		"echo \"[hds] programul s-a intors, cod: $cod\"; sync; sleep 5; init 3") % " ".join(
+		"echo \"[hds] programul s-a intors, cod: $cod\"; sync; sleep 5; n=0; "
+		"while [ $n -lt 1800 ] && pidof ofgwrite_bin >/dev/null 2>&1; do sleep 1; n=$((n + 1)); done; init 3") % " ".join(
 		[shlex.quote(CALE_PROGRAM)] + [shlex.quote(a) for a in tinta["argumente"]] + [shlex.quote(dosar)])
 
 
@@ -2192,6 +2199,9 @@ def copie_gresita_la_pornire(rez, copie):
 		return False
 	pusa = rez.get("copie") if isinstance(rez.get("copie"), dict) else {}
 	nume = u"%s" % (pusa.get("nume") or "")
+	# CCS2312A: that copy was tried first and is damaged; asking for it again would only end the good restore with an error
+	if rez.get("copie_stricata") == copie.get("nume"):
+		return False
 	return bool(nume) and nume != u"%s" % (copie.get("nume") or "")
 
 
@@ -2436,7 +2446,7 @@ class ImagineOnline(object):
 	which write only step and progress (window and page read them in turn)."""
 
 	def __init__(self):
-		self.faza = "liber"     # liber | caut | lucrez | astept | scriu
+		self.faza = "liber"     # liber | caut | lucrez | astept | model | scriu
 		self.pas = ""
 		self.progres = (0, 0)
 		self.mesaj = ""
@@ -2459,6 +2469,8 @@ class ImagineOnline(object):
 		self._tinta = None
 		self._tinta_scris = None
 		self._imagine = None
+		self._modele = self._modele_acceptate = None
+		self.intrebare_model = ""
 		self._ceas = None
 		self._legatura = None
 		# the last search read the feed's stare.json and there was nothing newer there (no imagine_noua).
@@ -2714,6 +2726,7 @@ class ImagineOnline(object):
 		return self.faza != "liber" or not self.mesaj
 
 	def _incepe(self, imagine, punct, din_standby, credentiale, tinta=None):
+		self._modele = self._modele_acceptate = None
 		self._copie, self._refa_copia = None, False
 		self._imagine, self._punct, self.din_standby = imagine, punct, bool(din_standby)
 		self._tinta = tinta if tinta is not None else citeste_tinta()
@@ -2734,6 +2747,8 @@ class ImagineOnline(object):
 
 	def opreste(self):
 		"""Red in the window, or web page: stops at the next chunk; the started file remains."""
+		if self.faza == "model":
+			return self.raspunde_model(self.intrebare_model, False)
 		if self.faza in ("lucrez", "astept"):
 			self._opreste = True
 			if self.faza == "astept":
@@ -2827,7 +2842,25 @@ class ImagineOnline(object):
 		semn, text = verifica_pachetul(pachet, imagine, RADACINA, self._oprit)
 		if text:
 			return None, None, text
+		text = self._locul_sistemului(pachet, imagine)
+		if text:
+			return None, None, text
 		return pachet, semn, None
+
+	def _locul_sistemului(self, pachet, imagine):
+		"""Room for the new system, asked before the one that runs is erased (VAL2712A, Components/HdsLocImagine.py): the text that
+		stops the installation, or "". The sum of the archive was verified, so the sizes of the signed list are those of its system."""
+		def progres(n, total):
+			self.progres = (n, total)
+			self.pas = _t(P_VERIFIC_PROGRES) % (n * 100 // max(1, total), n // (1024 * 1024), total // (1024 * 1024))
+		try:
+			L = _modul("HdsLocImagine")
+			rez = L.verifica((self._tinta or {}).get("argumente"), pachet, None if imagine.get("straina") else imagine,
+				self._oprit, progres, RADACINA or "/", _jurnal)
+			return _t(T_OPRIT) if rez["fel"] == L.OPRIT else L.text(rez)
+		except Exception as e:
+			_jurnal("locul sistemului nou: %s: %s" % (type(e).__name__, e))
+			return ""
 
 	def _dupa_stick(self, rez, eroare):
 		self._lucrare = None
@@ -2955,8 +2988,30 @@ class ImagineOnline(object):
 		self._lucrare = None
 		if eroare or refuz:
 			return self._gata(refuz or self._t_loc(T_STICK_STRICAT, T_INTERN_STRICAT))
+		if self._modele and not self._modele_acceptate and not self._opreste:
+			text = _paza().textModeleInstalare(self._modele)
+			if self.din_standby:
+				return self._gata(text)
+			self.faza, self.pas = "model", text + "\n" + _t(N_("Instalezi acum software-ul pe receptor?"))
+			self.intrebare_model = str(time.monotonic_ns())
+			# The timer re-enters _poarta. An unanswered question cannot authorize a write.
+			return self._ceasul(300000)
 		# A recording or exiting standby may occur while the worker reads the disk.
 		self._poarta(_verificat=True)
+
+	def raspunde_model(self, intrebare, da):
+		if self.faza != "model" or not intrebare or intrebare != self.intrebare_model:
+			return False
+		self.intrebare_model = ""
+		if self._ceas is not None:
+			self._ceas.stop()
+		if da is not True:
+			self._gata(_t(T_OPRIT))
+		else:
+			self._modele_acceptate = self._modele
+			self.faza = "lucrez"
+			self._poarta()  # repeat all checks after the user took time to answer
+		return True
 
 	def _refuz_inainte_de_scriere(self):
 		H = _paza()
@@ -2995,18 +3050,27 @@ class ImagineOnline(object):
 		if (H.citesteReguli(RADACINA) or {}).get("machinebuild") in getattr(H, "MODELE_SCRIERE_VUPLUS", ()) and \
 				not H.scriereVuplusPermisa(text_marcaj, _cmdline_aici(), RADACINA):
 			return _t(T_VUPLUS)
+		modele = None
 		if not ((self._imagine or {}).get("straina") and text_marcaj is None):
 			cod, _text, _marcaj = _verifica_marcajul(H, text_marcaj, RADACINA)
 			if cod != H.PACHET_BUN:
 				return _t(T_ALT_RECEPTOR)
+			modele = H.modeleInstalare(_marcaj, RADACINA)
+		if self._modele_acceptate and self._modele_acceptate != modele:
+			return _t(T_NEPOTRIVIT)
+		self._modele = modele
 		if H.semnFisiere(dosar) != self._semn:
 			return _t(T_NEPOTRIVIT)
 		tinta = citeste_tinta()
 		if not tinta.get("bun") or tinta != self._tinta:
-			return _t(T_LOC_STRAIN)
+			return tinta["text"] if tinta.get("loc_diferit") else _t(T_LOC_STRAIN)
 		return None
 
 	def _scrie(self):
+		# Check the actual command target again after the worker, before leaving a pending-write marker.
+		refuz = _paza().refuzLocScriere(self._tinta_scris or self._tinta, _rad())
+		if refuz:
+			return self._gata(refuz)
 		env_ofgwrite = None
 		try:
 			env_ofgwrite = _modul("HdsTexteOfgwrite").scrieTexteOfgwrite()
@@ -3043,6 +3107,7 @@ class ImagineOnline(object):
 			self.pas = "%s %s" % (self.pas, _t(P_NUCLEU_COMUN))
 
 	def _gata(self, text):
+		self.intrebare_model = ""
 		self.mesaj = text
 		self._opreste = False
 		if self._ceas is not None:
@@ -3072,6 +3137,7 @@ class ImagineOnline(object):
 			text = " ".join(x for x in (text, self.explicatie_oferta()) if x)
 		# The web page searches on load, clearing the transient operation message.
 		return {"faza": self.faza, "pas": self.pas, "progres": list(self.progres), "mesaj": self.mesaj or self._mesaj_scriere,
+			"modele": self.intrebare_model,
 			"oferta": semn_oferta(self.oferta),
 			"rezultat": self.rezultat, "text": text, "versiune": o.get("versiune") or "",
 			"fel": o.get("fel") or "", "acum": versiunea_acum_sigur(), "standby": _standby_valoare(),
