@@ -117,6 +117,15 @@ do_configure:append:h9combose() {
 	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
 		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: configure.ac nu stie masina (ZGA0412A, imaginea zga-h9*)"
 }
+# Zgemma H11.S / H11.2H (h11, Hi3798MV310; MDL2412A, 24.12.2026): the same closed Airdigital driver in four modules (h11_1..4.ko), no libreader
+# and no Dinobot showiframe in the machine (h11.conf, airdigital-hisil-3798mv310.inc), so the same two things as on the H9 family.
+CXXFLAGS:append:h11 = " -DHDS_FARA_MEMORIE_ES=1"
+do_configure:append:h11() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
+		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: configure.ac nu stie masina (MDL2412A, ramura mdl2412a a imaginii)"
+}
 
 # Primul Amiko Viper 4K (V10, masina viper4k, lotul imagine-060-v10; codul de la 0.6.3): pe el nu exista demonul
 # Dinobot care mapeaza memoria pozelor si a filmelor (showiframe Amiko afiseaza un cadru si iese, platforma o tine
@@ -239,6 +248,8 @@ CXXFLAGS:append:h8se = " -DHDS_FARA_MEMORIE_ES=1"
 # On these integrated players a failed tune must not start a still-picture
 # session on video0. Keep the separate reader and picture daemons unchanged.
 HDS_TUNE_FAILURE_OSD_MACHINES = "h8 h8se h9se h9combo h9combose multibox multiboxse multiboxpro pulse4k pulse4kmini"
+# on the machine, so the value and the signatures of the other machines stay
+HDS_TUNE_FAILURE_OSD_MACHINES:append:h11 = " h11"
 CXXFLAGS:append = "${@' -DHDS_TUNE_FAILURE_OSD=1' if d.getVar('MACHINE') in d.getVar('HDS_TUNE_FAILURE_OSD_MACHINES').split() else ''}"
 # REL80 (28.11.2026): 0.8.0 se publica cu imaginile intregi din lant (enigma2 0.8.0+git0+4d3bb21c95-r0) si cu o actualizare a
 # bazei 0.8.0 din varful de dupa lant: PR r1 (r2 pe ZGEMMA) face pachetul nou sa treaca peste cel din imagine oricum ar iesi

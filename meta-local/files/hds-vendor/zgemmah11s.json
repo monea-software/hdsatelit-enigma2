@@ -1,0 +1,945 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "zgemmah11s",
+ "generated_by": "pregateste-vendor-surse.py + fa-catalog-vendor.py Model; referinta din surse, radacina imaginii nu e citita; fara imagine construita",
+ "bootstrap": {
+  "rootfs_read": false,
+  "manifest_read": false,
+  "pkgdata_read": false,
+  "coverage_required": "fa-catalog-vendor.py --acoperire pe prima constructie reala"
+ },
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [
+  {
+   "package": "airdigital-bootlogo-3798mv310",
+   "reason": "pachet gol in imagine: reteta OE-Alliance pune logo.img (airdigital-bootlogo.inc) numai in DEPLOY_DIR_IMAGE/zgemma-partitions-<masina> (do_deploy), ALLOW_EMPTY; fisierele merg numai in arhiva de recuperare a producatorului (_recovery_emmc.zip), care nu se publica",
+   "files": []
+  },
+  {
+   "package": "airdigital-ethwol",
+   "reason": "nu e fisier al producatorului: singurul fisier, /etc/init.d/ethwol, e scris de reteta OE-Alliance airdigital-ethwol.bb (heredoc in do_compile), SRC_URI gol, nicio arhiva; LICENSE CLOSED vine numai din license-close.inc",
+   "files": [
+    "/etc/init.d/ethwol"
+   ]
+  },
+  {
+   "package": "airdigital-param-3798mv310",
+   "reason": "pachet gol in imagine: reteta OE-Alliance pune baseparam.img si pq_param.bin (airdigital-param.inc) numai in DEPLOY_DIR_IMAGE/zgemma-partitions-<masina> (do_deploy), ALLOW_EMPTY; fisierele merg numai in arhiva de recuperare a producatorului (_recovery_emmc.zip), care nu se publica",
+   "files": []
+  },
+  {
+   "package": "airdigital-recovery-3798mv310",
+   "reason": "pachet gol in imagine: reteta OE-Alliance airdigital-recovery.inc pune recovery.bin numai in DEPLOY_DIR_IMAGE/zgemma-partitions-<masina> (do_deploy), ALLOW_EMPTY; arhiva de recuperare a producatorului (_recovery_emmc.zip) nu se publica, iar _multi.zip si radacina nu au niciun fisier al pachetului",
+   "files": []
+  }
+ ],
+ "sources": [
+  {
+   "package": "airdigital-bootargs-3798mv310",
+   "kind": "dl",
+   "name": "zgemma-bootargs-3798mv310-20210727.zip",
+   "sha256": "c9a1b879dc28cbce010f0c230eed8dbea5f576496daeea80fce502fd840b7b03",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-bsp/airdigital-bootargs-3798mv310.bb"
+  },
+  {
+   "package": "airdigital-fastboot-3798mv310",
+   "kind": "dl",
+   "name": "zgemma-fastboot-3798mv310-20210727.zip",
+   "sha256": "7efea2bf681d29a08bf470d9355b1524261ec8ebea568bf061fd6f18ea0238c7",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-bsp/airdigital-fastboot-3798mv310.bb"
+  },
+  {
+   "package": "airdigital-dvb-modules-h11",
+   "kind": "dl",
+   "name": "h11-drivers-4.4.176-20211026.zip",
+   "sha256": "7bfeb5d2c8a96ff9067bf926f6b208b7525cc081a3cbf9da6bc3f9bddc7b0604",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h11.bb"
+  },
+  {
+   "package": "kernel-module-h11-1-4.4.176",
+   "kind": "dl",
+   "name": "h11-drivers-4.4.176-20211026.zip",
+   "sha256": "7bfeb5d2c8a96ff9067bf926f6b208b7525cc081a3cbf9da6bc3f9bddc7b0604",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h11.bb"
+  },
+  {
+   "package": "kernel-module-h11-2-4.4.176",
+   "kind": "dl",
+   "name": "h11-drivers-4.4.176-20211026.zip",
+   "sha256": "7bfeb5d2c8a96ff9067bf926f6b208b7525cc081a3cbf9da6bc3f9bddc7b0604",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h11.bb"
+  },
+  {
+   "package": "kernel-module-h11-3-4.4.176",
+   "kind": "dl",
+   "name": "h11-drivers-4.4.176-20211026.zip",
+   "sha256": "7bfeb5d2c8a96ff9067bf926f6b208b7525cc081a3cbf9da6bc3f9bddc7b0604",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h11.bb"
+  },
+  {
+   "package": "kernel-module-h11-4-4.4.176",
+   "kind": "dl",
+   "name": "h11-drivers-4.4.176-20211026.zip",
+   "sha256": "7bfeb5d2c8a96ff9067bf926f6b208b7525cc081a3cbf9da6bc3f9bddc7b0604",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h11.bb"
+  },
+  {
+   "package": "airdigital-libs-3798mv310",
+   "kind": "dl",
+   "name": "zgemma-libs-3798mv310-20210324.zip",
+   "sha256": "4540dace298b5b115507d310a6fba72e5abb3b49f487ca73270cf2fbc3367fdf",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-bsp/airdigital-libs-3798mv310.bb"
+  },
+  {
+   "package": "airdigital-tntfs-3798mv310",
+   "kind": "dl",
+   "name": "3798mv310-tntfs-4.4.176-20200528.zip",
+   "sha256": "5741c9f80afe101ba3ef92010eec2a7596546c998ed8e9de847648f85f19f57e",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-bsp/airdigital-tntfs-3798mv310.bb"
+  },
+  {
+   "package": "airdigital-mali-3798mv310",
+   "kind": "dl",
+   "name": "zgemma-mali-3798mv310-20211026.zip",
+   "sha256": "a177c4f19d3178526da8c5614973b307dd8ed970cc8be554e07a7120ba912b11",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/mali/airdigital-mali-3798mv310.bb"
+  },
+  {
+   "package": "firmware-mn8847x",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb"
+  }
+ ],
+ "packages": {
+  "airdigital-bootargs-3798mv310": {
+   "source_sha256": "c9a1b879dc28cbce010f0c230eed8dbea5f576496daeea80fce502fd840b7b03",
+   "source": "zgemma-bootargs-3798mv310-20210727.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-bsp/airdigital-bootargs-3798mv310.bb",
+   "version": "1.0-20210727",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-bsp/airdigital-bootargs-3798mv310.bb",
+     "sha256": "fca8061c6156b7ca2539b6b338d3ec8441f09f80010e0a9ae40e6e1944893966"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "airdigital-dvb-modules-h11": {
+   "source_sha256": "7bfeb5d2c8a96ff9067bf926f6b208b7525cc081a3cbf9da6bc3f9bddc7b0604",
+   "source": "h11-drivers-4.4.176-20211026.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h11.bb",
+   "version": "4.4.176+20211026-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h11.bb",
+     "sha256": "5b5223cd4b114c5e88139cd56b91758926e7b7f75bd3f40ebf0e1d7a19b78950"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "airdigital-fastboot-3798mv310": {
+   "source_sha256": "7efea2bf681d29a08bf470d9355b1524261ec8ebea568bf061fd6f18ea0238c7",
+   "source": "zgemma-fastboot-3798mv310-20210727.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-bsp/airdigital-fastboot-3798mv310.bb",
+   "version": "1.0-20210727",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-bsp/airdigital-fastboot-3798mv310.bb",
+     "sha256": "5318491ee7d64437d54428e67f12595555ebcdf0e99eae8a2d73116671589600"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "airdigital-libs-3798mv310": {
+   "source_sha256": "4540dace298b5b115507d310a6fba72e5abb3b49f487ca73270cf2fbc3367fdf",
+   "source": "zgemma-libs-3798mv310-20210324.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-bsp/airdigital-libs-3798mv310.bb",
+   "version": "1.0-20210324.r1.hds1",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-bsp/airdigital-libs-3798mv310.bb",
+     "sha256": "6eea7f8c9e3c180d62ac820f22bdabe5feedaab74c1562a25f22666e117e593a"
+    },
+    {
+     "path": "recipes-local/airdigital-libs/airdigital-libs-3798mv310.bbappend",
+     "sha256": "e29077d0e8ad18b89f3dccddfea14d024c94f7c2084637cb72b3a2d1f0ce42da"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "airdigital-mali-3798mv310": {
+   "source_sha256": "a177c4f19d3178526da8c5614973b307dd8ed970cc8be554e07a7120ba912b11",
+   "source": "zgemma-mali-3798mv310-20211026.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/mali/airdigital-mali-3798mv310.bb",
+   "version": "1.0-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/mali/airdigital-mali-3798mv310.bb",
+     "sha256": "9a3589547febbb7d8b7ea80f5cbccec46f7cd686246c06ab9a0973cb05dbf526"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "airdigital-tntfs-3798mv310": {
+   "source_sha256": "5741c9f80afe101ba3ef92010eec2a7596546c998ed8e9de847648f85f19f57e",
+   "source": "3798mv310-tntfs-4.4.176-20200528.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-bsp/airdigital-tntfs-3798mv310.bb",
+   "version": "1.0-r0.hds1",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-bsp/airdigital-tntfs-3798mv310.bb",
+     "sha256": "92d0da0d54a7d08e8baec01ccd85069fec616b20cae5eeb36642fdf6ca5055cb"
+    },
+    {
+     "path": "recipes-local/airdigital-tntfs/airdigital-tntfs-3798mv310.bbappend",
+     "sha256": "48d1f988e26699ee1a74341cacb4d4d82e3216d7ed890b21f5bc6770e75099bf"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "firmware-mn8847x": {
+   "source_sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+   "version": "1.0-r0.hds1",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+     "sha256": "736fa9c2ac8313a12d550ad607697c78a6d70110757d5575052f46d7f514a1dd"
+    },
+    {
+     "path": "recipes-local/firmware-mn8847x/firmware-mn8847x.bbappend",
+     "sha256": "f30c7fdad8d931f09f01ba9b0c6473306f4e2b70e947bc4772c2d57645600927"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "kernel-module-h11-1-4.4.176": {
+   "source_sha256": "7bfeb5d2c8a96ff9067bf926f6b208b7525cc081a3cbf9da6bc3f9bddc7b0604",
+   "source": "h11-drivers-4.4.176-20211026.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h11.bb",
+   "version": "4.4.176+20211026-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h11.bb",
+     "sha256": "5b5223cd4b114c5e88139cd56b91758926e7b7f75bd3f40ebf0e1d7a19b78950"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "kernel-module-h11-2-4.4.176": {
+   "source_sha256": "7bfeb5d2c8a96ff9067bf926f6b208b7525cc081a3cbf9da6bc3f9bddc7b0604",
+   "source": "h11-drivers-4.4.176-20211026.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h11.bb",
+   "version": "4.4.176+20211026-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h11.bb",
+     "sha256": "5b5223cd4b114c5e88139cd56b91758926e7b7f75bd3f40ebf0e1d7a19b78950"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "kernel-module-h11-3-4.4.176": {
+   "source_sha256": "7bfeb5d2c8a96ff9067bf926f6b208b7525cc081a3cbf9da6bc3f9bddc7b0604",
+   "source": "h11-drivers-4.4.176-20211026.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h11.bb",
+   "version": "4.4.176+20211026-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h11.bb",
+     "sha256": "5b5223cd4b114c5e88139cd56b91758926e7b7f75bd3f40ebf0e1d7a19b78950"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "kernel-module-h11-4-4.4.176": {
+   "source_sha256": "7bfeb5d2c8a96ff9067bf926f6b208b7525cc081a3cbf9da6bc3f9bddc7b0604",
+   "source": "h11-drivers-4.4.176-20211026.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h11.bb",
+   "version": "4.4.176+20211026-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h11.bb",
+     "sha256": "5b5223cd4b114c5e88139cd56b91758926e7b7f75bd3f40ebf0e1d7a19b78950"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  }
+ },
+ "files": [
+  {
+   "path": "/usr/share/bootargs.bin",
+   "package": "airdigital-bootargs-3798mv310",
+   "source": "zgemma-bootargs-3798mv310-20210727.zip:update_bootargs_h11.bin",
+   "algorithm": "sha256",
+   "hash": "d319ae70f9dd8fba7e297e658b888c4647fe27a41f9b35fd9b8cc7e5a1b8188a"
+  },
+  {
+   "path": "/etc/init.d/suspend",
+   "package": "airdigital-dvb-modules-h11",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/files/suspend.sh",
+   "algorithm": "sha256",
+   "hash": "4168af6f7d0e30072be6f22e5d39b5d5d94791436df92744d3e027c170fa765d"
+  },
+  {
+   "path": "/etc/modprobe.d/_zgemmah11s.conf",
+   "package": "airdigital-dvb-modules-h11",
+   "source": "do_install din airdigital-dvb-himodules.inc: echo blacklist ${MACHINE_DRIVER}_1.._4 >> _${MACHINEBUILD}.conf (MACHINE_DRIVER h11, MACHINEBUILD zgemmah11s)",
+   "algorithm": "sha256",
+   "hash": "394e07e80dc867f8cdf975a74d74ded1649abc58ad2fa99a1e02931376bbc9a2"
+  },
+  {
+   "path": "/usr/bin/turnoff_power",
+   "package": "airdigital-dvb-modules-h11",
+   "source": "h11-drivers-4.4.176-20211026.zip:turnoff_power",
+   "algorithm": "sha256",
+   "hash": "436c6068f38761e265a3a4c607ffff7f14560f3aacf833ff179f9f00c00d603d"
+  },
+  {
+   "path": "/usr/share/fastboot.bin",
+   "package": "airdigital-fastboot-3798mv310",
+   "source": "zgemma-fastboot-3798mv310-20210727.zip:rescue_fastboot_h11.bin",
+   "algorithm": "sha256",
+   "hash": "dc2ebdccc95a64ebb2ad00f56c438a4209ef29cfaffbca96292f3ba3005a6c08"
+  },
+  {
+   "path": "/usr/lib/hisilicon/ld-linux.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-bsp/airdigital-libs-3798mv310.bb (ln -s)",
+   "kind": "symlink",
+   "target": "/lib/ld-linux-armhf.so.3"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.AAC.decode.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libHA.AUDIO.AAC.decode.so",
+   "algorithm": "sha256",
+   "hash": "13cddfa24b00ff1989a196d5ee2a42785507c0f2540371b8b02d9cd93b6930b8"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.AAC.encode.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libHA.AUDIO.AAC.encode.so",
+   "algorithm": "sha256",
+   "hash": "87c5bed7dbd3f2168831c265c87039de5f5934751c4f3593f7cc9aa161557497"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.AC3PASSTHROUGH.decode.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libHA.AUDIO.AC3PASSTHROUGH.decode.so",
+   "algorithm": "sha256",
+   "hash": "7620e9626bc4550562ba616d1094c71c83e3c4df1f7ec10037e687ba64c57fb3"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.AMRNB.codec.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libHA.AUDIO.AMRNB.codec.so",
+   "algorithm": "sha256",
+   "hash": "4275440716d9d841c41426f3ad59e1f125eafc61595617d332b8fc5b3d2a72d4"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.AMRWB.codec.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libHA.AUDIO.AMRWB.codec.so",
+   "algorithm": "sha256",
+   "hash": "489d6a28d2717af4c7d6c5d167250a27a488b9aeb2506deefed0e4dd1330ef07"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.BLURAYLPCM.decode.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libHA.AUDIO.BLURAYLPCM.decode.so",
+   "algorithm": "sha256",
+   "hash": "4b4d41047b46c88331e294dd64ced6f6f44dfcde5b264c201af053a3caf0be4c"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.DTSPASSTHROUGH.decode.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libHA.AUDIO.DTSPASSTHROUGH.decode.so",
+   "algorithm": "sha256",
+   "hash": "f013fc463ad6c87c43ef8ab9519015c02475b1580fd08e6a8c3178d9b07a7f62"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.FFMPEG_ADEC.decode.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libHA.AUDIO.FFMPEG_ADEC.decode.so",
+   "algorithm": "sha256",
+   "hash": "34d8d3998402cabdeb7d34ef3dc365ecb84f4d48bc057ffa3eabda581605165e"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.FFMPEG_WMAPRO.decode.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libHA.AUDIO.FFMPEG_WMAPRO.decode.so",
+   "algorithm": "sha256",
+   "hash": "35f472c533cfd1c5bc3f5439778c5b6e643e16b8a13edb0a508a76f93ed00771"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.G711.codec.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libHA.AUDIO.G711.codec.so",
+   "algorithm": "sha256",
+   "hash": "5f7c7cc07fb662e2c58b4e20fc497457d8aa4c9cda322dfe3660152440e7787d"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.G722.codec.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libHA.AUDIO.G722.codec.so",
+   "algorithm": "sha256",
+   "hash": "77e6907b8909c7d7ee2b150d757f57074e9525b90a47de6acc2eed5d643b06e2"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.MP2.decode.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libHA.AUDIO.MP2.decode.so",
+   "algorithm": "sha256",
+   "hash": "abf9cfe21373a5ea34614e65364d645bb7058295710ed5cf4893e21deede2b6c"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.MP3.decode.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libHA.AUDIO.MP3.decode.so",
+   "algorithm": "sha256",
+   "hash": "5a514a8788a63c70758cfc038657b38c7f530dab463c40b0d145c624c29028e2"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHA.AUDIO.MULTI.decode.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libHA.AUDIO.MULTI.decode.so",
+   "algorithm": "sha256",
+   "hash": "e9bb352ec3aa8c134753b86214413a887655d32fdd2c7d6492226e4abb0368ef"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libHV.VIDEO.FFMPEG_VDEC.decode.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libHV.VIDEO.FFMPEG_VDEC.decode.so",
+   "algorithm": "sha256",
+   "hash": "df8c247caecd14388782925d709e3f7aafa67540da6d1db6288cf3e3b6d65de5"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libavcodec.so.57",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:ffmpeg/libavcodec.so.57",
+   "algorithm": "sha256",
+   "hash": "e12995489ecc8679c4a6ed20c262e37be9ae6116d685410787b1501f6938b9b8"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libavformat.so.57",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:ffmpeg/libavformat.so.57",
+   "algorithm": "sha256",
+   "hash": "675f7af24de345cec23a70aeb43633bf1d357351601868ecb05209656dccf007"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libavutil.so.55",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:ffmpeg/libavutil.so.55",
+   "algorithm": "sha256",
+   "hash": "40d4de2b9607df1f362d4b1c733fe62420f2ec41b67e1cdcb8e454894c4080c3"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libbdformat.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libbdformat.so",
+   "algorithm": "sha256",
+   "hash": "ce418684ef290ef521e1abf27e6564d89280b5482ca60a6a1a2d7e9ae5653bb5"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libbinder_ipc.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libbinder_ipc.so",
+   "algorithm": "sha256",
+   "hash": "fe9545d1e30a8d7a8b71fe6eab659011312083e8f6bb3fec4d63c9011d9130d8"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libbluray.so.1",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libbluray.so.1",
+   "algorithm": "sha256",
+   "hash": "913917162502381513b90f116c4794c3501d5b1ebc6997e70129200810541852"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libclientadp.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libclientadp.so",
+   "algorithm": "sha256",
+   "hash": "71732249c2174b37eeccc23dce079905c2a292be83b45e5682e94dbfd50e4258"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libcodec_hi_ext.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libcodec_hi_ext.so",
+   "algorithm": "sha256",
+   "hash": "dd1ceff82f2a306809c42ba11b4b18f17d76377469af8e22957bdb480b9f822a"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libcrypto.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libcrypto.so",
+   "algorithm": "sha256",
+   "hash": "eca2c47fb042ce720bb28bf8f75fba7403d9c53796950f86ea0fc30583d9cd84"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libcutils.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libcutils.so",
+   "algorithm": "sha256",
+   "hash": "9f2b10f63ea25b503c8256d49c9d52637f23211df8d0ac86e47479e5ca613d52"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libdash.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libdash.so",
+   "algorithm": "sha256",
+   "hash": "6810735801e019288576a3d6a03f9f97b04c7752a68878251218af5fcc74b656"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libdashadp.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libdashadp.so",
+   "algorithm": "sha256",
+   "hash": "8729594bb129d52265c78dfdefab94b6176e600852585f96cac0a8296f992e77"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libdrm.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libdrm.so",
+   "algorithm": "sha256",
+   "hash": "04d471e8475e8319e574942f83938b9b124ac47dc48d2ecc9a4013d492c79228"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libdrm_common.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libdrm_common.so",
+   "algorithm": "sha256",
+   "hash": "f59993f5c56124b691f0d4449765b13e485e8c1507f65384836886eff01bbb58"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libdrmengine.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libdrmengine.so",
+   "algorithm": "sha256",
+   "hash": "c1028c8ae6ffd5989663edcc6cf6899b831a8bbf27cdeb5c34aaef1e8630dec3"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libdrmlicense.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libdrmlicense.so",
+   "algorithm": "sha256",
+   "hash": "9ede183211ba9d5cbc0bfc87dc3d700914221ed8f9c4192b015333a19b290a59"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libeffect.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libeffect.so",
+   "algorithm": "sha256",
+   "hash": "decc92d068ab25b1162f0c825ba4498c8f4c6f008d7ef3c69f4719dd5e63a56a"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libffmpegformat.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libffmpegformat.so",
+   "algorithm": "sha256",
+   "hash": "edac48419ab57d28caa7553c8f67f732b5a8f71cb18fa02c59849797b67c3808"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libformat.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libformat.so",
+   "algorithm": "sha256",
+   "hash": "e2cc7b09fe57b49b092d7f704f2cddb9153a5b7c275aed128cb1d250b731294a"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libformat_hi_ext.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libformat_hi_ext.so",
+   "algorithm": "sha256",
+   "hash": "ab5353425715bd01182c10e3718fa486048a3737051432a94f1a0092fe6b3e20"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_cc.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libhi_cc.so",
+   "algorithm": "sha256",
+   "hash": "f8b68c7f3105a238be103f0c9a98f8ba22e1062991c55c04f05b488db6b9d4a6"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_charset.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libhi_charset.so",
+   "algorithm": "sha256",
+   "hash": "12866cb56b4bfbc27030fca94d7f5ec3877f27db400ff867fc5f5d7854237cb5"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_charsetMgr.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libhi_charsetMgr.so",
+   "algorithm": "sha256",
+   "hash": "8ebce2504d4ac53cc19a40649bd46adc95e1d816085a24ce41f11df05a050395"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_common.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libhi_common.so",
+   "algorithm": "sha256",
+   "hash": "993c733e7d3949ce1702286f1a247760fe398f468868df76c384803b0d2424df"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_msp.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libhi_msp.so",
+   "algorithm": "sha256",
+   "hash": "274987b33c82e48cf23d93cd91c76ff9581dee4336e07cb0e249b25378a7c513"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_securec.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libhi_securec.so",
+   "algorithm": "sha256",
+   "hash": "78f588a66902f96a53566dbfde1b8e2c16b6ce66f3b6bd62a8bb673812092ed8"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_so.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libhi_so.so",
+   "algorithm": "sha256",
+   "hash": "d2e5cd05d3e2fe151b3d432fab62100b6ab19ac6662c02a97d66bc0b5a215475"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_subtitle.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libhi_subtitle.so",
+   "algorithm": "sha256",
+   "hash": "7ebff1b832667fba9b4a81c44b24c3cbb9e692790d9a73de7abfe38acc3bfb3d"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_ttx.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libhi_ttx.so",
+   "algorithm": "sha256",
+   "hash": "4c5974b90accf734b78cc3c593391a4afdcfbefcd0f38888fe17a8bf90f94338"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhi_vp.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libhi_vp.so",
+   "algorithm": "sha256",
+   "hash": "e9977a12e39a33519172b055e65494c5961965df2933dbfb70b637dafad435e9"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhigo.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libhigo.so",
+   "algorithm": "sha256",
+   "hash": "2f8324b3c919370503c4d3ff6a432ac698723d7b3f416fb8e5f32c710f3551f0"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhigoadp.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libhigoadp.so",
+   "algorithm": "sha256",
+   "hash": "538df25bba0aa7b7bf24a9ca81cf92549e9bd12f37db9feb7d628240c21fd68e"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libhiplayer_utils.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libhiplayer_utils.so",
+   "algorithm": "sha256",
+   "hash": "6cc01279eaa337defb015ad8bac1221411c7a6836e9358ff39f36876c2e9a810"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libjpeg.so.8",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libjpeg.so.8",
+   "algorithm": "sha256",
+   "hash": "bb61ff14e768ba8923ddd9355791131bcb89282a3a3922785aa1f0cdf2f2c0ce"
+  },
+  {
+   "path": "/usr/lib/hisilicon/liblog.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/liblog.so",
+   "algorithm": "sha256",
+   "hash": "7be61b4a12a4c15605ef429a98cbf47b8b904df85bdde82d012e0e3f7d8c708d"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libplayer.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libplayer.so",
+   "algorithm": "sha256",
+   "hash": "0040404e647eebd0d552a3224e89ed5afc6e8559f68007ad095d402a46350824"
+  },
+  {
+   "path": "/usr/lib/hisilicon/librtp.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/librtp.so",
+   "algorithm": "sha256",
+   "hash": "5c251bd5a462ba4397046262a9233f59e7be8e8cb85fa924991f3f3ed53f3663"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libssl.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libssl.so",
+   "algorithm": "sha256",
+   "hash": "2799adc5651eb1fc1fdd618cf745bb1b8a7b11d4025108f9cca17dfcc2c28121"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libsubdec.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libsubdec.so",
+   "algorithm": "sha256",
+   "hash": "292d7841d14ac4bebd7cd308788cddc073a266cdb9dd0800501072c7ac3e5823"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libsubout.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libsubout.so",
+   "algorithm": "sha256",
+   "hash": "f0296f72f6bbadd1480ab15bc57845d7e075d4781a5a5b38686c25cde4688ce2"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libswscale.so.4",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:ffmpeg/libswscale.so.4",
+   "algorithm": "sha256",
+   "hash": "2e1dc2287bed0b1fbcaad456d10409b1da72a185c61fe2aeb34e4fc6f7c066af"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libtsdec_hisi.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libtsdec_hisi.so",
+   "algorithm": "sha256",
+   "hash": "fd71c6c348e633d3c6fc5c9aa08d32ed2ae39cba4783f9b6e42e6ed1eabf61bd"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libutils.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libutils.so",
+   "algorithm": "sha256",
+   "hash": "2375a2cdeff6780507694ee80a4740d686ae7c428e6770f316ab3909f06d32d7"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libwlanap.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libwlanap.so",
+   "algorithm": "sha256",
+   "hash": "61250f5774c36719956022ce63181ef8c378089d18231be0bbb41ecd66228b5d"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libwlansta.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libwlansta.so",
+   "algorithm": "sha256",
+   "hash": "b6c8dd14d91245232ddec3504204a594ad5de1e606dc35e898ea6da78f857507"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libxml2.so.2",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libxml2.so.2",
+   "algorithm": "sha256",
+   "hash": "63a24df1f57267de680c5e196dd66eba766ec7a4af8e1fce14f3cc69e43371d3"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libz.so",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libz.so",
+   "algorithm": "sha256",
+   "hash": "3a049c2eb078e4212452fb568f49d37d44e4a9103b187aab487b5f9b1ab99706"
+  },
+  {
+   "path": "/usr/lib/hisilicon/libz.so.1",
+   "package": "airdigital-libs-3798mv310",
+   "source": "zgemma-libs-3798mv310-20210324.zip:hisilicon/libz.so.1",
+   "algorithm": "sha256",
+   "hash": "3a049c2eb078e4212452fb568f49d37d44e4a9103b187aab487b5f9b1ab99706"
+  },
+  {
+   "path": "/etc/udev/rules.d/50-mali.rules",
+   "package": "airdigital-mali-3798mv310",
+   "source": "do_install:append din airdigital-mali-utgard.inc: echo KERNEL==\"mali0\" ... > 50-mali.rules",
+   "algorithm": "sha256",
+   "hash": "1c37d1e61e40ab41dd7389e7eb070d47f46db263f92b6a2045cbac1e0a037696"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "airdigital-mali-3798mv310",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/mali/airdigital-mali-3798mv310.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libEGL.so.1"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1",
+   "package": "airdigital-mali-3798mv310",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/mali/airdigital-mali-3798mv310.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libEGL.so.1.4"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1.4",
+   "package": "airdigital-mali-3798mv310",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/mali/airdigital-mali-3798mv310.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so",
+   "package": "airdigital-mali-3798mv310",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/mali/airdigital-mali-3798mv310.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1",
+   "package": "airdigital-mali-3798mv310",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/mali/airdigital-mali-3798mv310.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1.1",
+   "package": "airdigital-mali-3798mv310",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/mali/airdigital-mali-3798mv310.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "airdigital-mali-3798mv310",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/mali/airdigital-mali-3798mv310.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2",
+   "package": "airdigital-mali-3798mv310",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/mali/airdigital-mali-3798mv310.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2.0"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2.0",
+   "package": "airdigital-mali-3798mv310",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/mali/airdigital-mali-3798mv310.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libMali.so",
+   "package": "airdigital-mali-3798mv310",
+   "source": "zgemma-mali-3798mv310-20211026.zip:libMali.so",
+   "algorithm": "sha256",
+   "hash": "6be1f4dac3c4a5fc3d4c9903a9335d94c301367396ba204bd45dbd79ce66a7d0",
+   "exception": {
+    "reason": "reteta OE-Alliance airdigital-mali-utgard.inc: patchelf --set-soname libMali.so",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-airdigital/recipes-graphics/mali/airdigital-mali-utgard.inc (sha256 cf5f09c977c0f20d19026896e4b495908c89011432ed94f333267bc57b92e5f7); patchelf-native 0.19.2 (openembedded-core ae5caface, builds/hds070/sf8008/tmp/sysroots-components/x86_64/patchelf-native/usr/bin/patchelf, sha256 9fb24af2415a5b79f89e84b52a2f06ef3500bcac17b5dcce452ebc623c0edbc3)",
+    "algorithm": "sha256",
+    "hash": "959c9caf5ab4f0a0131fb90c025c5b7218731071fe02839e8fd3c621afb6cea3"
+   }
+  },
+  {
+   "path": "/usr/lib/libgbm.so",
+   "package": "airdigital-mali-3798mv310",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/mali/airdigital-mali-3798mv310.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libgbm.so.1"
+  },
+  {
+   "path": "/usr/lib/libgbm.so.1",
+   "package": "airdigital-mali-3798mv310",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/mali/airdigital-mali-3798mv310.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libmali.so",
+   "package": "airdigital-mali-3798mv310",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/mali/airdigital-mali-3798mv310.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/etc/modules-load.d/tntfs.conf",
+   "package": "airdigital-tntfs-3798mv310",
+   "source": "do_install din reteta: echo tntfs",
+   "algorithm": "sha256",
+   "hash": "f868a91f62239965a8f15fa2ce502f9ed6e53dd3c0b474aca4a2142b7e09c1e1",
+   "exception": {
+    "reason": "fara tntfs.ko nu se mai incarca la pornire",
+    "decision": "hdsatelit-unelte mdl2412a-strat meta-local/recipes-local/airdigital-tntfs/airdigital-tntfs-3798mv310.bbappend (sha256 48d1f988e26699ee1a74341cacb4d4d82e3216d7ed890b21f5bc6770e75099bf)",
+    "kind": "absent"
+   }
+  },
+  {
+   "path": "/lib/modules/4.4.176/extra/tntfs.ko",
+   "package": "airdigital-tntfs-3798mv310",
+   "source": "3798mv310-tntfs-4.4.176-20200528.zip:tntfs.ko",
+   "algorithm": "sha256",
+   "hash": "f3f8777174e87567affc1c25f4f147acf958b29c8672e996feb763bccdf4423b",
+   "exception": {
+    "reason": "driverul NTFS inchis tntfs.ko (license=Commercial, Tuxera) e scos; NTFS merge prin ntfs-3g (RDEPENDS din bbappend)",
+    "decision": "hdsatelit-unelte mdl2412a-strat meta-local/recipes-local/airdigital-tntfs/airdigital-tntfs-3798mv310.bbappend (sha256 48d1f988e26699ee1a74341cacb4d4d82e3216d7ed890b21f5bc6770e75099bf)",
+    "kind": "absent"
+   }
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88472-02.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:dvb-demod-mn88472-02.fw",
+   "algorithm": "sha256",
+   "hash": "7c5f7cd2675d0c69cae61bc4f0a442d9a0f7907fdc16fbd4c2ca34ab6c8cb94e"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88473-01.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/firmware/mn88472.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88472.fw",
+   "algorithm": "sha256",
+   "hash": "42845f794903eed6a4fd2c5628655dd258cac1c99cc9ba83af5f0adb575d9e19"
+  },
+  {
+   "path": "/lib/firmware/mn88473.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/modules/4.4.176/extra/h11_1.ko",
+   "package": "kernel-module-h11-1-4.4.176",
+   "source": "h11-drivers-4.4.176-20211026.zip:h11_1.ko",
+   "algorithm": "sha256",
+   "hash": "707660ada5411f63e34c7f581c101adf03116c04f1e89ce605c37f56da79c582"
+  },
+  {
+   "path": "/lib/modules/4.4.176/extra/h11_2.ko",
+   "package": "kernel-module-h11-2-4.4.176",
+   "source": "h11-drivers-4.4.176-20211026.zip:h11_2.ko",
+   "algorithm": "sha256",
+   "hash": "60fa6f683ad076ddafbca49aa71c0bd9936bcf28c9875aea50d64a4e5f82254a"
+  },
+  {
+   "path": "/lib/modules/4.4.176/extra/h11_3.ko",
+   "package": "kernel-module-h11-3-4.4.176",
+   "source": "h11-drivers-4.4.176-20211026.zip:h11_3.ko",
+   "algorithm": "sha256",
+   "hash": "6ea12e521f479c8c1bb85fc1d9889f7c925874985a255de054b67bba6d609a43"
+  },
+  {
+   "path": "/lib/modules/4.4.176/extra/h11_4.ko",
+   "package": "kernel-module-h11-4-4.4.176",
+   "source": "h11-drivers-4.4.176-20211026.zip:h11_4.ko",
+   "algorithm": "sha256",
+   "hash": "bfc1421fca7f6d54b433941f7a149137ddc973bb548629164f9d18b4853ece82"
+  }
+ ]
+}

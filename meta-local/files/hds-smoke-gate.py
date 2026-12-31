@@ -555,6 +555,8 @@ MV200_MACHINES = {
     'zgemmah9twinse': 'h9combose', 'zgemmah92hse': 'h9se',
     'pulse4k': 'pulse4k', 'pulse4kmini': 'pulse4kmini',
     'hd60': 'hd60', 'hd61': 'hd61', 'hd66se': 'hd66se',
+    # MDL2412A: Hi3798MV310, not MV200, but the same rule: a closed driver in h11_1..4.ko, everything for 4.4.176, no TNTFS
+    'zgemmah11s': 'h11',
 }
 
 
