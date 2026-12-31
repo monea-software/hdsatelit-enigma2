@@ -9,6 +9,16 @@
 #include <lib/dvb/hdsvideoevent.h>
 #if HAVE_HDS_PCDEC
 #include <lib/dvb/hdspcsession.h>
+#include <lib/dvb/hdsdrmsink.h>
+
+/* RBX2212A: the picture of the channel that this decoder shows on the video layer of the box, or nothing (another decoder, no such layer) */
+static bool hdsImagineDrm(bool sesiune, HdsDrmCifre &c)
+{
+	if (!sesiune)
+		return false;
+	c = hdsDrmCifre();
+	return c.w > 0;
+}
 #endif
 #if HAVE_HISILICON
 #include <string>
@@ -2292,6 +2302,11 @@ void eTSMPEGDecoder::demux_event(int event)
 
 long long eTSMPEGDecoder::getVideoFrameCount()
 {
+#if HAVE_HDS_PCDEC
+	HdsDrmCifre c;
+	if (hdsImagineDrm(m_hds_pc != nullptr, c))
+		return c.aratate;
+#endif
 	return m_video && !(m_changed & changeVideo) ? m_video->getVideoFrameCount() : -1;
 }
 
@@ -2717,6 +2732,11 @@ void eTSMPEGDecoder::video_event(struct videoEvent event)
 
 int eTSMPEGDecoder::getVideoWidth()
 {
+#if HAVE_HDS_PCDEC
+	HdsDrmCifre c;
+	if (hdsImagineDrm(m_hds_pc != nullptr, c))
+		return c.w;
+#endif
 	if (m_video)
 		return m_video->getWidth();
 	return -1;
@@ -2724,6 +2744,11 @@ int eTSMPEGDecoder::getVideoWidth()
 
 int eTSMPEGDecoder::getVideoHeight()
 {
+#if HAVE_HDS_PCDEC
+	HdsDrmCifre c;
+	if (hdsImagineDrm(m_hds_pc != nullptr, c))
+		return c.h;
+#endif
 	if (m_video)
 		return m_video->getHeight();
 	return -1;
@@ -2731,6 +2756,11 @@ int eTSMPEGDecoder::getVideoHeight()
 
 int eTSMPEGDecoder::getVideoProgressive()
 {
+#if HAVE_HDS_PCDEC
+	HdsDrmCifre c;
+	if (hdsImagineDrm(m_hds_pc != nullptr, c))
+		return !c.intretesut;
+#endif
 	if (m_video)
 		return m_video->getProgressive();
 	return -1;
@@ -2738,6 +2768,11 @@ int eTSMPEGDecoder::getVideoProgressive()
 
 int eTSMPEGDecoder::getVideoFrameRate()
 {
+#if HAVE_HDS_PCDEC
+	HdsDrmCifre c;
+	if (hdsImagineDrm(m_hds_pc != nullptr, c))
+		return c.fps_d > 0 ? (int)((long long)c.fps_n * 1000 / c.fps_d) : -1;
+#endif
 	if (m_video)
 		return m_video->getFrameRate();
 	return -1;
@@ -2745,6 +2780,11 @@ int eTSMPEGDecoder::getVideoFrameRate()
 
 int eTSMPEGDecoder::getVideoAspect()
 {
+#if HAVE_HDS_PCDEC
+	HdsDrmCifre c;
+	if (hdsImagineDrm(m_hds_pc != nullptr, c))
+		return c.lat ? 3 : 2;
+#endif
 	if (m_video)
 		return m_video->getAspect();
 	return -1;

@@ -51,10 +51,12 @@ RDEPENDS:${PN}:append:sf8008m = " ${HDS_WIFI_OCTAGON} firmware-rtk8822cbtusb"
 # MACHINE_EXTRA_RRECOMMENDS): il cerem aici, altfel Wi-Fi-ul intern nu porneste.
 RDEPENDS:${PN}:append:sx88v2 = " ${HDS_WIFI_OCTAGON} firmware-uwe5621"
 RDEPENDS:${PN}:append:sx988 = " ${HDS_WIFI_OCTAGON}"
-# Qviart OG 2S 4K (OGS1712A, 17.12.2026; kernel linux-qviart 4.4.176, defconfig = sx88v2: CONFIG_TUN=m, so kernel-module-tun
-# of hdsatelit-base.bb stays). USB Wi-Fi as on the Octagon family; the board package has no internal Wi-Fi driver (no
-# uwe5621 modules in og2s4k-hiko-20230804), so no firmware-uwe5621 is asked for here.
-RDEPENDS:${PN}:append:og2s4k = " ${HDS_WIFI_OCTAGON}"
+# Uclan Ustym 4K S2 OTT X (ustym4ks2ottx, MDD1912B 19.12.2026; linux-uclan 4.4.176, CONFIG_TUN=m: kernel-module-tun of
+# hdsatelit-base.bb stays): USB Wi-Fi as on the Octagon family. uclan-hisi.inc only RECOMMENDS firmware-uwe5621 for this
+# machine; neither ustym4ks2ottx-hiko-20230804 nor the defconfig has a UWE5621 driver (checked 19.12.2026), but the package is
+# in HDS_VENDOR_PACHETE_INCHISE[ustym4ks2ottx] and in the vendor catalog, so it is asked for here (as on sx88v2), so that the
+# vendor gate never depends on a recommendation being followed.
+RDEPENDS:${PN}:append:ustym4ks2ottx = " ${HDS_WIFI_OCTAGON} firmware-uwe5621"
 #
 # Uclan Ustym 4K PRO (ustym4kpro, geamanul lui SF8008): nucleul linux-uclan are CONFIG_TUN=m (defconfig ustym4kpro), deci
 # kernel-module-tun din hdsatelit-base.bb ramane (ca pe V20). Wi-Fi USB ca pe SF8008 MINI: imaginile facute pentru
@@ -145,6 +147,10 @@ RDEPENDS:${PN}:append:gbx34k = " kernel-module-nandsim"
 # CONFIG_MTD_NAND_NANDSIM=m, iar masinile au trasatura omb (OpenMultiboot), ca Vu+ 4K
 RDEPENDS:${PN}:append:dm900 = " kernel-module-nandsim"
 RDEPENDS:${PN}:append:dm920 = " kernel-module-nandsim"
+# SIM2512A (25.12.2026): the driver of the USB tuner TBS 5580, in the image through hdsatelit-drivere-feed, comes this way also to the receivers that are updated
+# from the menu (hdsatelit-base is in the feed, that metapackage is not). A recommendation: a feed without it does not stop the update.
+RRECOMMENDS:${PN}:append:dm900 = " tbs-usb-bridge-5580"
+RRECOMMENDS:${PN}:append:dm920 = " tbs-usb-bridge-5580"
 # Vu+ Duo 4K Lite (VU1): vuplus-ddbootup (meta-vuplusde, numai Recommends acolo) scrie la pornire boxtype, vumodel si
 # model (driverul nu le da) si porneste afisajul (lcd/mode 1, /dev/dbox/lcd0); garda de model si afisajul color au nevoie de el
 RDEPENDS:${PN}:append:vuduo4klite = " vuplus-ddbootup"
@@ -194,8 +200,7 @@ RDEPENDS:${PN}:append:sf8008 = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:append:sf8008m = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:append:ustym4kpro = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:append:gbtrio4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
-# Qviart OG 2S 4K (OGS1712A): every module of both lists is =m in the og2s4k defconfig (checked one by one)
-RDEPENDS:${PN}:append:og2s4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
+RDEPENDS:${PN}:append:gbtrio4kpro = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 # Amiko Viper 4K (V10): nucleul face si mt7601u (CONFIG_MT7601U=m), ca familia Octagon
 RDEPENDS:${PN}:append:viper4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
 # Viper 4K V20, V30, Protek 4K X2 (u57) si V40 (u571): asix, cdc-ether, cdc-ncm si dm9601 sunt in nucleu, iar rndis-host,
@@ -251,12 +256,6 @@ PR:append:h9combo = ".1"
 PR:append:h9combose = ".1"
 # Zgemma H9.2H SE si H9S SE (V12 13.11, adus pe A5 de ZGA0412A; masina h9se): defconfig-ul h9se e identic cu h9combose
 RDEPENDS:${PN}:append:h9se = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
-# Zgemma H11.S and H11.2H (V14 13.11, brought to 0.8.3 by MDL2412A 24.12.2026; machine h11, linux-airdigital 4.4.176): every module of the two
-# lists is =m in linux-airdigital-4.4.176/h11/defconfig, plus MT7601U, as on h9se. OE-Alliance puts rtl8192eu, mt7601u, rtl8822bu and rtl8192fu
-# on this machine (packagegroup-oea-wifi.bb, MACHINE h11), the board of the Wi-Fi differs from piece to piece as on the H9 family (AS574), so
-# rtl8192eu (with its firmware) and rtl8192fu are in the image as on h9combo and h9combose; rtl88x2bu comes with HDS_WIFI_VANDUTE.
-RDEPENDS:${PN}:append:h11 = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
-RDEPENDS:${PN}:append:h11 = " rtl8192eu firmware-rtl8192eu rtl8192fu"
 # AX HD51 (MHD, 12.11.2026; masina hd51, MACHINEBUILD ax51, linux-gfutures 4.10.12): toate modulele din cele doua liste sunt
 # =m in linux-gfutures-4.10.12/hd51/defconfig (OE-Alliance 6.0), plus CONFIG_MT7601U=m, deci mt7601u din nucleu, ca pe
 # viper4k. CONFIG_MTD_NAND_NANDSIM lipseste din defconfig: fara kernel-module-nandsim (ar opri constructia).
@@ -416,9 +415,6 @@ HDS_WIFI_VANDUTE = "rtl8821au rtl88x2bu rtl88xxau usb-modeswitch usb-modeswitch-
 RDEPENDS:${PN}:append:sf8008 = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:sf8008m = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:ustym4kpro = " ${HDS_WIFI_VANDUTE}"
-# Qviart OG 2S 4K (OGS1712A): the public image of the machine (OE-Alliance 6.0, 16.12.2026) has rtl8821au and rtl88xxau
-# built for 4.4.176; the root ext4 is 1 GiB (IMAGE_ROOTFS_SIZE rule for 624288)
-RDEPENDS:${PN}:append:og2s4k = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:gbtrio4k = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:gbtrio4kpro = " ${HDS_WIFI_VANDUTE}"
 RDEPENDS:${PN}:append:viper4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
@@ -444,7 +440,6 @@ RDEPENDS:${PN}:append:pulse4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:pulse4kmini = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:h9combose = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:h9se = " ${HDS_WIFI_VANDUTE} rt8821cu"
-RDEPENDS:${PN}:append:h11 = " ${HDS_WIFI_VANDUTE} rt8821cu"
 # AX HD51 (MHD): rtl8821au, rtl88x2bu si rtl88xxau se construiesc pe 4.10.12 (imaginea publica OE-Alliance 6.0 pentru ax51
 # are 8812au, 8821au si 8822bu din aceleasi retete, comparatia din STADIU-MHD.md); rt8821cu de probat la constructie
 RDEPENDS:${PN}:append:ax51 = " ${HDS_WIFI_VANDUTE} rt8821cu"
@@ -519,8 +514,6 @@ RDEPENDS:${PN}:append:vusolose = " ${HDS_SERIAL_USB}"
 # linux-dreambox-3.14 dm900/defconfig si dm920/defconfig
 RDEPENDS:${PN}:append:dm900 = " ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:dm920 = " ${HDS_SERIAL_USB}"
-# Zgemma H11.S and H11.2H (MDL2412A): USB_SERIAL, FTDI_SIO, PL2303, CP210X, CH341 and USB_ACM are =m in linux-airdigital-4.4.176/h11/defconfig
-RDEPENDS:${PN}:append:h11 = " ${HDS_SERIAL_USB}"
 
 # 0.7.5 (SER, 15.11.2026; JAKITAKI, forumul nostru 787, Vu+ Zero4K): comanda blockdev (util-linux-blockdev, ~30 KB), ceruta de
 # pluginurile de pornire multipla (MOH Boot o cere ca dependinta). util-linux 2.42.4 e deja construit pe toate arhitecturile

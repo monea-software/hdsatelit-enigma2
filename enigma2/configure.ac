@@ -94,8 +94,6 @@ case "$BOXTYPE" in
 dnl Zgemma H9.2H SE / H9S SE, H9 COMBO / H9 TWIN, H9 TWIN SE (h9se, h9combo, h9combose: Hi3798MV200, meta-airdigital, no
 dnl libreader) are HiSilicon boards like h8se; without this entry they were built on the generic path (ZGA0412A, 04.12.2026).
 	h9se|h9combo|h9combose|\
-dnl Zgemma H11.S / H11.2H (h11: Hi3798MV310, meta-airdigital, no libreader), the same closed Airdigital driver (MDL2412A, 24.12.2026).
-	h11|\
 dnl AB-COM PULSe 4K and PULSe 4K MINI (pulse4k, pulse4kmini: Hi3798MV200, meta-abcom, no libreader) are HiSilicon boards
 dnl like h9se and h8se; without this entry they were built on the generic path (PUB0512C, 05.12.2026).
 	pulse4k|pulse4kmini|\
@@ -124,7 +122,7 @@ if test "$BOXTYPE" = "hdspc" || test "$BOXTYPE" = "hk1rboxr1"; then
 	if test "$with_libsdl" != "yes" || test "$with_gstreamer" != "yes"; then
 		AC_MSG_ERROR([--with-boxtype=$BOXTYPE needs --with-libsdl=yes and --with-gstreamer=yes])
 	fi
-	PKG_CHECK_MODULES(GSTPC, [gstreamer-app-1.0 gstreamer-video-1.0])
+	PKG_CHECK_MODULES(GSTPC, [gstreamer-app-1.0 gstreamer-video-1.0 gstreamer-allocators-1.0 gstreamer-pbutils-1.0])
 	GSTREAMER_CFLAGS="$GSTREAMER_CFLAGS $GSTPC_CFLAGS"
 	GSTREAMER_LIBS="$GSTREAMER_LIBS $GSTPC_LIBS"
 	AC_DEFINE([HAVE_HDS_PCDEC],[1],[Define to 1 on the x86-64 PC image: decoding in software through GStreamer, picture in the SDL window])

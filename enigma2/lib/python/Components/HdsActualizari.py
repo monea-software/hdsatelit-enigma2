@@ -1199,7 +1199,6 @@ _PACHETE_DOLBY = {
 	'airdigital-libs-3798mv200': ('h8se', 'h9se', 'h9combo', 'h9combose', 'zgemmah8se', 'zgemmah92hse',
 		'zgemmah9combo', 'zgemmah9twinse'),
 	'airdigital-libs-3716mv430': ('h8', 'zgemmah82hplus'),
-	'airdigital-libs-3798mv310': ('h11', 'zgemmah11s', 'zgemmah112h'),
 	'abcom-libs-3798mv200': ('pulse4k', 'pulse4kmini'),
 }
 

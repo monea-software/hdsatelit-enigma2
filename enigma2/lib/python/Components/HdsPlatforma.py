@@ -38,9 +38,6 @@ MASINI_LIBREADER = ("viper4k", "sf8008", "sf8008m", "ustym4kpro", "gbtrio4k", "g
 # showiframe, so without the 34611200 o mapping (/proc/vmallocinfo does not have it on any); enigma2 is built there with
 # HDS_FARA_MEMORIE_ES (enigma2-hdsatelit recipe), and decoder memory does not restart anything, like on V10
 MASINI_ZGEMMA_H8 = ("zgemmah82hplus", "zgemmah8se")
-# Zgemma H11.S / H11.2H (h11 machine, Hi3798MV310; MDL2412A): the same, four closed Airdigital modules, no Dinobot showiframe in the
-# machine, enigma2 built with HDS_FARA_MEMORIE_ES
-MASINI_ZGEMMA_H11 = ("zgemmah11s",)
 # Novaler Multibox 4K, 4K SE, and 4K PRO (multibox, multiboxse, multiboxpro machines; Hi3798MV200, meta-maxytec): same, without
 # Dinobot showiframe and without the 34611200 o mapping; enigma2 is built with HDS_FARA_MEMORIE_ES
 MASINI_NOVALER = ("novaler4k", "novaler4kse", "novaler4kpro")
@@ -124,14 +121,6 @@ def zgemmaH8(radacina=None):
 	return _cache[cheie]
 
 
-def zgemmaH11(radacina=None):
-	"""True on Zgemma H11.S and H11.2H: image rules (machinebuild=) indicate one of the MASINI_ZGEMMA_H11."""
-	cheie = "zgemmah11:" + (radacina or "")
-	if cheie not in _cache:
-		_cache[cheie] = masinaDinReguli(radacina) in MASINI_ZGEMMA_H11
-	return _cache[cheie]
-
-
 def novaler(radacina=None):
 	"""True on Novaler Multibox 4K, 4K SE and 4K PRO: image rules (machinebuild=) indicate one of the MASINI_NOVALER."""
 	cheie = "novaler:" + (radacina or "")
@@ -142,9 +131,9 @@ def novaler(radacina=None):
 
 def cuMemorieEs(radacina=None):
 	"""True when the platform daemon is showiframe Dinobot, which maps the 34611200 memory through which the video driver
-	receives pictures and movies (lib/dvb/hdspazavideo.h, Components/HdsMemorieDriver.py). On V10, ZGEMMA H8 and H11 and Novaler it does not
+	receives pictures and movies (lib/dvb/hdspazavideo.h, Components/HdsMemorieDriver.py). On V10, ZGEMMA H8 and Novaler it does not
 	exist: there, the decoder memory does not restart anything (and enigma2 is built without guard, HDS_FARA_MEMORIE_ES)."""
-	return not esteV10(radacina) and not zgemmaH8(radacina) and not zgemmaH11(radacina) and not novaler(radacina)
+	return not esteV10(radacina) and not zgemmaH8(radacina) and not novaler(radacina)
 
 
 def uita():
