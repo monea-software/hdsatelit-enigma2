@@ -60,6 +60,10 @@ class About:
 		return self.getImageVersionString()
 
 	def getImageVersionString(self):
+		if sys.platform == 'win32':
+			from Components.HdsWindowsInfo import metadata
+			d = metadata()
+			return '%s (%s)' % (d.get('version', 'HD Satelit Windows'), d.get('build', 'Windows x64'))
 		try:
 			# "with" because the old file.close() was AFTER return, so it never executed on the successful path
 			with open(resolveFilename(SCOPE_SYSETC, 'image-version'), 'r') as file:
@@ -87,7 +91,8 @@ class About:
 					date = '-'.join((year, month, day))
 					if image_type == '0':
 						version = '.'.join((major, minor, revision))
-						return ' '.join((version, date))
+						from Components.HdsResursePC import versiunePC
+						return ' '.join((versiunePC() or version, date))
 					else:
 						image_type = "Experimental"
 						return ' '.join((image_type, date))
@@ -127,6 +132,9 @@ class About:
 		that returns something else (date glued to the branch name from which it was built, import reserve, "(no branch)"
 		without the .git folder) does not reach the screen; then the row shows the image version from
 		/etc/image-version, same format."""
+		if sys.platform == 'win32':
+			from Components.HdsWindowsInfo import metadata
+			return metadata().get('enigma', str(getEnigmaVersionString()))
 		try:
 			ver = str(getEnigmaVersionString() or "").strip()
 			if _VERSIUNE_NUCLEU.match(ver):
@@ -136,6 +144,9 @@ class About:
 		return self.getImageVersionString()
 
 	def getKernelVersionString(self):
+		if sys.platform == 'win32':
+			from Components.HdsWindowsInfo import sistem
+			return sistem()
 		# no external command: version name comes directly from os.uname()
 		try:
 			return os.uname().release.split('-')[0]
@@ -231,6 +242,8 @@ class About:
 		return self._readFile("/proc/stb/info/boxtype") or ""
 
 	def getReceiverName(self):
+		if sys.platform == 'win32':
+			return 'HD Satelit Windows (%s)' % os.environ.get('COMPUTERNAME', 'PC')
 		# 1. We check /etc/image-version first for specific brand and model
 		brand = ""
 		model = ""
@@ -272,6 +285,9 @@ class About:
 			if name and name.lower() not in ("dm8000", "ultimo", "unknown", "none"):
 				return name
 
+		if os.path.exists("/etc/hdsatelit-os"):
+			return "HD Satelit OS"
+
 		# 4. PC emulator detection (missing /proc/stb or x86_64 architecture)
 		if not os.path.exists("/proc/stb") or os.uname().machine in ("x86_64", "i686", "amd64"):
 			return "Receptor Virtual HD Satelit (Emulator PC)"
@@ -279,6 +295,8 @@ class About:
 		return self._readFile("/etc/hostname") or "HD Satelit"
 
 	def getChipset(self):
+		if sys.platform == 'win32':
+			return ''
 		cs = self._readFile("/proc/stb/info/chipset")
 		if cs:
 			if cs.lower() in ("3798mv200", "hi3798mv200"):
@@ -295,11 +313,18 @@ class About:
 		boards = self._readFile("/proc/device-tree/compatible").split("\0")
 		if "hk1,hk1box" in boards or "mecool,mecoolk5" in boards:
 			return "Amlogic S905X3 (SM1)"
+		if os.path.exists("/etc/hdsatelit-os") or os.environ.get("HDS_PROGRAM") == "linux":
+			for line in self._readFile("/proc/cpuinfo").splitlines():
+				if line.startswith("model name"):
+					return line.partition(":")[2].strip()
 		if not os.path.exists("/proc/stb") or os.uname().machine in ("x86_64", "i686", "amd64"):
 			return "Virtual / Software (Emulator PC %s)" % os.uname().machine
 		return "Nespecificat"
 
 	def getCPUInfo(self):
+		if sys.platform == 'win32':
+			from Components.HdsWindowsInfo import procesor
+			return procesor()
 		# (model, number of cores); keys differ between x86, ARM and MIPS
 		model = ""
 		cores = 0
@@ -369,7 +394,11 @@ class About:
 
 	def getUptimeString(self):
 		try:
-			seconds = int(float(self._readFile("/proc/uptime").split()[0]))
+			if sys.platform == 'win32':
+				from Components.HdsWindowsInfo import uptime
+				seconds = int(uptime())
+			else:
+				seconds = int(float(self._readFile("/proc/uptime").split()[0]))
 		except (IndexError, ValueError):
 			return _("unknown")
 		days, rest = divmod(seconds, 86400)

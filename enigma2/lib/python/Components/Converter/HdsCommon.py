@@ -4837,7 +4837,8 @@ def image_version_text(text=None):
 		if len(v) == 16 and v.isdigit():
 			date = u"%s.%s.%s" % (v[10:12], v[8:10], v[4:8])
 			if v[0] == u"0":
-				return u"%s (%s)" % (ver or u"%s.%s.%s" % (v[1], v[2], v[3]), date)
+				from Components.HdsResursePC import versiunePC
+				return u"%s (%s)" % (versiunePC() or ver or u"%s.%s.%s" % (v[1], v[2], v[3]), date)
 			return u"%s (%s)" % (tr("image_experimental"), date)
 	except Exception as e:
 		log_once("image_version", e)

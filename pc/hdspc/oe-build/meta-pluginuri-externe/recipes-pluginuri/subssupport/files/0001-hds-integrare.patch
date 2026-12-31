@@ -1,0 +1,3536 @@
+From: HD Satelit <dev@hdsatelit.local>
+Subject: [PATCH] Native integration and review fixes
+Upstream-Status: Inappropriate [image integration]
+
+--- a/locale/ar.po
++++ b/locale/ar.po
+@@ -561,13 +561,6 @@
+ msgid "Year"
+ msgstr "عام"
+ 
+-msgid ""
+-"You have OpenPli-based image, please change embedded subtitles settings in "
+-"Settings / System / Subtitles settings"
+-msgstr ""
+-"لديك صورة تستند إلى صورة أوبن بلاي، الرجاء تغيير إعدادات الترجمة المضمنة في "
+-"إعدادات/النظام/إعدادات الترجمة"
+-
+ msgid "black"
+ msgstr "أسود"
+ 
+--- a/locale/bg.po
++++ b/locale/bg.po
+@@ -79,14 +79,6 @@
+ msgid "SubsSupport settings"
+ msgstr "SubsSupport настройки"
+ 
+-#: plugin.py:124
+-msgid ""
+-"You have OpenPli-based image, please change embedded subtitles settings in "
+-"Settings / System / Subtitles settings"
+-msgstr ""
+-"Използвате OpenPLi базиран имидж, сменете настройките от Настройки / "
+-"Система / Настройки на Субтитрите"
+-
+ #: plugin.py:142
+ msgid "Change subssupport settings"
+ msgstr "Промяна на настройките"
+--- a/locale/de.po
++++ b/locale/de.po
+@@ -78,15 +78,6 @@
+ msgid "SubsSupport settings"
+ msgstr "SubsSupport-Einstellungen"
+ 
+-#: SubsSupport\plugin.py:128
+-msgid ""
+-"You have OpenPli-based image, please change embedded subtitles settings in "
+-"Settings / System / Subtitles settings"
+-msgstr ""
+-"Sie haben ein OpenPli-basiertes Image, bitte ändern Sie die Einstellungen "
+-"für die eingebundenen Untertitel unter Einstellungen / System / "
+-"Untertiteleinstellungen"
+-
+ #: SubsSupport\plugin.py:147
+ msgid "Change subssupport settings"
+ msgstr "Einstellungen für SubsSupport ändern"
+--- a/locale/es.po
++++ b/locale/es.po
+@@ -754,10 +754,6 @@
+ msgid "Year"
+ msgstr "Año"
+ 
+-#: ../plugin//plugin.py:124
+-msgid "You have OpenPli-based image, please change embedded subtitles settings in Settings / System / Subtitles settings"
+-msgstr "Está utilizando un firmware basado en OpenPLi. Cambie los subtítulos incrustados desde Ajustes/Sistema/Ajustes de subtítulos"
+-
+ #: ../plugin//subtitles.py:211
+ msgid "black"
+ msgstr "negro"
+--- a/locale/et.po
++++ b/locale/et.po
+@@ -733,12 +733,6 @@
+ msgid "Year"
+ msgstr "Aasta"
+ 
+-#: plugin.py:92
+-msgid "You have OpenPli-based image, please change embedded subtitles settings in "
+-"Settings / System / Subtitles settings"
+-msgstr "Kasutad OpenPLi-põhist tarkvara. Põimitud subtiitrite seadistusi muuda: "
+-"Menu>Seadistamine>Süsteem>Subtiitrite seaded"
+-
+ #: subtitles.py:212
+ msgid "black"
+ msgstr "must"
+--- a/locale/fr.po
++++ b/locale/fr.po
+@@ -757,10 +757,6 @@
+ msgid "Year"
+ msgstr "Année"
+ 
+-#: ../plugin//plugin.py:124
+-msgid "You have OpenPli-based image, please change embedded subtitles settings in Settings / System / Subtitles settings"
+-msgstr "Vous avez une image basée sur OpenPli, s'il vous plaît modifier les paramètres sous-titres incorporés dans paramètres/système/sous-titres paramètres"
+-
+ #: ../plugin//subtitles.py:211
+ msgid "black"
+ msgstr "noir"
+--- a/locale/it.po
++++ b/locale/it.po
+@@ -767,10 +767,3 @@
+ 
+ msgid "yes"
+ msgstr "sì"
+-
+-msgid ""
+-"You have OpenPli-based image, please change embedded subtitles settings in "
+-"Settings / System / Subtitles settings"
+-msgstr ""
+-"Hai un'immagine basata su OpenPli, cambia i sottotitoli inclusi nel menu "
+-"Configurazione/Audio/Configurazione sottotitoli"
+--- a/locale/lt.po
++++ b/locale/lt.po
+@@ -761,10 +761,3 @@
+ 
+ msgid "yes"
+ msgstr "taip"
+-
+-msgid ""
+-"You have OpenPli-based image, please change embedded subtitles settings in "
+-"Settings / System / Subtitles settings"
+-msgstr ""
+-"Naudojate OpenPLi pagrindu kurtą atvaizdą, pakeiskite įterptųjų subtitrų "
+-"nustatymus -> Nuostatos > Sistema > Subtitrų nuostatos"
+--- a/locale/nl.po
++++ b/locale/nl.po
+@@ -9,7 +9,7 @@
+ "Report-Msgid-Bugs-To: \n"
+ "POT-Creation-Date: 2018-12-31 16:02+0100\n"
+ "PO-Revision-Date: 2020-10-02 15:59+0200\n"
+-"Last-Translator: Frenske <voorzitter@openpli.org>\n"
++"Last-Translator: Frenske\n"
+ "Language-Team: \n"
+ "Language: nl\n"
+ "MIME-Version: 1.0\n"
+@@ -761,16 +761,6 @@
+ msgid "Year"
+ msgstr "Jaar"
+ 
+-#: ../plugin//plugin.py:124
+-msgid ""
+-"You have OpenPli-based image, please change embedded subtitles settings in "
+-"Settings / System / Subtitles settings"
+-msgstr ""
+-"U gebruikt een op OpenPLi gebaseerde image!\n"
+-"\n"
+-"Wijzig de instellingen voor de ingesloten ondertitels via Menu - "
+-"Instellingen - Systeem - Audio / Video - Ondertitelinstellingen"
+-
+ #: ../plugin//subtitles.py:211
+ msgid "black"
+ msgstr "Zwart"
+--- a/locale/pt.po
++++ b/locale/pt.po
+@@ -743,19 +743,6 @@
+ msgid "Year"
+ msgstr "Ano"
+ 
+-#: plugin.py:92
+-msgid "You have OpenPli-based image, please change embedded subtitles settings in Settings / System / Subtitles settings"
+-msgstr ""
+-"Você está usar uma imagem baseada em OpenPli, por favor:\n"
+-"\n"
+-"--> alterar as configurações de legendas embutidas em:\n"
+-"\n"
+-"> Configurações \n"
+-"\n"
+-"> Sistema \n"
+-"\n"
+-"> Configurações de Legendas"
+-
+ #: subtitles.py:212
+ msgid "black"
+ msgstr "preto"
+--- a/locale/ru.po
++++ b/locale/ru.po
+@@ -738,10 +738,6 @@
+ msgid "Year"
+ msgstr "Год"
+ 
+-#: plugin.py:92
+-msgid "You have OpenPli-based image, please change embedded subtitles settings in Settings / System / Subtitles settings"
+-msgstr "Для имиджей на основе OpenPli, пожалуйста, измените настройки встроенных субтитров в Настройки /Система / Меню настройки субтитров"
+-
+ #: subtitles.py:212
+ msgid "black"
+ msgstr "черный"
+--- a/locale/SubsSupport.pot
++++ b/locale/SubsSupport.pot
+@@ -80,10 +80,6 @@
+ msgid "SubsSupport settings"
+ msgstr ""
+ 
+-#: SubsSupport\plugin.py:128
+-msgid "You have OpenPli-based image, please change embedded subtitles settings in Settings / System / Subtitles settings"
+-msgstr ""
+-
+ #: SubsSupport\plugin.py:147
+ msgid "Change subssupport settings"
+ msgstr ""
+--- a/locale/uk.po
++++ b/locale/uk.po
+@@ -563,13 +563,6 @@
+ msgid "Year"
+ msgstr "Год"
+ 
+-msgid ""
+-"You have OpenPli-based image, please change embedded subtitles settings in "
+-"Settings / System / Subtitles settings"
+-msgstr ""
+-"Для іміджів на основі OpenPli, будь ласка, поміняйте налаштування вбудованих "
+-"субтитрів в Налаштування / Система / Меню Налаштування субтитрів"
+-
+ msgid "black"
+ msgstr "Чорний"
+ 
+--- a/plugin/e2_utils.py
++++ b/plugin/e2_utils.py
+@@ -182,7 +182,7 @@
+                 ("Türkçe", "tr", "TR"),
+                 ("Ukrainian", "uk", "UA")]:
+             if str(lang[1] + "_" + lang[2]) not in languageCountryList:
+-                print('adding', lang)
++                print('adding')
+                 languageList.append((str(lang[1] + "_" + lang[2]), lang))
+         MyLanguageSelection.LANGUAGE_LIST = languageList
+ 
+@@ -246,7 +246,7 @@
+         self.openCaptchaDialog(self.dest)
+ 
+     def downloadCaptchaError(self, err):
+-        print("[Captcha] download error:", err)
++        print('[Captcha] download error:')
+         self.captchaCB('')
+ 
+ 
+@@ -322,14 +322,15 @@
+ 
+ 
+ def messageCB(text):
+-    print(text.encode('utf-8') if six.PY2 else text)
++    print('[subssupport:messageCB] details omitted')
+ 
+ 
+ class E2SettingsProvider(dict):
+     def __init__(self, providerName, configSubSection, defaults):
+         providerName = providerName.replace('.', '_')
+         self.__providerName = providerName
+-        setattr(configSubSection, providerName, ConfigSubsection())
++        if not hasattr(configSubSection, providerName):
++            setattr(configSubSection, providerName, ConfigSubsection())
+         self.__rootConfigListEntry = getattr(configSubSection, providerName)
+         self.__defaults = defaults
+         self.createSettings()
+@@ -369,6 +370,8 @@
+             self.createConfigEntry(name, type, default)
+ 
+     def createConfigEntry(self, name, type, default, *args, **kwargs):
++        if hasattr(self.__rootConfigListEntry, name):
++            return
+         if type == 'text':
+             setattr(self.__rootConfigListEntry, name, ConfigText(default=default, fixed_size=False))
+         elif type == 'directory':
+@@ -378,7 +381,7 @@
+         elif type == 'password':
+             setattr(self.__rootConfigListEntry, name, ConfigPassword(default=default))
+         else:
+-            print(repr(self), 'cannot create entry of unknown type:', type)
++            print('cannot create entry of unknown type:')
+ 
+     def getConfigEntry(self, key):
+         try:
+@@ -397,21 +400,21 @@
+     def getSetting(self, key):
+         try:
+             return self.getConfigEntry(key).value
+-        except Exception as e:
+-            print(repr(self), e, 'returning empty string for key:', key)
++        except Exception:
++            print('returning empty string for key:')
+             return ""
+ 
+     def setSetting(self, key, val):
+         try:
+             self.getConfigEntry(key).value = val
+-        except Exception as e:
+-            print(repr(self), e, 'cannot set setting:', key, ':', val)
++        except Exception:
++            print('cannot set setting:')
+ 
+ 
+ def unrar(rarPath, destDir, successCB, errorCB):
+     def rarSubNameCB(result, retval, extra_args):
+         if retval == 0:
+-            print('[Unrar] getting rar sub name', result)
++            print('[Unrar] getting rar sub name')
+             rarSubNames = result.split('\n')
+             rarPath = extra_args[0]
+             destDir = extra_args[1]
+@@ -419,7 +422,7 @@
+                 for subName in rarSubNames:
+                     os.unlink(os.path.join(destDir, subName))
+             except OSError as e:
+-                print(e)
++                print('[subssupport:rarSubNameCB] details omitted')
+             # unrar needs rar Extension?
+             if os.path.splitext(rarPath)[1] != '.rar':
+                 oldRarPath = rarPath
+@@ -432,7 +435,7 @@
+                 os.unlink(extra_args[0])
+             except OSError:
+                 pass
+-            print('[Unrar] problem when getting rar sub name:', result)
++            print('[Unrar] problem when getting rar sub name:')
+             errorCB(_("unpack error: cannot get subname"))
+ 
+     def rarUnpackCB(result, retval, extra_args):
+@@ -444,7 +447,7 @@
+                 result.append(os.path.join(destDir, subName))
+             successCB(result)
+         else:
+-            print('[Unrar] problem when unpacking rar archive', result)
++            print('[Unrar] problem when unpacking rar archive')
+             try:
+                 os.unlink(extra_args[0])
+             except OSError:
+@@ -492,7 +495,7 @@
+         return FONTS.keys()
+     allFonts = []
+     fontDir = eEnv.resolve("${datadir}/fonts/")
+-    print('[getFonts] fontDir: %s' % fontDir)
++    print('[getFonts] fontDir: [omitted]')
+     for font in os.listdir(fontDir):
+         fontPath = os.path.join(fontDir, font)
+         if os.path.isdir(fontPath):
+@@ -511,7 +514,7 @@
+             try:
+                 skin = xml.etree.cElementTree.parse(skinPath).getroot()
+             except Exception as e:
+-                print(e)
++                print('[subssupport:getFonts] details omitted')
+                 continue
+             for c in skin.findall("fonts"):
+                 for font in c.findall("font"):
+@@ -519,7 +522,7 @@
+                     filename = get_attr("filename", "<NONAME>")
+                     name = get_attr("name", "Regular")
+                     fonts[filename] = name
+-                    print('[getFonts] find font %s in %s' % (name, skinFile))
++                    print('[getFonts] find font [omitted] in [omitted]')
+     for fontFilepath in allFonts:
+         fontFilename = os.path.basename(fontFilepath)
+         if fontFilename not in fonts.keys():
+--- a/plugin/parsers/microdvd.py
++++ b/plugin/parsers/microdvd.py
+@@ -82,7 +82,7 @@
+                 text = '\n'.join(m.group(3).split('|'))
+                 subs.append(self.createSub(text, startTime, endTime))
+             except Exception as e:
+-                traceback.print_exc()
++                print('[subssupport:_parse] operation failed')
+                 raise ParseError(str(e) + ', subtitle_index: %d' % idx)
+         return subs
+ 
+--- a/plugin/plugin.py
++++ b/plugin/plugin.py
+@@ -12,6 +12,8 @@
+     SubsSetupGeneral, SubsSearchSettings, SubsSetupExternal, SubsSetupEmbedded
+ from .subtitlesdvb import SubsSupportDVB, SubsSetupDVBPlayer
+ 
++
++initSubsSettings()
+ 
+ def openSubtitlesSearch(session, **kwargs):
+     settings = initSubsSettings().search
+@@ -125,7 +127,7 @@
+         except ImportError:
+             self.session.open(SubsSetupEmbedded, self.embeddedSettings)
+         else:
+-            self.session.open(MessageBox, _("You have OpenPli-based image, please change embedded subtitles settings in Settings / System / Subtitles settings"), MessageBox.TYPE_INFO)
++            self.session.open(QuickSubtitlesConfigMenu)
+ 
+     def openDVBPlayerSettings(self):
+         self.session.open(SubsSetupDVBPlayer, self.dvbSettings)
+--- a/plugin/process.py
++++ b/plugin/process.py
+@@ -68,14 +68,14 @@
+             self._row_parsing = False
+ 
+     def change_encodings(self, encodings):
+-        self.log.info("changing encoding group to: %s" % str(encodings))
++        self.log.info('changing encoding group to: [omitted]')
+         self._encodings = encodings
+ 
+     def change_encoding(self, text, current_encoding):
+         try:
+             decoded_text, encoding = decode(text, self._encodings, current_encoding)
+         except Exception:
+-            traceback.print_exc()
++            print('[subssupport:change_encoding] operation failed')
+             self.log.error("cannot decode subtitles'")
+             raise DecodeError()
+ 
+@@ -83,7 +83,7 @@
+ 
+     def load(self, subfile, current_encoding=None, fps=None):
+         filename = os.path.basename(subfile)
+-        self.log.info("<%s> loading ...", filename)
++        self.log.info('<[omitted]> loading ...')
+         while True:
+             decoded_text, encoding = self._process_path(subfile, current_encoding)
+             try:
+@@ -93,47 +93,47 @@
+                 # with not right encoding, we try to use other encodings
+                 if current_encoding == self._encodings[-1]:
+                     raise
+-                self.log.info("<%s> no subtitles parsed, will try different encoding", filename)
++                self.log.info('<[omitted]> no subtitles parsed, will try different encoding')
+                 current_encoding = encoding
+                 continue
+-            self.log.info("<%s> successfully loaded", filename)
++            self.log.info('<[omitted]> successfully loaded')
+             return sublist, encoding
+ 
+     def _process_path(self, subfile, current_encoding=None):
+         filename = os.path.basename(subfile)
+         size = getFileSize(subfile)
+         if size and size > SUBTITLES_FILE_MAX_SIZE:
+-            self.log.error("<%s> not supported subtitles size ({%d}KB > {%d}KB)!", filename, size // 1024, SUBTITLES_FILE_MAX_SIZE // 1024)
++            self.log.error('<[omitted]> not supported subtitles size ({[omitted]}KB > {[omitted]}KB)!')
+             raise LoadError('"%s" - not supported subtitles size: "%dKB"' % (toString(os.path.basename(subfile)), size // 1024))
+         try:
+             text = load(subfile)
+         except (URLError, HTTPError, IOError) as e:
+-            self.log.error("<%s> %s", filename, str(e))
++            self.log.error('<[omitted]> [omitted]')
+             raise LoadError(subfile)
+         try:
+             decoded_text, encoding = decode(text, self._encodings, current_encoding)
+         except Exception as e:
+-            self.log.error("<%s> %s", filename, "cannot decode")
++            self.log.error('<[omitted]> [omitted]')
+             raise DecodeError(subfile)
+         return decoded_text, encoding
+ 
+     def _parse(self, text, ext=None, fps=None, strict=False):
+-        self.log.info("looking for '%s' parser", str(ext))
++        self.log.info("looking for '[omitted]' parser")
+         for parser in self._parsers:
+             if not ext:
+                 self.log.info("extension is not set, parsing without it ...")
+                 break
+             if parser.canParse(ext):
+-                self.log.info("found <%s> parser", parser)
+-                self.log.info("<%s> parsing...", parser)
++                self.log.info('found <[omitted]> parser')
++                self.log.info('<[omitted]> parsing...')
+                 try:
+                     return parser.parse(text, fps)
+                 except ParseError as e:
+-                    self.log.error("<%s>: %s", parser, str(e))
++                    self.log.error('<[omitted]>: [omitted]')
+                     if strict:
+                         raise
+         for parser in self._parsers:
+-            self.log.info("trying parsing with <%s>", parser)
++            self.log.info('trying parsing with <[omitted]>')
+             try:
+                 return parser.parse(text, fps)
+             except NoSubtitlesParseError as e:
+@@ -141,6 +141,6 @@
+                     raise
+                 continue
+             except ParseError as e:
+-                self.log.error("<%s>: %s", parser, str(e))
++                self.log.error('<[omitted]>: [omitted]')
+                 continue
+         raise ParserNotFoundError(str(ext))
+--- a/plugin/searchsubs.py
++++ b/plugin/searchsubs.py
+@@ -46,7 +46,7 @@
+ 
+ 
+ def messageCB(text):
+-    print('messageCB:', text)
++    print('messageCB:')
+ 
+ 
+ def updateCB(*args):
+@@ -116,7 +116,6 @@
+     sys.stdout = open('/tmp/subssupport.log', 'w')
+     sys.stderr = sys.stdout
+     options = recieve()
+-    print('recieved options: %r' % options)
+     try:
+         from .seek import SubsSeeker
+     except (ValueError, ImportError):
+@@ -144,7 +143,7 @@
+         sys.stdout.close()
+         sys.exit(0)
+     except Exception as e:
+-        traceback.print_exc()
++        print('[subssupport:module] operation failed')
+         scriptError(e)
+         stdout.close()
+         sys.stdout.close()
+--- a/plugin/seek.py
++++ b/plugin/seek.py
+@@ -70,6 +70,14 @@
+     SUBTITLES_SEEKERS.append(TitloviSeeker)
+ 
+ 
++def hdsProviderDefaults(provider):
++    defaults = dict(provider.default_settings)
++    if provider.id == 'opensubtitles':
++        defaults = {'user_agent': {'default': 'subssupportuseragent', 'type': 'text', 'pos': 0, 'label': 'User_agent'}}
++    defaults['enabled'] = {'type': 'yesno', 'default': True, 'label': 'Enabled', 'pos': -1}
++    return defaults
++
++
+ class ErrorSeeker(BaseSeeker):
+     def __init__(self, wseeker_cls, *args, **kwargs):
+         self.id = wseeker_cls.id
+@@ -97,10 +105,7 @@
+         providers = providers or SUBTITLES_SEEKERS
+         for seeker in providers:
+             provider_id = seeker.id
+-            default_settings = seeker.default_settings
+-            default_settings['enabled'] = {'type': 'yesno', 'default': True, 'label': 'Enabled', 'pos': -1}
+-            if provider_id == 'opensubtitles':
+-                default_settings = {'user_agent': {'default': 'subssupportuseragent', 'type': 'text', 'pos': 0, 'label': 'User_agent'}, 'enabled': {'default': True, 'type': 'yesno', 'pos': -1, 'label': 'Enabled'}}
++            default_settings = hdsProviderDefaults(seeker)
+             if settings_provider_cls is not None:
+                 settings = None
+                 settings_provider = settings_provider_cls(provider_id, default_settings, settings_provider_args)
+@@ -129,8 +134,7 @@
+         return self.getSubtitles(seekers, updateCB, title, filepath, langs, year, tvshow, season, episode)
+ 
+     def getSubtitles(self, providers, updateCB=None, title=None, filepath=None, langs=None, year=None, tvshow=None, season=None, episode=None, timeout=10):
+-        self.log.info('getting subtitles list - title: %s, filepath: %s, year: %s, tvshow: %s, season: %s, episode: %s' % (
+-            toString(title), toString(filepath), toString(year), toString(tvshow), toString(season), toString(episode)))
++        self.log.info('getting subtitles list - title: [omitted], filepath: [omitted], year: [omitted], tvshow: [omitted], season: [omitted], episode: [omitted]')
+         subtitlesDict = {}
+         threads = []
+         socket.setdefaulttimeout(timeout)
+@@ -140,7 +144,7 @@
+             if isinstance(provider, str):
+                 provider = self.getProvider(providers[0])
+             if provider.error is not None:
+-                self.log.debug("provider '%s' has 'error' flag set, skipping...", provider)
++                self.log.debug("provider '[omitted]' has 'error' flag set, skipping...")
+                 return subtitlesDict
+             else:
+                 self._searchSubtitles(lock, subtitlesDict, updateCB, provider, title, filepath, langs, season, episode, tvshow, year)
+@@ -149,7 +153,7 @@
+                 if isinstance(provider, str):
+                     provider = self.getProvider(provider)
+                 if provider.error is not None:
+-                    self.log.debug("provider '%s' has 'error' flag set, skipping...", provider)
++                    self.log.debug("provider '[omitted]' has 'error' flag set, skipping...")
+                 else:
+                     threads.append(threading.Thread(target=self._searchSubtitles, args=(lock, subtitlesDict, updateCB, provider, title, filepath, langs, season, episode, tvshow, year)))
+             for t in threads:
+@@ -207,7 +211,7 @@
+         return subtitles_list
+ 
+     def downloadSubtitle(self, selected_subtitle, subtitles_dict, choosefile_cb, path=None, fname=None, overwrite_cb=None, settings=None):
+-        self.log.info('downloading subtitle "%s" with settings "%s"' % (selected_subtitle['filename'], toString(settings) or {}))
++        self.log.info('downloading subtitle')
+         if settings is None:
+             settings = {}
+         seeker = None
+@@ -216,7 +220,7 @@
+                 seeker = self.getProvider(provider_id)
+                 break
+         if seeker is None:
+-            self.log.error('provider for "%s" subtitle was not found', selected_subtitle['filename'])
++            self.log.error('provider for "[omitted]" subtitle was not found')
+         lang, filepath = seeker.download(subtitles_dict[provider_id], selected_subtitle)[1:3]
+         compressed = getCompressedFileType(filepath)
+         if compressed:
+@@ -228,15 +232,15 @@
+             self.log.error("no subtitles were downloaded!")
+             raise SubtitlesDownloadError(msg="[error] no subtitles were downloaded")
+         elif len(subfiles) == 1:
+-            self.log.debug('found one subtitle: "%s"', str(subfiles))
++            self.log.debug('found one subtitle: "[omitted]"')
+             subfile = subfiles[0]
+         else:
+-            self.log.debug('found more subtitles: "%s"', str(subfiles))
++            self.log.debug('found more subtitles: "[omitted]"')
+             subfile = choosefile_cb(subfiles)
+             if subfile is None:
+                 self.log.debug('no subtitles file choosed!')
+                 return
+-            self.log.debug('selected subtitle: "%s"', subfile)
++            self.log.debug('selected subtitle: "[omitted]"')
+         ext = os.path.splitext(subfile)[1]
+         if ext not in self.SUBTILES_EXTENSIONS:
+             ext = os.path.splitext(toString(selected_subtitle['filename']))[1]
+@@ -257,18 +261,18 @@
+ 
+             if settings.get('lang_to_filename', False):
+                 lang_iso639_1_2 = toString(languageTranslate(lang, 0, 2))
+-                self.log.debug('appending language "%s" to filename', lang_iso639_1_2)
++                self.log.debug('appending language "[omitted]" to filename')
+                 filename, ext = os.path.splitext(filename)
+                 filename = "%s.%s%s" % (filename, lang_iso639_1_2, ext)
+         else:
+             self.log.debug('using provided filename')
+             filename = toString(fname) + ext
+-        self.log.debug('filename: "%s"', filename)
++        self.log.debug('filename: "[omitted]"')
+         download_path = os.path.join(toString(self.download_path), filename)
+         if path is not None:
+-            self.log.debug('using custom download path: "%s"', path)
++            self.log.debug('using custom download path: "[omitted]"')
+             download_path = os.path.join(toString(path), filename)
+-        self.log.debug('download path: "%s"', download_path)
++        self.log.debug('download path: "[omitted]"')
+         if os.path.isfile(download_path) and overwrite_cb is not None:
+             ret = overwrite_cb(download_path)
+             if ret is None:
+@@ -283,16 +287,12 @@
+                     shutil.move(subfile, download_path)
+                     return download_path
+                 except Exception as e:
+-                    self.log.error('moving "%s" to "%s" - %s' % (
+-                        os.path.split(subfile)[-2:],
+-                        os.path.split(download_path)[-2:]), str(e))
++                    self.log.error('moving "[omitted]" to "[omitted]" - [omitted]')
+                     return subfile
+         try:
+             shutil.move(subfile, download_path)
+         except Exception as e:
+-            self.log.error('moving "%s" to "%s" - %s', (
+-                os.path.split(subfile)[-2:],
+-                os.path.split(download_path)[-2:]), str(e))
++            self.log.error('moving "[omitted]" to "[omitted]" - [omitted]')
+             return subfile
+         return download_path
+ 
+@@ -328,7 +328,7 @@
+         try:
+             subtitles = seeker.search(title, filepath, langs, season, episode, tvshow, year)
+         except Exception as e:
+-            traceback.print_exc()
++            print('[subssupport:_searchSubtitles] operation failed')
+             with lock:
+                 subtitlesDict[seeker.id] = {'message': str(e), 'status': False, 'list': []}
+                 if updateCB is not None:
+@@ -349,7 +349,7 @@
+             self.log.debug('found "rar" archive, unpacking...')
+             subfiles = self._unpack_rarsub(filepath, dest_dir)
+         else:
+-            self.log.error('unsupported archive - %s', compressed)
++            self.log.error('unsupported archive - [omitted]')
+             raise Exception(_("unsupported archive %s", compressed))
+         for s in subfiles:
+             if os.path.splitext(s)[1] in ('.rar', '.zip') and max_recursion > 0:
+--- a/plugin/seekers/Edna/service.py
++++ b/plugin/seekers/Edna/service.py
+@@ -31,7 +31,7 @@
+ # 		if (found_tv_show_id == -1):
+ # 			return [],"",""
+ 		tvshow_url = found_tv_shows[0]['url']
+-	log(__name__, "Selected show URL: " + tvshow_url)
++	log(__name__, 'Selected show URL:  [omitted]')
+ 
+ 	found_season_subtitles = cli.list_show_subtitles(tvshow_url, season)
+ 
+@@ -58,7 +58,7 @@
+ 			'language_name': lng_short2long(episode_subtitle['lang']),
+ 		})
+ 
+-	log(__name__, result_subtitles)
++	log(__name__, '[subssupport:search_subtitles] details omitted')
+ 
+ 	# Standard output -
+ 	# subtitles list
+@@ -74,10 +74,10 @@
+ 	log(__name__, 'Downloading subtitles')
+ 	res = urllib.urlopen(selected_subtitles['link'])
+ 	subtitles_filename = re.search("Content\-Disposition: attachment; filename=\"(.+?)\"", str(res.info())).group(1)
+-	log(__name__, 'Filename: %s' % subtitles_filename)
++	log(__name__, 'Filename: [omitted]')
+ 	# subs are in .zip or .rar
+ 	subtitles_format = re.search("\.(\w+?)$", subtitles_filename, re.IGNORECASE).group(1)
+-	log(__name__, "Subs in %s" % subtitles_format)
++	log(__name__, 'Subs in [omitted]')
+ 	if subtitles_format in ['srt', 'sub']:
+ 		compressed = False
+ 		store_path = os.path.join(sub_folder, subtitles_filename)
+--- a/plugin/seekers/Elsubtitle/ElsubtitleUtilities.py
++++ b/plugin/seekers/Elsubtitle/ElsubtitleUtilities.py
+@@ -97,12 +97,12 @@
+ def geturl(url1, headers=None, params=None):
+     try:
+         res = ses.get(url1, headers=headers, verify=False, timeout=5)
+-        print('res.status_code', res.status_code)
++        print('res.status_code')
+         if res.status_code == 200:
+             return six.ensure_str(res.content)
+         e = res.raise_for_status()
+-        print(('Download error', e))
++        print('Download error')
+         return ''
+     except requests.exceptions.RequestException as e:
+-        print(('Download error', str(e)))
++        print('Download error')
+         return ''
+--- a/plugin/seekers/Elsubtitle/service.py
++++ b/plugin/seekers/Elsubtitle/service.py
+@@ -77,9 +77,9 @@
+     title = title.strip()
+     hrf = searchstring.lower()
+     hrf = hrf.replace(":", "+")
+-    print('hrf', hrf)
++    print('hrf')
+     url = 'https://www.elsubtitle.com/search-results/?search_name=%s' % hrf
+-    print(("url", url))
++    print('url')
+     data = s.get(url, headers=HDS, verify=False).content
+     data = data.decode('utf-8')
+     subtitles = re.compile('(<a href="/title/.+?src)').findall(data)
+@@ -90,15 +90,15 @@
+         regx = '<a href="(.+?)" title.+?>(.+?)</a>'
+         try:
+             href = re.compile('.*<a href="(.+?)"><img.+?alt="' + title + r'"\s+').findall(subtitles)[0]
+-            print(("href", href))
++            print('href')
+             href = 'https://www.elsubtitle.com' + href
+             return href
+             if year and year == '':
+                matches = re.findall(regx, subtitles)
+                name = matches[0][1]
+                href = matches[0][0]
+-               print(("hrefxxx", href))
+-               print(("yearxx", year))
++               print('hrefxxx')
++               print('yearxx')
+                if "/title/" in href:
+                   return href
+             if not year:
+@@ -106,7 +106,7 @@
+                   return href
+             if year and str(year) in name:
+                 if "/title/" in href:
+-                   print(("href", href))
++                   print('href')
+                    return href
+         except:
+             break
+@@ -115,18 +115,18 @@
+ 
+ def find_movie(content, title, year):
+     d = content
+-    print(d)
++    print('[subssupport:find_movie] details omitted')
+     url_found = None
+     h = html_parser.HTMLParser()
+     for matches in re.finditer(movie_season_pattern, content, re.IGNORECASE | re.DOTALL):
+-        print((tuple(matches.groups())))
++        print('[subssupport:find_movie] details omitted')
+         found_title = matches.group('title')
+         found_title = html.unescape(found_title)
+-        print(("found_title", found_title))
+-        log(__name__, "Found movie on search page: %s (%s)" % (found_title, matches.group('year')))
++        print('found_title')
++        log(__name__, 'Found movie on search page: [omitted] ([omitted])')
+         if found_title.lower().find(title.lower()) > -1:
+             if matches.group('year') == year:
+-                log(__name__, "Matching movie found on search page: %s (%s)" % (found_title, matches.group('year')))
++                log(__name__, 'Matching movie found on search page: [omitted] ([omitted])')
+                 url_found = matches.group('link')
+                 break
+     return url_found
+@@ -188,7 +188,7 @@
+         searchstring = "%s S%#02dE%#02d" % (tvshow, int(season), int(episode))
+     else:
+         searchstring = title
+-    log(__name__, "%s Search string = %s" % (debug_pretext, searchstring))
++    log(__name__, '[omitted] Search string = [omitted]')
+     get_subtitles_list(searchstring, title, year, language_info2, language_info1, subtitles_list)
+     return subtitles_list, "", msg  # standard output
+ 
+@@ -206,8 +206,8 @@
+     id = subtitles_list[pos]["id"]
+     imdb_id = id.split('/')[1]
+     id = id.split('/')[0]
+-    print('language ', language)
+-    print('lang ', lang)
++    print('language')
++    print('lang')
+     check_data = 'site_language=en&subtitle_language=' + lang + '&subtitle_id=' + id + '&imdb_id=' + imdb_id + ''
+     data = s.post(url1, headers=HDR, data=check_data, verify=False, allow_redirects=False).text
+     #print(data)
+@@ -244,7 +244,7 @@
+     downloadlink = 'https://www.mimastech.com/cs_download/%s' % (link)
+     #print("downloadlink:",downloadlink)
+     if downloadlink:
+-        log(__name__, "%s Downloadlink: %s " % (debug_pretext, downloadlink))
++        log(__name__, '[omitted] Downloadlink: [omitted]')
+         viewstate = 0
+         previouspage = 0
+         subtitleid = 0
+@@ -258,13 +258,13 @@
+             #version = 'User-Agent=Mozilla/5.0 (Windows NT 6.1; rv:109.0) Gecko/20100101 Firefox/115.0'
+         #my_urlopener = MyOpener()
+         #my_urlopener.addheader('Referer', url)
+-        log(__name__, "%s Fetching subtitles using url '%s' with referer header and post parameters '%s'" % (debug_pretext, downloadlink, postparams))
++        log(__name__, "[omitted] Fetching subtitles using url '[omitted]' with referer header and post parameters '[omitted]'")
+         #response = my_urlopener.open(downloadlink, postparams) response.
+         response = s.get(downloadlink, headers=HDR, params=postparams, verify=False, allow_redirects=False)
+-        print(response.content)
++        print('[subssupport:download_subtitles] details omitted')
+         local_tmp_file = zip_subs
+         try:
+-            log(__name__, "%s Saving subtitles to '%s'" % (debug_pretext, local_tmp_file))
++            log(__name__, "[omitted] Saving subtitles to '[omitted]'")
+             if not os.path.exists(tmp_sub_dir):
+                 os.makedirs(tmp_sub_dir)
+             local_file_handle = open(local_tmp_file, 'wb')
+@@ -289,12 +289,12 @@
+                     subs_file = local_tmp_file
+                     log(__name__, "Discovered a non-archive file")
+             myfile.close()
+-            log(__name__, "%s Saving to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Saving to [omitted]')
+         except:
+-            log(__name__, "%s Failed to save subtitle to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Failed to save subtitle to [omitted]')
+         if packed:
+             subs_file = typeid
+-        log(__name__, "%s Subtitles saved to '%s'" % (debug_pretext, local_tmp_file))
++        log(__name__, "[omitted] Subtitles saved to '[omitted]'")
+         return packed, language, subs_file  # standard output
+ 
+ 
+@@ -305,23 +305,23 @@
+     search_string = prepare_search_string(title)
+     url = getSearchTitle(title, search_string, year)
+     id_imdb = url.replace('https://www.elsubtitle.com/title/', '').replace('/', '')
+-    print('true url', url)
+-    print('id_imdb', id_imdb)
+-    try:
+-        log(__name__, "%s Getting url: %s" % (debug_pretext, url))
++    print('true url')
++    print('id_imdb')
++    try:
++        log(__name__, '[omitted] Getting url: [omitted]')
+         content = s.get(url, headers=HDS, verify=False, allow_redirects=False).text
+         content = content.replace('\n', '')
+-        print(("content", content))
+-    except:
+-        pass
+-        log(__name__, "%s Failed to get url:%s" % (debug_pretext, url))
++        print('content')
++    except:
++        pass
++        log(__name__, '[omitted] Failed to get url:[omitted]')
+         return
+     try:
+-        log(__name__, "%s Getting '%s' subs ..." % (debug_pretext, languageshort))
++        log(__name__, "[omitted] Getting '[omitted]' subs ...")
+         subtitles = re.compile('(<tr><td.+?name="subtitle_language".+?value="' + dst + '".+?>' + dtt + '</span>)').findall(content)
+-        print(("subtitles", subtitles))
+-    except:
+-        log(__name__, "%s Failed to get subtitles" % (debug_pretext))
++        print('subtitles')
++    except:
++        log(__name__, '[omitted] Failed to get subtitles')
+         return
+     for subtitle in subtitles:
+         try:
+@@ -345,7 +345,7 @@
+                 pass
+ 
+             if not downloads == 0:
+-                log(__name__, "%s Subtitles found: %s (id = %s)" % (debug_pretext, filename, id))
++                log(__name__, '[omitted] Subtitles found: [omitted] (id = [omitted])')
+                 subtitles_list.append({'rating': str(rating), 'no_files': 1, 'filename': filename, 'sync': False, 'id': id, 'language_flag': languageshort, 'language_name': languagelong})
+ 
+         except:
+--- a/plugin/seekers/Indexsubtitle/IndexsubtitleUtilities.py
++++ b/plugin/seekers/Indexsubtitle/IndexsubtitleUtilities.py
+@@ -99,12 +99,12 @@
+ def geturl(url1, headers=None, params=None):
+     try:
+         res = ses.get(url1, headers=headers, verify=False, timeout=5)
+-        print('res.status_code', res.status_code)
++        print('res.status_code')
+         if res.status_code == 200:
+             return six.ensure_str(res.content)
+         e = res.raise_for_status()
+-        print(('Download error', e))
++        print('Download error')
+         return ''
+     except requests.exceptions.RequestException as e:
+-        print(('Download error', str(e)))
++        print('Download error')
+         return ''
+--- a/plugin/seekers/Indexsubtitle/service.py
++++ b/plugin/seekers/Indexsubtitle/service.py
+@@ -62,18 +62,18 @@
+ 
+ def find_movie(content, title, year):
+     d = content
+-    print(d)
++    print('[subssupport:find_movie] details omitted')
+     url_found = None
+     h = html_parser.HTMLParser()
+     for matches in re.finditer(movie_season_pattern, content, re.IGNORECASE | re.DOTALL):
+-        print((tuple(matches.groups())))
++        print('[subssupport:find_movie] details omitted')
+         found_title = matches.group('title')
+         found_title = html.unescape(found_title)
+-        print(("found_title", found_title))
+-        log(__name__, "Found movie on search page: %s (%s)" % (found_title, matches.group('year')))
++        print('found_title')
++        log(__name__, 'Found movie on search page: [omitted] ([omitted])')
+         if found_title.lower().find(title.lower()) > -1:
+             if matches.group('year') == year:
+-                log(__name__, "Matching movie found on search page: %s (%s)" % (found_title, matches.group('year')))
++                log(__name__, 'Matching movie found on search page: [omitted] ([omitted])')
+                 url_found = matches.group('link')
+                 break
+     return url_found
+@@ -122,7 +122,7 @@
+         searchstring = "%s S%#02dE%#02d" % (tvshow, int(season), int(episode))
+     else:
+         searchstring = title
+-    log(__name__, "%s Search string = %s" % (debug_pretext, searchstring))
++    log(__name__, '[omitted] Search string = [omitted]')
+     get_subtitles_list(searchstring, title, year, language_info2, language_info1, subtitles_list)
+     return subtitles_list, "", msg  # standard output
+ 
+@@ -148,7 +148,7 @@
+     downloadlink = '%s/d/%s/%s/%s/%s.zip' % (main_url, ID, download_url, ttl, zp)
+     #print(downloadlink)
+     if downloadlink:
+-        log(__name__, "%s Downloadlink: %s " % (debug_pretext, downloadlink))
++        log(__name__, '[omitted] Downloadlink: [omitted]')
+         viewstate = 0
+         previouspage = 0
+         subtitleid = 0
+@@ -161,13 +161,13 @@
+             #version = 'User-Agent=Mozilla/5.0 (Windows NT 6.1; rv:109.0) Gecko/20100101 Firefox/115.0'
+         #my_urlopener = MyOpener()
+         #my_urlopener.addheader('Referer', url)
+-        log(__name__, "%s Fetching subtitles using url '%s' with referer header and post parameters '%s'" % (debug_pretext, downloadlink, postparams))
++        log(__name__, "[omitted] Fetching subtitles using url '[omitted]' with referer header and post parameters '[omitted]'")
+         #response = my_urlopener.open(downloadlink, postparams) response.
+         response = s.get(downloadlink, headers=HDR, params=postparams, verify=False, allow_redirects=True)
+-        print(response.content)
++        print('[subssupport:download_subtitles] details omitted')
+         local_tmp_file = zip_subs
+         try:
+-            log(__name__, "%s Saving subtitles to '%s'" % (debug_pretext, local_tmp_file))
++            log(__name__, "[omitted] Saving subtitles to '[omitted]'")
+             if not os.path.exists(tmp_sub_dir):
+                 os.makedirs(tmp_sub_dir)
+             local_file_handle = open(local_tmp_file, 'wb')
+@@ -192,12 +192,12 @@
+                     subs_file = local_tmp_file
+                     log(__name__, "Discovered a non-archive file")
+             myfile.close()
+-            log(__name__, "%s Saving to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Saving to [omitted]')
+         except:
+-            log(__name__, "%s Failed to save subtitle to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Failed to save subtitle to [omitted]')
+         if packed:
+             subs_file = typeid
+-        log(__name__, "%s Subtitles saved to '%s'" % (debug_pretext, local_tmp_file))
++        log(__name__, "[omitted] Subtitles saved to '[omitted]'")
+         return packed, language, subs_file  # standard output
+ 
+ 
+@@ -212,28 +212,28 @@
+     lang = languagelong
+     title = title.strip().lower()
+     hrf = quote_plus(title).replace("+", "-").replace(":", "-")
+-    print('hrf', hrf)
+-    print('lang', lang)
++    print('hrf')
++    print('lang')
+     url = 'https://indexsubtitle.cc/subtitles/%s' % hrf
+     #data = get_url(url,referer=main_url)
+     #search_string = prepare_search_string(title)
+     #url = getSearchTitle(title, search_string, year)
+     try:
+-        log(__name__, "%s Getting url: %s" % (debug_pretext, url))
++        log(__name__, '[omitted] Getting url: [omitted]')
+         content = get_url(url, referer=main_url)
+-        print('content', content)
++        print('content')
+         #content = content.replace('\n','')
+     except:
+         pass
+-        log(__name__, "%s Failed to get url:%s" % (debug_pretext, url))
++        log(__name__, '[omitted] Failed to get url:[omitted]')
+         return
+     try:
+-        log(__name__, "%s Getting '%s' subs ..." % (debug_pretext, languageshort))
++        log(__name__, "[omitted] Getting '[omitted]' subs ...")
+         subtitles = re.compile('({"title.+?language":"' + lang + '".+?,{"title)').findall(content)
+         #print('subtitles', subtitles)
+         ttl = re.compile('ttl = (.+?);').findall(content)[0]
+     except:
+-        log(__name__, "%s Failed to get subtitles" % (debug_pretext))
++        log(__name__, '[omitted] Failed to get subtitles')
+         return
+     for subtitle in subtitles:
+         try:
+@@ -256,7 +256,7 @@
+                 pass
+ 
+             if not downloads == 0:
+-                log(__name__, "%s Subtitles found: %s (id = %s)" % (debug_pretext, filename, id))
++                log(__name__, '[omitted] Subtitles found: [omitted] (id = [omitted])')
+                 subtitles_list.append({'rating': str(rating), 'no_files': 1, 'filename': str(filename), 'id': id, 'sync': False, 'language_flag': languageshort, 'language_name': languagelong})
+ 
+         except:
+--- a/plugin/seekers/Itasa/service.py
++++ b/plugin/seekers/Itasa/service.py
+@@ -35,18 +35,18 @@
+ #====================================================================================================================
+ 
+ def geturl(url):
+-    log(__name__, " Getting url: %s" % (url))
++    log(__name__, 'Getting url: [omitted]')
+     try:
+         response = urllib.request.urlopen(url)
+         content = response.read()
+     except:
+-        log(__name__, " Failed to get url:%s" % (url))
++        log(__name__, 'Failed to get url:[omitted]')
+         content = None
+     return (content)
+ 
+ 
+ def login(username, password):
+-    log(__name__, " Logging in with username '%s' ..." % (username))
++    log(__name__, 'Logging in')
+     content = geturl(main_url + 'index.php')
+     if content is not None:
+         match = re.search('logouticon.png', content, re.IGNORECASE | re.DOTALL)
+@@ -83,16 +83,16 @@
+         if content is not None:
+             match = re.search(show_pattern % tvshow, content, re.IGNORECASE | re.DOTALL)
+             if match is None and tvshow[-1] == ")":
+-                log(__name__, " Year Bug? '%s'" % tvshow)
++                log(__name__, "Year Bug? '[omitted]'")
+                 tvshow = tvshow[:-7]
+                 match = re.search(show_pattern % tvshow, content, re.IGNORECASE | re.DOTALL)
+             if match:
+-                log(__name__, " Tv show '%s' found" % tvshow)
++                log(__name__, "Tv show '[omitted]' found")
+                 content = geturl(main_url + match.group(1))
+                 if content is not None:
+                     match = re.search(season_pattern % season, content, re.IGNORECASE | re.DOTALL)
+                     if match:
+-                        log(__name__, " Season %s of tv show '%s' found" % (season, tvshow))
++                        log(__name__, "Season [omitted] of tv show '[omitted]' found")
+                         category = 'normal'
+                         categorypage = match.group(1)
+                         content = geturl(main_url + categorypage)
+@@ -100,24 +100,24 @@
+                             for matches in re.finditer(subtitle_pattern % (tvshow, int(season), int(episode)), content, re.IGNORECASE | re.DOTALL):
+                                 filename = matches.group(3)
+                                 id = matches.group(2)
+-                                log(__name__, " Adding '%s' to list of subtitles" % filename)
++                                log(__name__, "Adding '[omitted]' to list of subtitles")
+                                 subtitles_list.append({'rating': '0', 'no_files': 1, 'filename': filename, 'sync': False, 'id': id, 'link': categorypage, 'language_flag': 'flags/it.gif', 'language_name': 'Italian'})
+                             for matches in re.finditer(category_pattern, content, re.IGNORECASE | re.DOTALL):
+                                 categorypage = matches.group(1)
+                                 category = matches.group(2)
+-                                log(__name__, " Page for category '%s' found" % category)
++                                log(__name__, "Page for category '[omitted]' found")
+                                 content = geturl(main_url + categorypage)
+                                 if content is not None:
+                                     for matches in re.finditer(subtitle_pattern % (tvshow, int(season), int(episode)), content, re.IGNORECASE | re.DOTALL):
+                                         id = matches.group(2)
+                                         filename = matches.group(3)
+-                                        log(__name__, " Adding '%s (%s)' to list of subtitles" % (filename, category))
++                                        log(__name__, "Adding '[omitted] ([omitted])' to list of subtitles")
+                                         subtitles_list.append({'rating': '0', 'no_files': 1, 'filename': "%s (%s)" % (filename, category), 'sync': False, 'id': id, 'link': categorypage, 'language_flag': 'flags/it.gif', 'language_name': 'Italian'})
+                     else:
+-                        log(__name__, " Season %s of tv show '%s' not found" % (season, tvshow))
++                        log(__name__, "Season [omitted] of tv show '[omitted]' not found")
+                         msg = "Season %s of tv show '%s' not found" % (season, tvshow)
+             else:
+-                log(__name__, " Tv show '%s' not found." % tvshow)
++                log(__name__, "Tv show '[omitted]' not found.")
+                 msg = "Tv show '%s' not found" % tvshow
+     else:
+         msg = "Won't work, Itasa is only for tv shows."
+@@ -137,7 +137,7 @@
+         match = re.search(subtitle_download_pattern % id, content, re.IGNORECASE | re.DOTALL)
+         if match:
+             language = subtitles_list[pos]["language_name"]
+-            log(__name__, " Fetching subtitles using url %s" % (main_url + match.group(1)))
++            log(__name__, 'Fetching subtitles using url [omitted]')
+             content = geturl(main_url + match.group(1))
+             if content is not None:
+                 header = content[:4]
+@@ -151,13 +151,13 @@
+                     local_tmp_file = os.path.join(tmp_sub_dir, "undertexter.srt")  # assume unpacked subtitels file is an '.srt'
+                     packed = False
+                 subs_file = local_tmp_file
+-                log(__name__, " Saving subtitles to '%s'" % (local_tmp_file))
++                log(__name__, "Saving subtitles to '[omitted]'")
+                 try:
+                     local_file_handle = open(local_tmp_file, "wb")
+                     local_file_handle.write(content)
+                     local_file_handle.close()
+                 except:
+-                    log(__name__, " Failed to save subtitles to '%s'" % (local_tmp_file))
++                    log(__name__, "Failed to save subtitles to '[omitted]'")
+                 return packed, language, subs_file  # standard output
+     log(__name__, " Login to Itasa failed. Check your username/password at the addon configuration.")
+     raise SubtitlesDownloadError(SubtitlesErrors.INVALID_CREDENTIALS_ERROR, "provided invalid credentials")
+--- a/plugin/seekers/Moviesubtitles/MoviesubtitlesUtilities.py
++++ b/plugin/seekers/Moviesubtitles/MoviesubtitlesUtilities.py
+@@ -99,12 +99,12 @@
+ def geturl(url1, headers=None, params=None):
+     try:
+         res = ses.get(url1, headers=headers, verify=False, timeout=5)
+-        print('res.status_code', res.status_code)
++        print('res.status_code')
+         if res.status_code == 200:
+             return six.ensure_str(res.content)
+         e = res.raise_for_status()
+-        print(('Download error', e))
++        print('Download error')
+         return ''
+     except requests.exceptions.RequestException as e:
+-        print(('Download error', str(e)))
++        print('Download error')
+         return ''
+--- a/plugin/seekers/Moviesubtitles/service.py
++++ b/plugin/seekers/Moviesubtitles/service.py
+@@ -109,8 +109,8 @@
+             matches = re.findall(regx, blocks)
+             name = matches[0][1]
+             href = matches[0][0]
+-            print(("hrefxxx", href))
+-            print(("yearxx", year))
++            print('hrefxxx')
++            print('yearxx')
+             if year is None:
+                if "/movie-" in href:
+                   href = 'http://www.moviesubtitles.org' + href
+@@ -118,7 +118,7 @@
+             if year in blocks:
+                 regx = '.*<a href="(.*?)">' + title + ' ' + year + '</a>\s?'
+                 href = re.findall(regx, blocks, re.M | re.I)[0]
+-                print("hrefi", href)
++                print('hrefi')
+                 if "/movie-" in href:
+                    href = 'http://www.moviesubtitles.org' + href
+                    return href
+@@ -170,7 +170,7 @@
+         searchstring = "%s S%#02dE%#02d" % (tvshow, int(season), int(episode))
+     else:
+         searchstring = title
+-    log(__name__, "%s Search string = %s" % (debug_pretext, searchstring))
++    log(__name__, '[omitted] Search string = [omitted]')
+     get_subtitles_list(title, year, language_info2, language_info1, subtitles_list)
+     return subtitles_list, "", msg  # standard output
+ 
+@@ -179,14 +179,14 @@
+     language = subtitles_list[pos]["language_name"]
+     lang = subtitles_list[pos]["language_flag"]
+     filename = subtitles_list[pos]["filename"]
+-    print(filename)
++    print('[subssupport:download_subtitles] details omitted')
+     id = subtitles_list[pos]["id"]
+     id = id.replace("subtitle", "download")
+     downloadlink = 'http://www.moviesubtitles.org%s' % (id)
+     #downloadlink_pattern = '<a id="download_'+lang+'" onclick=.+?href=\"(.+?)\" class="green-link">Download</a>'
+     #print(downloadlink_pattern)
+     if downloadlink:
+-        log(__name__, "%s Downloadlink: %s " % (debug_pretext, downloadlink))
++        log(__name__, '[omitted] Downloadlink: [omitted]')
+         viewstate = 0
+         previouspage = 0
+         subtitleid = 0
+@@ -198,13 +198,13 @@
+             #version = 'User-Agent=Mozilla/5.0 (Windows NT 6.1; rv:109.0) Gecko/20100101 Firefox/115.0'
+         #my_urlopener = MyOpener()
+         #my_urlopener.addheader('Referer', url)
+-        log(__name__, "%s Fetching subtitles using url with referer header '%s' and post parameters '%s'" % (debug_pretext, downloadlink, postparams))
++        log(__name__, "[omitted] Fetching subtitles using url with referer header '[omitted]' and post parameters '[omitted]'")
+         #response = my_urlopener.open(downloadlink, postparams)
+         response = s.get(downloadlink, data=postparams, headers=HDR, verify=False, allow_redirects=True)
+-        print(response.content)
++        print('[subssupport:download_subtitles] details omitted')
+         local_tmp_file = zip_subs
+         try:
+-            log(__name__, "%s Saving subtitles to '%s'" % (debug_pretext, local_tmp_file))
++            log(__name__, "[omitted] Saving subtitles to '[omitted]'")
+             if not os.path.exists(tmp_sub_dir):
+                 os.makedirs(tmp_sub_dir)
+             local_file_handle = open(local_tmp_file, 'wb')
+@@ -229,12 +229,12 @@
+                     subs_file = local_tmp_file
+                     log(__name__, "Discovered a non-archive file")
+             myfile.close()
+-            log(__name__, "%s Saving to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Saving to [omitted]')
+         except:
+-            log(__name__, "%s Failed to save subtitle to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Failed to save subtitle to [omitted]')
+         if packed:
+             subs_file = typeid
+-        log(__name__, "%s Subtitles saved to '%s'" % (debug_pretext, local_tmp_file))
++        log(__name__, "[omitted] Subtitles saved to '[omitted]'")
+         return packed, language, subs_file  # standard output
+ 
+ 
+@@ -248,44 +248,44 @@
+ def get_subtitles_list(title, year, languageshort, languagelong, subtitles_list):
+     #url = '%s/index.php?search=%s' % (main_url, quote(searchstring))
+     dst = languageshort.lower()
+-    print("dst", dst)
++    print('dst')
+     title = title.strip()
+-    print("title", title)
++    print('title')
+     search_string = prepare_search_string(title)
+-    print(("getSearchTitle", getSearchTitle))
++    print('getSearchTitle')
+     url = getSearchTitle(search_string, year)  # .replace("%2B","-")
+-    print(("true url", url))
++    print('true url')
+     content = s.get(url, headers=HDR, verify=False, allow_redirects=True).text
+     #print(content)
+     try:
+-        log(__name__, "%s Getting '%s' subs ..." % (debug_pretext, languageshort))
++        log(__name__, "[omitted] Getting '[omitted]' subs ...")
+         subtitles = re.compile('(<img src=.+?flags/' + dst + '.gif.+?</b>)').findall(content)
+-        print("subtitles", subtitles)
++        print('subtitles')
+     except:
+-        log(__name__, "%s Failed to get subtitles" % (debug_pretext))
++        log(__name__, '[omitted] Failed to get subtitles')
+         return
+     for subtitle in subtitles:
+         try:
+             filename = re.compile('<a.+?><b>(.+?)</b>').findall(subtitle)[0]
+             filename = filename.strip()
+-            print(filename)
++            print('[subssupport:get_subtitles_list] details omitted')
+             id = re.compile('href="(.+?)"').findall(subtitle)[0]
+-            print(id)
++            print('[subssupport:get_subtitles_list] details omitted')
+             try:
+                 downloads = re.compile('<a href="(.+?)"><b>').findall(subtitle)[0]
+-                print("downloads", downloads)
++                print('downloads')
+                 downloads = re.sub("\D", "", downloads)
+             except:
+                 pass
+             try:
+                 rating = get_rating(downloads)
+-                print(rating)
++                print('[subssupport:get_subtitles_list] details omitted')
+             except:
+                 rating = 0
+                 pass
+ 
+             if not (downloads == 'Εργαστήρι Υποτίτλων' or downloads == 'subs4series'):
+-                log(__name__, "%s Subtitles found: %s (id = %s)" % (debug_pretext, filename, id))
++                log(__name__, '[omitted] Subtitles found: [omitted] (id = [omitted])')
+                 subtitles_list.append({'rating': str(rating), 'no_files': 1, 'filename': filename, 'sync': False, 'id': id, 'language_flag': languageshort, 'language_name': languagelong})
+ 
+         except:
+--- a/plugin/seekers/Moviesubtitles2/Moviesubtitles2Utilities.py
++++ b/plugin/seekers/Moviesubtitles2/Moviesubtitles2Utilities.py
+@@ -99,12 +99,12 @@
+ def geturl(url1, headers=None, params=None):
+     try:
+         res = ses.get(url1, headers=headers, verify=False, timeout=5)
+-        print('res.status_code', res.status_code)
++        print('res.status_code')
+         if res.status_code == 200:
+             return six.ensure_str(res.content)
+         e = res.raise_for_status()
+-        print(('Download error', e))
++        print('Download error')
+         return ''
+     except requests.exceptions.RequestException as e:
+-        print(('Download error', str(e)))
++        print('Download error')
+         return ''
+--- a/plugin/seekers/Moviesubtitles2/service.py
++++ b/plugin/seekers/Moviesubtitles2/service.py
+@@ -136,7 +136,7 @@
+         searchstring = "%s S%#02dE%#02d" % (tvshow, int(season), int(episode))
+     else:
+         searchstring = title
+-    log(__name__, "%s Search string = %s" % (debug_pretext, searchstring))
++    log(__name__, '[omitted] Search string = [omitted]')
+     get_subtitles_list(title, year, language_info2, language_info1, subtitles_list)
+     return subtitles_list, "", msg  # standard output
+ 
+@@ -161,10 +161,10 @@
+         hash = re.findall(regx, post_data, re.M | re.I)[0]
+     except:
+         pass
+-    print("hash:", hash)
++    print('hash:')
+     downloadlink = 'http://www.moviesubtitles.net/%s' % (hash)
+     if downloadlink:
+-        log(__name__, "%s Downloadlink: %s " % (debug_pretext, downloadlink))
++        log(__name__, '[omitted] Downloadlink: [omitted]')
+         viewstate = 0
+         previouspage = 0
+         subtitleid = 0
+@@ -176,13 +176,13 @@
+             #version = 'User-Agent=Mozilla/5.0 (Windows NT 6.1; rv:109.0) Gecko/20100101 Firefox/115.0'
+         #my_urlopener = MyOpener()
+         #my_urlopener.addheader('Referer', url)
+-        log(__name__, "%s Fetching subtitles using url with referer header '%s' and post parameters '%s'" % (debug_pretext, downloadlink, postparams))
++        log(__name__, "[omitted] Fetching subtitles using url with referer header '[omitted]' and post parameters '[omitted]'")
+         #response = my_urlopener.open(downloadlink, postparams)
+         response = s.get(downloadlink, data=postparams, headers=HDR, verify=False, allow_redirects=True)
+-        print(response.content)
++        print('[subssupport:download_subtitles] details omitted')
+         local_tmp_file = zip_subs
+         try:
+-            log(__name__, "%s Saving subtitles to '%s'" % (debug_pretext, local_tmp_file))
++            log(__name__, "[omitted] Saving subtitles to '[omitted]'")
+             if not os.path.exists(tmp_sub_dir):
+                 os.makedirs(tmp_sub_dir)
+             local_file_handle = open(local_tmp_file, 'wb')
+@@ -207,12 +207,12 @@
+                     subs_file = local_tmp_file
+                     log(__name__, "Discovered a non-archive file")
+             myfile.close()
+-            log(__name__, "%s Saving to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Saving to [omitted]')
+         except:
+-            log(__name__, "%s Failed to save subtitle to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Failed to save subtitle to [omitted]')
+         if packed:
+             subs_file = typeid
+-        log(__name__, "%s Subtitles saved to '%s'" % (debug_pretext, local_tmp_file))
++        log(__name__, "[omitted] Subtitles saved to '[omitted]'")
+         return packed, language, subs_file  # standard output
+ 
+ 
+@@ -227,18 +227,18 @@
+     url = "http://www.moviesubtitles.net/search.php?searchString=%s&start=1" % quote_plus(title)
+     dst = languageshort.lower()
+     try:
+-        log(__name__, "%s Getting url: %s" % (debug_pretext, url))
++        log(__name__, '[omitted] Getting url: [omitted]')
+         content = s.get(url, headers=HDR, verify=False, allow_redirects=True).text
+         #print(content)
+     except:
+-        log(__name__, "%s Failed to get subtitles" % (debug_pretext))
++        log(__name__, '[omitted] Failed to get subtitles')
+         return
+     try:
+-        log(__name__, "%s Getting '%s' subs ..." % (debug_pretext, languageshort))
++        log(__name__, "[omitted] Getting '[omitted]' subs ...")
+         subtitles = re.compile('(flags/' + dst + '.gif.+?</td></tr><tr)').findall(content)
+         #print(("subtitles", subtitles))
+     except:
+-        log(__name__, "%s Failed to get subtitles" % (debug_pretext))
++        log(__name__, '[omitted] Failed to get subtitles')
+         return
+     for subtitle in subtitles:
+         try:
+@@ -258,7 +258,7 @@
+                 pass
+ 
+             if not (downloads == 'Εργαστήρι Υποτίτλων' or downloads == 'subs4series'):
+-                log(__name__, "%s Subtitles found: %s (id = %s)" % (debug_pretext, filename, id))
++                log(__name__, '[omitted] Subtitles found: [omitted] (id = [omitted])')
+                 subtitles_list.append({'rating': str(rating), 'no_files': 1, 'filename': filename, 'sync': False, 'id': id, 'language_flag': languageshort, 'language_name': languagelong})
+ 
+         except:
+--- a/plugin/seekers/MySubs/MySubsUtilities.py
++++ b/plugin/seekers/MySubs/MySubsUtilities.py
+@@ -99,12 +99,12 @@
+ def geturl(url1, headers=None, params=None):
+     try:
+         res = ses.get(url1, headers=headers, verify=False, timeout=5)
+-        print('res.status_code', res.status_code)
++        print('res.status_code')
+         if res.status_code == 200:
+             return six.ensure_str(res.content)
+         e = res.raise_for_status()
+-        print(('Download error', e))
++        print('Download error')
+         return ''
+     except requests.exceptions.RequestException as e:
+-        print(('Download error', str(e)))
++        print('Download error')
+         return ''
+--- a/plugin/seekers/MySubs/service.py
++++ b/plugin/seekers/MySubs/service.py
+@@ -92,8 +92,8 @@
+ def get_file2(downloadlink):
+     def __init__(self):
+         url = '%s%s' % (main_url2, downloadlink)
+-        print(url)
+-        log(__name__, 'Downloading file %s' % (url))
++        print('[subssupport:__init__] details omitted')
++        log(__name__, 'Downloading file [omitted]')
+         req = Request(url)
+         req = self.add_cookies_into_header(req)
+         response = urlopen(req)
+@@ -103,7 +103,7 @@
+                 log(__name__, "Storing PHPSessionID")
+                 self.cookies['PHPSESSID'] = phpsessid.group(1)
+         content = response.read()
+-        print(content)
++        print('[subssupport:__init__] details omitted')
+         log(__name__, 'Done')
+         response.close()
+         return content
+@@ -134,18 +134,18 @@
+ 
+ def find_movie(content, title, year):
+     d = content
+-    print(d)
++    print('[subssupport:find_movie] details omitted')
+     url_found = None
+     h = html_parser.HTMLParser()
+     for matches in re.finditer(movie_season_pattern, content, re.IGNORECASE | re.DOTALL):
+-        print((tuple(matches.groups())))
++        print('[subssupport:find_movie] details omitted')
+         found_title = matches.group('title')
+         found_title = html.unescape(found_title)
+-        print(("found_title", found_title))
+-        log(__name__, "Found movie on search page: %s (%s)" % (found_title, matches.group('year')))
++        print('found_title')
++        log(__name__, 'Found movie on search page: [omitted] ([omitted])')
+         if found_title.lower().find(title.lower()) > -1:
+             if matches.group('year') == year:
+-                log(__name__, "Matching movie found on search page: %s (%s)" % (found_title, matches.group('year')))
++                log(__name__, 'Matching movie found on search page: [omitted] ([omitted])')
+                 url_found = matches.group('link')
+                 break
+     return url_found
+@@ -207,7 +207,7 @@
+         searchstring = "%s S%#02dE%#02d" % (tvshow, int(season), int(episode))
+     else:
+         searchstring = title
+-    log(__name__, "%s Search string = %s" % (debug_pretext, searchstring))
++    log(__name__, '[omitted] Search string = [omitted]')
+     get_subtitles_list(searchstring, title, year, language_info2, language_info1, subtitles_list)
+     return subtitles_list, "", msg  # standard output
+ 
+@@ -222,9 +222,9 @@
+     regx = '<a href="/download/(.+?)"><button'
+     link = re.findall(regx, data, re.M | re.I | re.DOTALL)[0]
+     downloadlink = 'https://my-subs.co/download/' + link
+-    print(downloadlink)
++    print('[subssupport:download_subtitles] details omitted')
+     if downloadlink:
+-        log(__name__, "%s Downloadlink: %s " % (debug_pretext, downloadlink))
++        log(__name__, '[omitted] Downloadlink: [omitted]')
+         viewstate = 0
+         previouspage = 0
+         subtitleid = 0
+@@ -238,13 +238,13 @@
+             #version = 'User-Agent=Mozilla/5.0 (Windows NT 6.1; rv:109.0) Gecko/20100101 Firefox/115.0'
+         #my_urlopener = MyOpener()
+         #my_urlopener.addheader('Referer', url)
+-        log(__name__, "%s Fetching subtitles using url '%s' with referer header and post parameters '%s'" % (debug_pretext, downloadlink, postparams))
++        log(__name__, "[omitted] Fetching subtitles using url '[omitted]' with referer header and post parameters '[omitted]'")
+         #response = my_urlopener.open(downloadlink, postparams) response.
+         response = s.get(downloadlink, headers=HDS, params=postparams, verify=False, allow_redirects=False)
+-        print(response.content)
++        print('[subssupport:download_subtitles] details omitted')
+         local_tmp_file = zip_subs
+         try:
+-            log(__name__, "%s Saving subtitles to '%s'" % (debug_pretext, local_tmp_file))
++            log(__name__, "[omitted] Saving subtitles to '[omitted]'")
+             if not os.path.exists(tmp_sub_dir):
+                 os.makedirs(tmp_sub_dir)
+             local_file_handle = open(local_tmp_file, 'wb')
+@@ -269,12 +269,12 @@
+                     subs_file = local_tmp_file
+                     log(__name__, "Discovered a non-archive file")
+             myfile.close()
+-            log(__name__, "%s Saving to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Saving to [omitted]')
+         except:
+-            log(__name__, "%s Failed to save subtitle to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Failed to save subtitle to [omitted]')
+         if packed:
+             subs_file = typeid
+-        log(__name__, "%s Subtitles saved to '%s'" % (debug_pretext, local_tmp_file))
++        log(__name__, "[omitted] Subtitles saved to '[omitted]'")
+         return packed, language, subs_file  # standard output
+ 
+ 
+@@ -291,25 +291,25 @@
+     search_string = prepare_search_string(title)
+     url = getSearchTitle(title, search_string, year)
+     try:
+-        log(__name__, "%s Getting url: %s" % (debug_pretext, url))
++        log(__name__, '[omitted] Getting url: [omitted]')
+         content = get_url(url, referer=main_url)
+         content = content.replace('\n', '')
+     except:
+         pass
+-        log(__name__, "%s Failed to get url:%s" % (debug_pretext, url))
++        log(__name__, '[omitted] Failed to get url:[omitted]')
+         return
+     try:
+-        log(__name__, "%s Getting '%s' subs ..." % (debug_pretext, languageshort))
++        log(__name__, "[omitted] Getting '[omitted]' subs ...")
+         subtitles = re.compile('(<a rel="nofollow".+?title="' + dst + '"></span>.+?</span></div>)').findall(content)
+     except:
+-        log(__name__, "%s Failed to get subtitles" % (debug_pretext))
++        log(__name__, '[omitted] Failed to get subtitles')
+         return
+     for subtitle in subtitles:
+         try:
+             filename = re.compile('<a.+?<strong>(.+?)</strong>').findall(subtitle)[0]
+             filename = filename.strip()
+             id = re.compile('href="(.+?)"').findall(subtitle)[0]
+-            print(id)
++            print('[subssupport:get_subtitles_list] details omitted')
+             try:
+                 downloads = re.compile('<b>(.+?)</b>').findall(subtitle)[0]
+                 downloads = re.sub("\D", "", downloads)
+@@ -322,7 +322,7 @@
+                 pass
+ 
+             if not (downloads == 'Εργαστήρι Υποτίτλων' or downloads == 'subs4series'):
+-                log(__name__, "%s Subtitles found: %s (id = %s)" % (debug_pretext, filename, id))
++                log(__name__, '[omitted] Subtitles found: [omitted] (id = [omitted])')
+                 subtitles_list.append({'rating': str(rating), 'no_files': 1, 'filename': str(filename), 'id': id, 'sync': False, 'language_flag': languageshort, 'language_name': languagelong})
+ 
+         except:
+--- a/plugin/seekers/OpenSubtitles/os_utilities.py
++++ b/plugin/seekers/OpenSubtitles/os_utilities.py
+@@ -41,7 +41,6 @@
+             language += "," + languageTranslate(lang2, 0, 3)
+         if lang3 != lang1 and lang3 != lang2:
+             language += "," + languageTranslate(lang3, 0, 3)
+-        log(__name__, "Token:[%s]" % str(self.osdb_token))
+         try:
+             if (self.osdb_token):
+                 if hash_search:
+--- a/plugin/seekers/OpenSubtitles/service.py
++++ b/plugin/seekers/OpenSubtitles/service.py
+@@ -23,7 +23,7 @@
+             year = year
+             title = title
+         OS_search_string = title.replace(" ", "+")
+-    log(__name__, "Search String [ %s ]" % (OS_search_string,))
++    log(__name__, 'Search String [ [omitted] ]')
+ 
+     if set_temp:
+         hash_search = False
+@@ -40,10 +40,10 @@
+             hash_search = False
+ 
+     if file_size != "" and SubHash != "":
+-        log(__name__, "File Size [%s]" % file_size)
+-        log(__name__, "File Hash [%s]" % SubHash)
++        log(__name__, 'File Size [[omitted]]')
++        log(__name__, 'File Hash [[omitted]]')
+ 
+-    log(__name__, "Search by hash and name %s" % (os.path.basename(file_original_path),))
++    log(__name__, 'Search by hash and name [omitted]')
+     subtitles_list, msg = OSDBServer(user_agent).searchsubtitles(OS_search_string, lang1, lang2, lang3, hash_search, SubHash, file_size)
+ 
+     return subtitles_list, "", msg  # standard output
+--- a/plugin/seekers/Podnapisi/pn_utilities.py
++++ b/plugin/seekers/Podnapisi/pn_utilities.py
+@@ -48,7 +48,7 @@
+     try:
+         return hashFile(item["file_original_path"], item["rar"])[1]
+     except Exception as e:
+-        log(__name__, "[OpensubtitlesHash] error: %s" % str(e))
++        log(__name__, '[OpensubtitlesHash] error: [omitted]')
+         return "000000000000"
+ 
+ 
+@@ -130,7 +130,7 @@
+             self.pod_session = init['session']
+             auth = self.podserver.authenticate(self.pod_session, self.user, self.password)
+             if auth['status'] == 300:
+-                log(__name__, "Authenticate [%s]" % "InvalidCredentials")
++                log(__name__, 'Authenticate [[omitted]]')
+                 raise SubtitlesDownloadError(SubtitlesErrors.INVALID_CREDENTIALS_ERROR, "provided invalid credentials")
+                 self.connected = False
+             else:
+@@ -159,7 +159,7 @@
+                                  str(item['episode'])
+                                 )
+ 
+-        log(__scriptid__, "Search URL - %s" % (url))
++        log(__scriptid__, 'Search URL - [omitted]')
+ 
+         subtitles = self.fetch(url)
+ 
+@@ -193,7 +193,7 @@
+         return self.subtitles_list
+ 
+     def Download(self, params):
+-        print(params)
++        print('[subssupport:Download] details omitted')
+         subtitle_ids = []
+         if (settings_provider.getSetting("PNmatch") == 'true' and params["hash"] != "000000000000"):
+             self.Login()
+--- a/plugin/seekers/Podnapisi/service.py
++++ b/plugin/seekers/Podnapisi/service.py
+@@ -34,9 +34,9 @@
+     else:
+         item['OShash'] = OpensubtitlesHash(item)
+         item['SLhash'] = calculateSublightHash(item['file_original_path'])
+-        log(__scriptid__, "xbmc module OShash: %s, SLhash:%s" % (item['OShash'], item['SLhash']))
++        log(__scriptid__, 'xbmc module OShash: [omitted], SLhash:[omitted]')
+ 
+-    log(__scriptid__, "Search for [%s] by name" % (os.path.basename(item['file_original_path']),))
++    log(__scriptid__, 'Search for [[omitted]] by name')
+     subtitles_list = pn_server.SearchSubtitlesWeb(item)
+     return subtitles_list
+ 
+--- a/plugin/seekers/seeker.py
++++ b/plugin/seekers/seeker.py
+@@ -94,7 +94,7 @@
+         self.tmp_path = tmp_path
+         self.download_path = download_path
+         if settings_provider is not None:
+-            self.log.debug('using custom settings_provider - %s' % settings_provider)
++            self.log.debug('using custom settings_provider - [omitted]')
+             self.settings_provider = settings_provider
+         elif settings is not None:
+             self.log.debug('using default settings_provider with custom settings')
+@@ -121,8 +121,7 @@
+         raises SubtitlesSearchError
+         """
+         assert title is not None or filepath is not None or tvshow is not None, 'title or filepath needs to be provided'
+-        self.log.info("search -  title: %s, filepath: %s, langs: %s, season: %s, episode: %s, tvshow: %s, year: %s" % (
+-                    str(title), str(filepath), str(langs), str(season), str(episode), str(tvshow), str(year)))
++        self.log.info('search -  title: [omitted], filepath: [omitted], langs: [omitted], season: [omitted], episode: [omitted], tvshow: [omitted], year: [omitted]')
+         start_time = time.time()
+         if langs is None:
+             langs = []
+@@ -130,20 +129,20 @@
+         for l in langs:
+             if l not in self.supported_langs:
+                 valid_langs.remove(l)
+-                self.log.info('this language is not supported by this provider - "%s"!' % languageTranslate(l, 2, 0))
++                self.log.info('this language is not supported by this provider - "[omitted]"!')
+         try:
+             subtitles = self._search(title, filepath, valid_langs, season, episode, tvshow, year)
+         except socket.timeout as e:
+-            self.log.error("timeout error occured: %s" % (str(e)))
++            self.log.error('timeout error occured: [omitted]')
+             e = SubtitlesSearchError(SubtitlesErrors.TIMEOUT_ERROR, "timeout!")
+             e.provider = self.id
+             raise
+         except SubtitlesSearchError as e:
+-            self.log.error("search error occured: %s" % str(e))
++            self.log.error('search error occured: [omitted]')
+             e.provider = self.id
+             raise e
+         except Exception as e:
+-            self.log.error("unknown search error occured: %s" % str(e))
++            self.log.error('unknown search error occured: [omitted]')
+             err = SubtitlesSearchError(SubtitlesErrors.UNKNOWN_ERROR, str(e))
+             err.provider = self.id
+             err.wrapped_error = e
+@@ -179,23 +178,23 @@
+ 
+         raises SubtitlesDownloadError
+         """
+-        self.log.info("download - selected_subtitle: %s, path: %s" % (toString(selected_subtitle['filename']), toString(path)))
++        self.log.info('download - selected_subtitle: [omitted], path: [omitted]')
+         try:
+             compressed, lang, filepath = self._download(subtitles, selected_subtitle, toString(path))
+         except SubtitlesDownloadError as e:
+-            self.log.error("download error occured: %s" % str(e))
++            self.log.error('download error occured: [omitted]')
+             e.provider = self.id
+             raise e
+         except Exception:
+             exc_value, exc_traceback = sys.exc_info()[1:]
+-            self.log.error("unknown download error occured: %s" % str(exc_value))
+-            self.log.error("traceback: \n%s" % "".join(traceback.format_tb(exc_traceback)))
++            self.log.error('unknown download error occured: [omitted]')
++            self.log.error('traceback: \n[omitted]')
+             err = SubtitlesDownloadError(SubtitlesErrors.UNKNOWN_ERROR, str(exc_value))
+             err.provider = self.id
+             err.wrapped_error = exc_value
+             raise err
+ 
+-        self.log.info("download finished, compressed: %s, lang: %s, filepath:%s" % (toString(compressed), toString(lang), toString(filepath)))
++        self.log.info('download finished, compressed: [omitted], lang: [omitted], filepath:[omitted]')
+         return compressed, lang, filepath
+ 
+     def _download(self, subtitles, selected_subtitle, path):
+--- a/plugin/seekers/SerialZone/service.py
++++ b/plugin/seekers/SerialZone/service.py
+@@ -32,13 +32,13 @@
+ # 		if (found_tv_show_id == -1):
+ # 			return [],"",""
+ 		tvshow_url = found_tv_shows[0]['url']
+-	log(__name__, "Selected show URL: " + tvshow_url)
++	log(__name__, 'Selected show URL:  [omitted]')
+ 
+ 	try:
+ 		file_size, file_hash = hashFile(file_original_path, rar)
+ 	except:
+ 		file_size, file_hash = -1, None
+-	log(__name__, "File size: " + str(file_size))
++	log(__name__, 'File size:  [omitted]')
+ 
+ 	found_season_subtitles = cli.list_show_subtitles(tvshow_url, season)
+ 
+@@ -57,7 +57,7 @@
+ 		if max_down_count < episode_subtitle['down_count']:
+ 			max_down_count = episode_subtitle['down_count']
+ 
+-	log(__name__, "Max download count: " + str(max_down_count))
++	log(__name__, 'Max download count:  [omitted]')
+ 
+ 	result_subtitles = []
+ 	for episode_subtitle in episode_subtitle_list['versions']:
+@@ -76,7 +76,7 @@
+ 			'language_name': lng_short2long(episode_subtitle['lang']),
+ 		})
+ 
+-	log(__name__, result_subtitles)
++	log(__name__, '[subssupport:search_subtitles] details omitted')
+ 
+ 	# Standard output -
+ 	# subtitles list
+@@ -90,13 +90,13 @@
+ 
+ 	selected_subtitles = subtitles_list[pos]
+ 
+-	log(__name__, selected_subtitles)
++	log(__name__, '[subssupport:download_subtitles] details omitted')
+ 
+ 	log(__name__, 'Downloading subtitle zip')
+ 	res = urllib.urlopen(selected_subtitles['link'])
+ 	subtitles_data = res.read()
+ 
+-	log(__name__, 'Saving to file %s' % zip_subs)
++	log(__name__, 'Saving to file [omitted]')
+ 	zip_file = open(zip_subs, 'wb')
+ 	zip_file.write(subtitles_data)
+ 	zip_file.close()
+--- a/plugin/seekers/Subdl/service.py
++++ b/plugin/seekers/Subdl/service.py
+@@ -120,7 +120,7 @@
+         searchstring = "%s S%#02dE%#02d" % (tvshow, int(season), int(episode))
+     else:
+         searchstring = title
+-    log(__name__, "%s Search string = %s" % (debug_pretext, searchstring))
++    log(__name__, '[omitted] Search string = [omitted]')
+     get_subtitles_list(searchstring, title, language_info2, language_info1, subtitles_list)
+     return subtitles_list, "", msg  # standard output
+ 
+@@ -133,7 +133,7 @@
+     downloadlink = 'https://dl.subdl.com/subtitle/%s' % (id)
+     #print(downloadlink)
+     if downloadlink:
+-        log(__name__, "%s Downloadlink: %s " % (debug_pretext, downloadlink))
++        log(__name__, '[omitted] Downloadlink: [omitted]')
+         viewstate = 0
+         previouspage = 0
+         subtitleid = 0
+@@ -145,13 +145,13 @@
+             #version = 'User-Agent=Mozilla/5.0 (Windows NT 6.1; rv:109.0) Gecko/20100101 Firefox/115.0'
+         #my_urlopener = MyOpener()
+         #my_urlopener.addheader('Referer', url)
+-        log(__name__, "%s Fetching subtitles using url '%s' with referer header '%s' and post parameters '%s'" % (debug_pretext, downloadlink, url, postparams))
++        log(__name__, "[omitted] Fetching subtitles using url '[omitted]' with referer header '[omitted]' and post parameters '[omitted]'")
+         #response = my_urlopener.open(downloadlink, postparams)
+         response = s.get(downloadlink, data=postparams, headers=HDR, verify=False, allow_redirects=True)
+         #print(response.content)
+         local_tmp_file = zip_subs
+         try:
+-            log(__name__, "%s Saving subtitles to '%s'" % (debug_pretext, local_tmp_file))
++            log(__name__, "[omitted] Saving subtitles to '[omitted]'")
+             if not os.path.exists(tmp_sub_dir):
+                 os.makedirs(tmp_sub_dir)
+             local_file_handle = open(local_tmp_file, 'wb')
+@@ -176,12 +176,12 @@
+                     subs_file = local_tmp_file
+                     log(__name__, "Discovered a non-archive file")
+             myfile.close()
+-            log(__name__, "%s Saving to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Saving to [omitted]')
+         except:
+-            log(__name__, "%s Failed to save subtitle to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Failed to save subtitle to [omitted]')
+         if packed:
+             subs_file = typeid
+-        log(__name__, "%s Subtitles saved to '%s'" % (debug_pretext, local_tmp_file))
++        log(__name__, "[omitted] Subtitles saved to '[omitted]'")
+         return packed, language, subs_file  # standard output
+ 
+ 
+@@ -190,7 +190,7 @@
+     url = '%s/search?query=%s' % (main_url, urllib.parse.quote_plus(searchstring))
+ 
+     try:
+-        log(__name__, "%s Getting url: %s" % (debug_pretext, url))
++        log(__name__, '[omitted] Getting url: [omitted]')
+         content = get_url(url, referer=main_url)
+         subtitles = re.compile('(href="/subtitle/.+?<span)').findall(content)
+         subtitles = " ".join(subtitles)
+@@ -199,11 +199,11 @@
+         #print(downloadlink)
+         link = '%s%s/%s' % (main_url, downloadlink, s)
+         content = get_url(link, referer=main_url)
+-        print(content)
++        print('[subssupport:get_subtitles_list] details omitted')
+         subtitles = re.compile('(language":"' + s + '".+?},)').findall(content)
+         #print(subtitles)
+     except:
+-        log(__name__, "%s Failed to get subtitles" % (debug_pretext))
++        log(__name__, '[omitted] Failed to get subtitles')
+         return
+     for subtitle in subtitles:
+         try:
+@@ -218,7 +218,7 @@
+                 pass
+ 
+             if not (filename == 'Εργαστήρι Υποτίτλων' or filename == 'subs4series'):
+-                log(__name__, "%s Subtitles found: %s (id = %s)" % (debug_pretext, filename, id))
++                log(__name__, '[omitted] Subtitles found: [omitted] (id = [omitted])')
+                 subtitles_list.append({'filename': filename, 'sync': False, 'id': id, 'language_flag': languageshort, 'language_name': languagelong})
+ 
+         except:
+--- a/plugin/seekers/Subdl/SubdlUtilities.py
++++ b/plugin/seekers/Subdl/SubdlUtilities.py
+@@ -99,12 +99,12 @@
+ def geturl(url1, headers=None, params=None):
+     try:
+         res = ses.get(url1, headers=headers, verify=False, timeout=5)
+-        print('res.status_code', res.status_code)
++        print('res.status_code')
+         if res.status_code == 200:
+             return six.ensure_str(res.content)
+         e = res.raise_for_status()
+-        print(('Download error', e))
++        print('Download error')
+         return ''
+     except requests.exceptions.RequestException as e:
+-        print(('Download error', str(e)))
++        print('Download error')
+         return ''
+--- a/plugin/seekers/Subscene/service.py
++++ b/plugin/seekers/Subscene/service.py
+@@ -63,12 +63,12 @@
+ 
+ 
+ def geturl(url):
+-    log(__name__, " Getting url: %s" % (url))
++    log(__name__, 'Getting url: [omitted]')
+     try:
+         response = urllib.request.urlopen(url)
+         content = response.read()
+     except:
+-        log(__name__, " Failed to get url:%s" % (url))
++        log(__name__, 'Failed to get url:[omitted]')
+         content = None
+     return (content)
+ 
+@@ -87,8 +87,8 @@
+             matches = re.findall(regx, block)
+             name = matches[0][1]
+             href = matches[0][0]
+-            print(("hrefxxx", href))
+-            print(("yearxx", year))
++            print('hrefxxx')
++            print('yearxx')
+             href = 'https://subscene.com' + href
+             if year and year == '':
+               if "/subtitles/" in href:
+@@ -98,7 +98,7 @@
+                   return href
+             if year and str(year) in name:
+                 if "/subtitles/" in href:
+-                   print(("href", href))
++                   print('href')
+                    return href
+ 
+         except:
+@@ -114,12 +114,12 @@
+         found_title = matches.group('title')
+         found_title = html.unescape(found_title)
+         #print(("found_title", found_title))
+-        log(__name__, "Found movie on search page: %s (%s)" % (found_title, matches.group('year')))
++        log(__name__, 'Found movie on search page: [omitted] ([omitted])')
+         if found_title.lower().find(title.lower()) > -1:
+             if matches.group('year') == year:
+-                log(__name__, "Matching movie found on search page: %s (%s)" % (found_title, matches.group('year')))
++                log(__name__, 'Matching movie found on search page: [omitted] ([omitted])')
+                 url_found = matches.group('link')
+-                print(url_found)
++                print('[subssupport:find_movie] details omitted')
+                 break
+     return url_found
+ 
+@@ -133,26 +133,24 @@
+     for matches in re.finditer(movie_season_pattern, content, re.IGNORECASE | re.DOTALL):
+         found_title = matches.group('title')
+         found_title = html.unescape(found_title)
+-        print(("found_title2", found_title))
+-        log(__name__, "Found tv show season on search page: %s" % found_title)
++        print('found_title2')
++        log(__name__, 'Found tv show season on search page: [omitted]')
+         s = difflib.SequenceMatcher(None, string.lower(found_title + ' ' + matches.group('year')), tvshow.lower())
+         all_tvshows.append(matches.groups() + (s.ratio() * int(matches.group('numsubtitles')),))
+         if found_title.lower().find(tvshow.lower() + " ") > -1:
+             if found_title.lower().find(season.lower()) > -1:
+-                log(__name__, "Matching tv show season found on search page: %s" % found_title)
++                log(__name__, 'Matching tv show season found on search page: [omitted]')
+                 possible_matches.append(matches.groups())
+ 
+     if len(possible_matches) > 0:
+         possible_matches = sorted(possible_matches, key=lambda x: -int(x[3]))
+         url_found = possible_matches[0][0]
+-        log(__name__, "Selecting matching tv show with most subtitles: %s (%s)" % (
+-            possible_matches[0][1], possible_matches[0][3]))
++        log(__name__, 'Selecting matching tv show with most subtitles: [omitted] ([omitted])')
+     else:
+         if len(all_tvshows) > 0:
+             all_tvshows = sorted(all_tvshows, key=lambda x: -int(x[4]))
+             url_found = all_tvshows[0][0]
+-            log(__name__, "Selecting tv show with highest fuzzy string score: %s (score: %s subtitles: %s)" % (
+-                all_tvshows[0][1], all_tvshows[0][4], all_tvshows[0][3]))
++            log(__name__, 'Selecting tv show with highest fuzzy string score: [omitted] (score: [omitted] subtitles: [omitted])')
+ 
+     return url_found
+ 
+@@ -170,25 +168,25 @@
+     subtitles = []
+     h = html_parser.HTMLParser()
+     allmatches = re.finditer(subtitle_pattern, content, re.IGNORECASE | re.DOTALL)
+-    print(('allmatches', allmatches))
++    print('allmatches')
+     i = 0
+     for matches in re.finditer(subtitle_pattern, content, re.IGNORECASE | re.DOTALL):
+-        print(matches)
++        print('[subssupport:getallsubs] details omitted')
+         #print((tuple(matches.groups())))
+         numfiles = 1
+         if matches.group('numfiles') != "":
+             numfiles = int(matches.group('numfiles'))
+-            print((tuple(matches.group('numfiles'))))
++            print('[subssupport:getallsubs] details omitted')
+         languagefound = matches.group('language')
+         language_info = get_language_info(languagefound)
+-        print(('language_info', language_info))
++        print('language_info')
+         if language_info and language_info['name'] in allowed_languages:
+             link = main_url + matches.group('link')
+-            print(('link', link))
++            print('link')
+             subtitle_name = matches.group('filename').strip()
+-            print(('subtitle_name', subtitle_name))
++            print('subtitle_name')
+             hearing_imp = (matches.group('hiclass') == "a40")
+-            print(('hearing_imp', hearing_imp))
++            print('hearing_imp')
+             rating = '0'
+             comment = ''
+             if matches.group('quality') == "bad-icon":
+@@ -199,7 +197,7 @@
+             commentmatch = re.search(comment_pattern, matches.group('rest'), re.IGNORECASE | re.DOTALL)
+             if commentmatch != None:
+                 comment = re.sub("[\r\n\t]+", " ", html.unescape(commentmatch.group('comment').strip()))
+-                print(('comment', comment))
++                print('comment')
+             sync = False
+             if filename != "" and filename.lower() == subtitle_name.lower():
+                 sync = True
+@@ -234,22 +232,22 @@
+     try:
+         title = title.strip()
+         search_string = prepare_search_string(title)
+-        print(("getSearchTitle", getSearchTitle))
++        print('getSearchTitle')
+         url = getSearchTitle(search_string, year)  # .replace("%2B","-")
+-        print(("true url", url))
++        print('true url')
+         content = s.get(url, headers=HDR, verify=False, allow_redirects=True).text
+         #print("true url", url)
+         #content = geturl(url)
+-        print(("title", title))
++        print('title')
+         #print("content", content)
+         if content != '':
+             _list = getallsubs(content, languages, filename)
+-            print(("_list", _list))
++            print('_list')
+             return _list
+         else:
+             return []
+     except Exception as error:
+-        print(("error", error))
++        print('error')
+ 
+ 
+ def search_tvshow(tvshow, season, episode, languages, filename):
+@@ -257,7 +255,7 @@
+     search_string = prepare_search_string(tvshow)
+     search_string += " - " + seasons[int(season)] + " Season"
+ 
+-    log(__name__, "Search tvshow = %s" % search_string)
++    log(__name__, 'Search tvshow = [omitted]')
+     url = main_url + "/subtitles/title?q=" + quote_plus(search_string) + '&r=true'
+     content, response_url = s.get(url, headers=HDR, verify=False, allow_redirects=True).text
+     if content is not None:
+@@ -282,8 +280,7 @@
+ 
+ 
+ def search_subtitles(file_original_path, title, tvshow, year, season, episode, set_temp, rar, lang1, lang2, lang3, stack):  # standard input
+-    log(__name__, "%s Search_subtitles = '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s'" %
+-         (debug_pretext, file_original_path, title, tvshow, year, season, episode, set_temp, rar, lang1, lang2, lang3, stack))
++    log(__name__, "[omitted] Search_subtitles = '[omitted]', '[omitted]', '[omitted]', '[omitted]', '[omitted]', '[omitted]', '[omitted]', '[omitted]', '[omitted]', '[omitted]', '[omitted]', '[omitted]'")
+     if lang1 == 'Farsi':
+         lang1 = 'Persian'
+     if lang2 == 'Farsi':
+@@ -311,7 +308,7 @@
+     match = re.compile(downloadlink_pattern).findall(content)
+     if match:
+         downloadlink = "http://subscene.com" + match[0]
+-        log(__name__, "%s Downloadlink: %s " % (debug_pretext, downloadlink))
++        log(__name__, '[omitted] Downloadlink: [omitted]')
+         viewstate = 0
+         previouspage = 0
+         subtitleid = 0
+@@ -323,12 +320,12 @@
+             #version = 'User-Agent=Mozilla/5.0 (Windows NT 6.1; rv:109.0) Gecko/20100101 Firefox/115.0'
+         #my_urlopener = MyOpener()
+         #my_urlopener.addheader('Referer', url)
+-        log(__name__, "%s Fetching subtitles using url '%s' with referer header '%s' and post parameters '%s'" % (debug_pretext, downloadlink, url, postparams))
++        log(__name__, "[omitted] Fetching subtitles using url '[omitted]' with referer header '[omitted]' and post parameters '[omitted]'")
+         #response = my_urlopener.open(downloadlink, postparams)
+         response = s.get(downloadlink, data=postparams, headers=HDR, verify=False, allow_redirects=True)
+         local_tmp_file = zip_subs
+         try:
+-            log(__name__, "%s Saving subtitles to '%s'" % (debug_pretext, local_tmp_file))
++            log(__name__, "[omitted] Saving subtitles to '[omitted]'")
+             if not os.path.exists(tmp_sub_dir):
+                 os.makedirs(tmp_sub_dir)
+             local_file_handle = open(local_tmp_file, 'wb')
+@@ -353,10 +350,10 @@
+                     subs_file = local_tmp_file
+                     log(__name__, "Discovered a non-archive file")
+             myfile.close()
+-            log(__name__, "%s Saving to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Saving to [omitted]')
+         except:
+-            log(__name__, "%s Failed to save subtitle to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Failed to save subtitle to [omitted]')
+         if packed:
+             subs_file = typeid
+-        log(__name__, "%s Subtitles saved to '%s'" % (debug_pretext, local_tmp_file))
++        log(__name__, "[omitted] Subtitles saved to '[omitted]'")
+         return packed, language, subs_file  # standard output
+--- a/plugin/seekers/Subscene/SubsceneUtilities.py
++++ b/plugin/seekers/Subscene/SubsceneUtilities.py
+@@ -99,12 +99,12 @@
+ def geturl(url1, headers=None, params=None):
+     try:
+         res = ses.get(url1, headers=headers, verify=False, timeout=5)
+-        print('res.status_code', res.status_code)
++        print('res.status_code')
+         if res.status_code == 200:
+             return six.ensure_str(res.content)
+         e = res.raise_for_status()
+-        print(('Download error', e))
++        print('Download error')
+         return ''
+     except requests.exceptions.RequestException as e:
+-        print(('Download error', str(e)))
++        print('Download error')
+         return ''
+--- a/plugin/seekers/Subsyts/service.py
++++ b/plugin/seekers/Subsyts/service.py
+@@ -87,8 +87,8 @@
+ def get_file2(downloadlink):
+     def __init__(self):
+         url = '%s%s' % (main_url2, downloadlink)
+-        print(url)
+-        log(__name__, 'Downloading file %s' % (url))
++        print('[subssupport:__init__] details omitted')
++        log(__name__, 'Downloading file [omitted]')
+         req = Request(url)
+         req = self.add_cookies_into_header(req)
+         response = urlopen(req)
+@@ -98,7 +98,7 @@
+                 log(__name__, "Storing PHPSessionID")
+                 self.cookies['PHPSESSID'] = phpsessid.group(1)
+         content = response.read()
+-        print(content)
++        print('[subssupport:__init__] details omitted')
+         log(__name__, 'Done')
+         response.close()
+         return content
+@@ -106,18 +106,18 @@
+ 
+ def find_movie(content, title, year):
+     d = content
+-    print(d)
++    print('[subssupport:find_movie] details omitted')
+     url_found = None
+     h = html_parser.HTMLParser()
+     for matches in re.finditer(movie_season_pattern, content, re.IGNORECASE | re.DOTALL):
+-        print((tuple(matches.groups())))
++        print('[subssupport:find_movie] details omitted')
+         found_title = matches.group('title')
+         found_title = html.unescape(found_title)
+-        print(("found_title", found_title))
+-        log(__name__, "Found movie on search page: %s (%s)" % (found_title, matches.group('year')))
++        print('found_title')
++        log(__name__, 'Found movie on search page: [omitted] ([omitted])')
+         if found_title.lower().find(title.lower()) > -1:
+             if matches.group('year') == year:
+-                log(__name__, "Matching movie found on search page: %s (%s)" % (found_title, matches.group('year')))
++                log(__name__, 'Matching movie found on search page: [omitted] ([omitted])')
+                 url_found = matches.group('link')
+                 break
+     return url_found
+@@ -179,7 +179,7 @@
+         searchstring = "%s S%#02dE%#02d" % (tvshow, int(season), int(episode))
+     else:
+         searchstring = title
+-    log(__name__, "%s Search string = %s" % (debug_pretext, searchstring))
++    log(__name__, '[omitted] Search string = [omitted]')
+     get_subtitles_list(searchstring, title, year, language_info2, language_info1, subtitles_list)
+     return subtitles_list, "", msg  # standard output
+ 
+@@ -190,7 +190,7 @@
+     id = subtitles_list[pos]["id"]
+     downloadlink = '%s%s.zip' % (main_url2, id)
+     if downloadlink:
+-        log(__name__, "%s Downloadlink: %s " % (debug_pretext, downloadlink))
++        log(__name__, '[omitted] Downloadlink: [omitted]')
+         viewstate = 0
+         previouspage = 0
+         subtitleid = 0
+@@ -204,15 +204,15 @@
+             #version = 'User-Agent=Mozilla/5.0 (Windows NT 6.1; rv:109.0) Gecko/20100101 Firefox/115.0'
+         #my_urlopener = MyOpener()
+         #my_urlopener.addheader('Referer', url)
+-        log(__name__, "%s Fetching subtitles using url '%s' with referer header and post parameters '%s'" % (debug_pretext, downloadlink, postparams))
++        log(__name__, "[omitted] Fetching subtitles using url '[omitted]' with referer header and post parameters '[omitted]'")
+         #response = my_urlopener.open(downloadlink, postparams)
+         response = s.get(downloadlink, headers=HDT, params=postparams, verify=False, allow_redirects=True)
+         #r = requests.get(downloadlink, stream=True)
+-        print(response.content)
++        print('[subssupport:download_subtitles] details omitted')
+         #s = response.decode('latin1')
+         local_tmp_file = zip_subs
+         try:
+-            log(__name__, "%s Saving subtitles to '%s'" % (debug_pretext, local_tmp_file))
++            log(__name__, "[omitted] Saving subtitles to '[omitted]'")
+             if not os.path.exists(tmp_sub_dir):
+                 os.makedirs(tmp_sub_dir)
+ 
+@@ -239,12 +239,12 @@
+                     subs_file = local_tmp_file
+                     log(__name__, "Discovered a non-archive file")
+             myfile.close()
+-            log(__name__, "%s Saving to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Saving to [omitted]')
+         except:
+-            log(__name__, "%s Failed to save subtitle to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Failed to save subtitle to [omitted]')
+         if packed:
+             subs_file = typeid
+-        log(__name__, "%s Subtitles saved to '%s'" % (debug_pretext, local_tmp_file))
++        log(__name__, "[omitted] Subtitles saved to '[omitted]'")
+         return packed, language, subs_file  # standard output
+ 
+ 
+@@ -256,17 +256,17 @@
+     #print(s)
+     #print(title)
+     url = '%s/search/%s' % (main_url, urllib.parse.quote_plus(searchstring))
+-    print(url)
++    print('[subssupport:get_subtitles_list] details omitted')
+     try:
+-        log(__name__, "%s Getting url: %s" % (debug_pretext, url))
++        log(__name__, '[omitted] Getting url: [omitted]')
+         content = get_url(url, referer=main_url)
+         #print(content)
+     except:
+         pass
+-        log(__name__, "%s Failed to get url:%s" % (debug_pretext, url))
++        log(__name__, '[omitted] Failed to get url:[omitted]')
+         return
+     try:
+-        log(__name__, "%s Getting '%s' subs ..." % (debug_pretext, languageshort))
++        log(__name__, "[omitted] Getting '[omitted]' subs ...")
+         #print(data)
+         subtitles = re.compile('(<a href="/movie-imdb/.+?</h3>)').findall(content)
+         #print(subtitles)
+@@ -281,7 +281,7 @@
+         subtitles = re.compile('(<span class="sub-lang">' + s + '</span>.+?download</a>)').findall(content)
+         #print(subtitles)
+     except:
+-        log(__name__, "%s Failed to get subtitles" % (debug_pretext))
++        log(__name__, '[omitted] Failed to get subtitles')
+         return
+     for subtitle in subtitles:
+         try:
+@@ -292,7 +292,7 @@
+             #print(id)
+             try:
+                 downloads = re.compile('<a href="(.+?)">.+?<span').findall(subtitle)[0]
+-                print(downloads)
++                print('[subssupport:get_subtitles_list] details omitted')
+                 downloads = re.sub("\D", "", downloads)
+             except:
+                 pass
+@@ -304,7 +304,7 @@
+                 pass
+ 
+             if not (downloads == 'Εργαστήρι Υποτίτλων' or downloads == 'subs4series'):
+-                log(__name__, "%s Subtitles found: %s (id = %s)" % (debug_pretext, filename, id))
++                log(__name__, '[omitted] Subtitles found: [omitted] (id = [omitted])')
+                 subtitles_list.append({'rating': str(rating), 'no_files': 1, 'filename': str(filename), 'id': id, 'sync': False, 'language_flag': languageshort, 'language_name': languagelong})
+ 
+         except:
+--- a/plugin/seekers/Subsyts/SubsytsUtilities.py
++++ b/plugin/seekers/Subsyts/SubsytsUtilities.py
+@@ -99,12 +99,12 @@
+ def geturl(url1, headers=None, params=None):
+     try:
+         res = ses.get(url1, headers=headers, verify=False, timeout=5)
+-        print('res.status_code', res.status_code)
++        print('res.status_code')
+         if res.status_code == 200:
+             return six.ensure_str(res.content)
+         e = res.raise_for_status()
+-        print(('Download error', e))
++        print('Download error')
+         return ''
+     except requests.exceptions.RequestException as e:
+-        print(('Download error', str(e)))
++        print('Download error')
+         return ''
+--- a/plugin/seekers/Subtitlecat/service.py
++++ b/plugin/seekers/Subtitlecat/service.py
+@@ -133,7 +133,7 @@
+         searchstring = "%s S%#02dE%#02d" % (tvshow, int(season), int(episode))
+     else:
+         searchstring = title
+-    log(__name__, "%s Search string = %s" % (debug_pretext, searchstring))
++    log(__name__, '[omitted] Search string = [omitted]')
+     get_subtitles_list(searchstring, language_info2, language_info1, subtitles_list)
+     return subtitles_list, "", msg  # standard output
+ 
+@@ -142,7 +142,7 @@
+     language = subtitles_list[pos]["language_name"]
+     lang = subtitles_list[pos]["language_flag"]
+     filename = subtitles_list[pos]["filename"]
+-    print(filename)
++    print('[subssupport:download_subtitles] details omitted')
+     id = subtitles_list[pos]["id"]
+     url = 'https://www.subtitlecat.com/%s' % (id)
+     content = s.get(url, headers=HDR, verify=False, allow_redirects=True).text
+@@ -151,19 +151,19 @@
+     match = re.compile(downloadlink_pattern).findall(content)
+     if match:
+         downloadlink = "https://www.subtitlecat.com" + match[0]
+-        print(downloadlink)
+-        log(__name__, "%s Downloadlink: %s " % (debug_pretext, downloadlink))
++        print('[subssupport:download_subtitles] details omitted')
++        log(__name__, '[omitted] Downloadlink: [omitted]')
+         viewstate = 0
+         previouspage = 0
+         subtitleid = 0
+         typeid = "zip"
+         filmid = 0
+         postparams = urllib3.request.urlencode({'__EVENTTARGET': 's$lc$bcr$downloadLink', '__EVENTARGUMENT': '', '__VIEWSTATE': viewstate, '__PREVIOUSPAGE': previouspage, 'subtitleId': subtitleid, 'typeId': typeid, 'filmId': filmid})
+-        log(__name__, "%s Fetching subtitles using url '%s' with referer header '%s' and post parameters '%s'" % (debug_pretext, downloadlink, url, postparams))
++        log(__name__, "[omitted] Fetching subtitles using url '[omitted]' with referer header '[omitted]' and post parameters '[omitted]'")
+         response = s.get(downloadlink, data=postparams, headers=HDR, verify=False, allow_redirects=True)
+         local_tmp_file = zip_subs
+         try:
+-            log(__name__, "%s Saving subtitles to '%s'" % (debug_pretext, local_tmp_file))
++            log(__name__, "[omitted] Saving subtitles to '[omitted]'")
+             if not os.path.exists(tmp_sub_dir):
+                 os.makedirs(tmp_sub_dir)
+             local_file_handle = open(local_tmp_file, 'wb')
+@@ -188,12 +188,12 @@
+                     subs_file = local_tmp_file
+                     log(__name__, "Discovered a non-archive file")
+             myfile.close()
+-            log(__name__, "%s Saving to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Saving to [omitted]')
+         except:
+-            log(__name__, "%s Failed to save subtitle to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Failed to save subtitle to [omitted]')
+         if packed:
+             subs_file = typeid
+-        log(__name__, "%s Subtitles saved to '%s'" % (debug_pretext, local_tmp_file))
++        log(__name__, "[omitted] Subtitles saved to '[omitted]'")
+         return packed, language, subs_file  # standard output
+ 
+ 
+@@ -201,44 +201,44 @@
+     url = '%s/index.php?search=%s' % (main_url, urllib.parse.quote_plus(searchstring))
+ 
+     try:
+-        log(__name__, "%s Getting url: %s" % (debug_pretext, url))
++        log(__name__, '[omitted] Getting url: [omitted]')
+         content = get_url(url, referer=main_url)
+-        print(content)
++        print('[subssupport:get_subtitles_list] details omitted')
+     except:
+         pass
+-        log(__name__, "%s Failed to get url:%s" % (debug_pretext, url))
++        log(__name__, '[omitted] Failed to get url:[omitted]')
+         return
+     try:
+-        log(__name__, "%s Getting '%s' subs ..." % (debug_pretext, languageshort))
++        log(__name__, "[omitted] Getting '[omitted]' subs ...")
+         subtitles = re.compile('(<td><a.+?</tr>)').findall(content)
+-        print(subtitles)
++        print('[subssupport:get_subtitles_list] details omitted')
+ 
+     except:
+-        log(__name__, "%s Failed to get subtitles" % (debug_pretext))
++        log(__name__, '[omitted] Failed to get subtitles')
+         return
+     for subtitle in subtitles:
+         try:
+             filename = re.compile('<td><a.+?">(.+?)</a>').findall(subtitle)[0]
+             filename = filename.strip()
+-            print(filename)
++            print('[subssupport:get_subtitles_list] details omitted')
+             id = re.compile('href="(.+?)"').findall(subtitle)[0]
+             #print(id)
+ 
+             try:
+                 downloads = re.compile(';</td><td>(.+?) downloads</td><td>').findall(subtitle)[0]
+-                print(downloads)
++                print('[subssupport:get_subtitles_list] details omitted')
+                 downloads = re.sub("\D", "", downloads)
+             except:
+                 pass
+             try:
+                 rating = get_rating(downloads)
+-                print(rating)
++                print('[subssupport:get_subtitles_list] details omitted')
+             except:
+                 rating = 0
+                 pass
+ 
+             if not (downloads == 'Εργαστήρι Υποτίτλων' or downloads == 'subs4series'):
+-                log(__name__, "%s Subtitles found: %s (id = %s)" % (debug_pretext, filename, id))
++                log(__name__, '[omitted] Subtitles found: [omitted] (id = [omitted])')
+                 subtitles_list.append({'rating': str(rating), 'no_files': 1, 'filename': filename, 'sync': False, 'id': id, 'language_flag': languageshort, 'language_name': languagelong})
+ 
+         except:
+--- a/plugin/seekers/Subtitlecat/SubtitlecatUtilities.py
++++ b/plugin/seekers/Subtitlecat/SubtitlecatUtilities.py
+@@ -99,12 +99,12 @@
+ def geturl(url1, headers=None, params=None):
+     try:
+         res = ses.get(url1, headers=headers, verify=False, timeout=5)
+-        print('res.status_code', res.status_code)
++        print('res.status_code')
+         if res.status_code == 200:
+             return six.ensure_str(res.content)
+         e = res.raise_for_status()
+-        print(('Download error', e))
++        print('Download error')
+         return ''
+     except requests.exceptions.RequestException as e:
+-        print(('Download error', str(e)))
++        print('Download error')
+         return ''
+--- a/plugin/seekers/SubtitlesGR/service.py
++++ b/plugin/seekers/SubtitlesGR/service.py
+@@ -117,7 +117,7 @@
+         searchstring = "%s S%#02dE%#02d" % (tvshow, int(season), int(episode))
+     else:
+         searchstring = title
+-    log(__name__, "%s Search string = %s" % (debug_pretext, searchstring))
++    log(__name__, '[omitted] Search string = [omitted]')
+     get_subtitles_list(searchstring, "en", "Greek", subtitles_list)
+     return subtitles_list, "", msg  # standard output
+ 
+@@ -128,9 +128,9 @@
+     id = re.compile('(.+?.+?)/').findall(id)[-1]
+     downloadlink = 'http://www.greeksubtitles.info/getp.php?id=%s' % (id)
+     #id = 'http://www.findsubtitles.eu/getp.php?id=%s' % (id)
+-    print(downloadlink)
++    print('[subssupport:download_subtitles] details omitted')
+     if downloadlink:
+-        log(__name__, "%s Downloadlink: %s " % (debug_pretext, downloadlink))
++        log(__name__, '[omitted] Downloadlink: [omitted]')
+         viewstate = 0
+         previouspage = 0
+         subtitleid = 0
+@@ -142,13 +142,13 @@
+             #version = 'User-Agent=Mozilla/5.0 (Windows NT 6.1; rv:109.0) Gecko/20100101 Firefox/115.0'
+         #my_urlopener = MyOpener()
+         #my_urlopener.addheader('Referer', url)
+-        log(__name__, "%s Fetching subtitles using url with referer header '%s' and post parameters '%s'" % (debug_pretext, downloadlink, postparams))
++        log(__name__, "[omitted] Fetching subtitles using url with referer header '[omitted]' and post parameters '[omitted]'")
+         #response = my_urlopener.open(downloadlink, postparams)
+         response = s.get(downloadlink, data=postparams, headers=HDR, verify=False, allow_redirects=True)
+-        print(response.content)
++        print('[subssupport:download_subtitles] details omitted')
+         local_tmp_file = zip_subs
+         try:
+-            log(__name__, "%s Saving subtitles to '%s'" % (debug_pretext, local_tmp_file))
++            log(__name__, "[omitted] Saving subtitles to '[omitted]'")
+             if not os.path.exists(tmp_sub_dir):
+                 os.makedirs(tmp_sub_dir)
+             local_file_handle = open(local_tmp_file, 'wb')
+@@ -173,30 +173,30 @@
+                     subs_file = local_tmp_file
+                     log(__name__, "Discovered a non-archive file")
+             myfile.close()
+-            log(__name__, "%s Saving to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Saving to [omitted]')
+         except:
+-            log(__name__, "%s Failed to save subtitle to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Failed to save subtitle to [omitted]')
+         if packed:
+             subs_file = typeid
+-        log(__name__, "%s Subtitles saved to '%s'" % (debug_pretext, local_tmp_file))
++        log(__name__, "[omitted] Subtitles saved to '[omitted]'")
+         return packed, language, subs_file  # standard output
+ 
+ 
+ def get_subtitles_list(searchstring, languageshort, languagelong, subtitles_list):
+     url = '%s/search.php?name=%s&sort=downloads+desc' % (main_url2, urllib.parse.quote_plus(searchstring))
+     try:
+-        log(__name__, "%s Getting url: %s" % (debug_pretext, url))
++        log(__name__, '[omitted] Getting url: [omitted]')
+         content = get_url(url, referer=main_url2)
+-        print(content)
++        print('[subssupport:get_subtitles_list] details omitted')
+     except:
+         pass
+-        log(__name__, "%s Failed to get url:%s" % (debug_pretext, url))
++        log(__name__, '[omitted] Failed to get url:[omitted]')
+         return
+     try:
+-        log(__name__, "%s Getting '%s' subs ..." % (debug_pretext, languageshort))
++        log(__name__, "[omitted] Getting '[omitted]' subs ...")
+         subtitles = re.compile('(<img src=.+?flags/el.gif.+?</td>)').findall(content)
+     except:
+-        log(__name__, "%s Failed to get subtitles" % (debug_pretext))
++        log(__name__, '[omitted] Failed to get subtitles')
+         return
+     for subtitle in subtitles:
+         try:
+@@ -224,7 +224,7 @@
+                 rating = 0
+                 pass
+             if not (uploader == 'Εργαστήρι Υποτίτλων' or uploader == 'subs4series'):
+-                log(__name__, "%s Subtitles found: %s (id = %s)" % (debug_pretext, filename, id))
++                log(__name__, '[omitted] Subtitles found: [omitted] (id = [omitted])')
+                 subtitles_list.append({'rating': str(rating), 'no_files': 1, 'filename': filename, 'sync': False, 'id': id, 'language_flag': 'flags/' + languageshort + '.gif', 'language_name': languagelong})
+         except:
+             pass
+--- a/plugin/seekers/Subtitlesmora/service.py
++++ b/plugin/seekers/Subtitlesmora/service.py
+@@ -116,7 +116,7 @@
+         searchstring = "%s S%#02dE%#02d" % (tvshow, int(season), int(episode))
+     else:
+         searchstring = title
+-    log(__name__, "%s Search string = %s" % (debug_pretext, searchstring))
++    log(__name__, '[omitted] Search string = [omitted]')
+     get_subtitles_list(title, searchstring, "ar", "Arabic", subtitles_list)
+     return subtitles_list, "", msg  # standard output
+ 
+@@ -127,9 +127,9 @@
+     #id = re.compile('(.+?.+?)/').findall(id)[-1]
+     downloadlink = 'https://archive.org/download/mora25r/%s' % (id)
+     #id = 'http://www.findsubtitles.eu/getp.php?id=%s' % (id)
+-    print(downloadlink)
++    print('[subssupport:download_subtitles] details omitted')
+     if downloadlink:
+-        log(__name__, "%s Downloadlink: %s " % (debug_pretext, downloadlink))
++        log(__name__, '[omitted] Downloadlink: [omitted]')
+         viewstate = 0
+         previouspage = 0
+         subtitleid = 0
+@@ -141,13 +141,13 @@
+             #version = 'User-Agent=Mozilla/5.0 (Windows NT 6.1; rv:109.0) Gecko/20100101 Firefox/115.0'
+         #my_urlopener = MyOpener()
+         #my_urlopener.addheader('Referer', url)
+-        log(__name__, "%s Fetching subtitles using url with referer header '%s' and post parameters '%s'" % (debug_pretext, downloadlink, postparams))
++        log(__name__, "[omitted] Fetching subtitles using url with referer header '[omitted]' and post parameters '[omitted]'")
+         #response = my_urlopener.open(downloadlink, postparams)
+         response = s.get(downloadlink, data=postparams, headers=HDR, verify=False, allow_redirects=True)
+-        print(response.content)
++        print('[subssupport:download_subtitles] details omitted')
+         local_tmp_file = zip_subs
+         try:
+-            log(__name__, "%s Saving subtitles to '%s'" % (debug_pretext, local_tmp_file))
++            log(__name__, "[omitted] Saving subtitles to '[omitted]'")
+             if not os.path.exists(tmp_sub_dir):
+                 os.makedirs(tmp_sub_dir)
+             local_file_handle = open(local_tmp_file, 'wb')
+@@ -172,12 +172,12 @@
+                     subs_file = local_tmp_file
+                     log(__name__, "Discovered a non-archive file")
+             myfile.close()
+-            log(__name__, "%s Saving to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Saving to [omitted]')
+         except:
+-            log(__name__, "%s Failed to save subtitle to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Failed to save subtitle to [omitted]')
+         if packed:
+             subs_file = typeid
+-        log(__name__, "%s Subtitles saved to '%s'" % (debug_pretext, local_tmp_file))
++        log(__name__, "[omitted] Subtitles saved to '[omitted]'")
+         return packed, language, subs_file  # standard output
+ 
+ 
+@@ -187,23 +187,23 @@
+     #url = 'https://archive.org/download/iptvworld-1/A/'  quote_plus(title)
+     d = quote_plus(title)
+     d = d.replace('+', '.')
+-    print('url', url)
+-    print('d', d)
+-    print('searchstring', searchstring)
++    print('url')
++    print('d')
++    print('searchstring')
+     try:
+-        log(__name__, "%s Getting url: %s" % (debug_pretext, url))
++        log(__name__, '[omitted] Getting url: [omitted]')
+         content = s.get(url, headers=HDR, verify=False, allow_redirects=True).text
+         #print(content)
+     except:
+         pass
+-        log(__name__, "%s Failed to get url:%s" % (debug_pretext, url))
++        log(__name__, '[omitted] Failed to get url:[omitted]')
+         return
+     try:
+-        log(__name__, "%s Getting '%s' subs ..." % (debug_pretext, languageshort))
++        log(__name__, "[omitted] Getting '[omitted]' subs ...")
+         subtitles = re.compile('(<td><a href.+?">' + d + '.+?</a></td>)').findall(content)
+         #print(subtitles)
+     except:
+-        log(__name__, "%s Failed to get subtitles" % (debug_pretext))
++        log(__name__, '[omitted] Failed to get subtitles')
+         return
+     for subtitle in subtitles:
+         try:
+@@ -213,7 +213,7 @@
+             id = re.compile('href="(.+?)"').findall(subtitle)[0]
+             #print(id)
+             if not (filename == 'Εργαστήρι Υποτίτλων' or filename == 'subs4series'):
+-                log(__name__, "%s Subtitles found: %s (id = %s)" % (debug_pretext, filename, id))
++                log(__name__, '[omitted] Subtitles found: [omitted] (id = [omitted])')
+                 subtitles_list.append({'no_files': 1, 'filename': filename, 'sync': False, 'id': id, 'language_flag': 'flags/' + languageshort + '.gif', 'language_name': languagelong})
+         except:
+             pass
+--- a/plugin/seekers/Subtitlist/service.py
++++ b/plugin/seekers/Subtitlist/service.py
+@@ -86,7 +86,7 @@
+     data = data.replace('\n', '')
+     blocks = re.compile('(<a href="/subtitles/.+?</a></p>)').findall(data)
+     #blocks = data.split('<div class="list list-row block"')
+-    print('blocks', blocks)
++    print('blocks')
+     blocks.pop(0)
+     list1 = []
+     for block in blocks:
+@@ -95,8 +95,8 @@
+             matches = re.findall(regx, block)
+             name = matches[0][1]
+             href = matches[0][0]
+-            print(("hrefxxx", href))
+-            print(("yearxx", year))
++            print('hrefxxx')
++            print('yearxx')
+             href = 'https://www.subtitlist.com' + href
+             if year and year == '':
+               if "/subtitles/" in href:
+@@ -106,7 +106,7 @@
+                   return href
+             if year and str(year) in name:
+                 if "/subtitles/" in href:
+-                   print(("href", href))
++                   print('href')
+                    return href
+ 
+         except:
+@@ -116,18 +116,18 @@
+ 
+ def find_movie(content, title, year):
+     d = content
+-    print(d)
++    print('[subssupport:find_movie] details omitted')
+     url_found = None
+     h = html_parser.HTMLParser()
+     for matches in re.finditer(movie_season_pattern, content, re.IGNORECASE | re.DOTALL):
+-        print((tuple(matches.groups())))
++        print('[subssupport:find_movie] details omitted')
+         found_title = matches.group('title')
+         found_title = html.unescape(found_title)
+-        print(("found_title", found_title))
+-        log(__name__, "Found movie on search page: %s (%s)" % (found_title, matches.group('year')))
++        print('found_title')
++        log(__name__, 'Found movie on search page: [omitted] ([omitted])')
+         if found_title.lower().find(title.lower()) > -1:
+             if matches.group('year') == year:
+-                log(__name__, "Matching movie found on search page: %s (%s)" % (found_title, matches.group('year')))
++                log(__name__, 'Matching movie found on search page: [omitted] ([omitted])')
+                 url_found = matches.group('link')
+                 break
+     return url_found
+@@ -176,7 +176,7 @@
+         searchstring = "%s S%#02dE%#02d" % (tvshow, int(season), int(episode))
+     else:
+         searchstring = title
+-    log(__name__, "%s Search string = %s" % (debug_pretext, searchstring))
++    log(__name__, '[omitted] Search string = [omitted]')
+     get_subtitles_list(searchstring, title, year, language_info2, language_info1, subtitles_list)
+     return subtitles_list, "", msg  # standard output
+ 
+@@ -191,10 +191,10 @@
+     #regx = '<a type="button" href="(.+?)" title'
+     regx = '<a.+?href="(.+?)" title'
+     downloadlink = re.findall(regx, content, re.M | re.I)[0]
+-    print('downloadlink', downloadlink)
++    print('downloadlink')
+     #downloadlink = 'https://my-subs.co/download/' + link
+     if downloadlink:
+-        log(__name__, "%s Downloadlink: %s " % (debug_pretext, downloadlink))
++        log(__name__, '[omitted] Downloadlink: [omitted]')
+         viewstate = 0
+         previouspage = 0
+         subtitleid = 0
+@@ -208,13 +208,13 @@
+             #version = 'User-Agent=Mozilla/5.0 (Windows NT 6.1; rv:109.0) Gecko/20100101 Firefox/115.0'
+         #my_urlopener = MyOpener()
+         #my_urlopener.addheader('Referer', url)
+-        log(__name__, "%s Fetching subtitles using url '%s' with referer header and post parameters '%s'" % (debug_pretext, downloadlink, postparams))
++        log(__name__, "[omitted] Fetching subtitles using url '[omitted]' with referer header and post parameters '[omitted]'")
+         #response = my_urlopener.open(downloadlink, postparams) response.
+         response = s.get(downloadlink, headers=HDR, params=postparams, verify=False, allow_redirects=True)
+-        print(response.content)
++        print('[subssupport:download_subtitles] details omitted')
+         local_tmp_file = zip_subs
+         try:
+-            log(__name__, "%s Saving subtitles to '%s'" % (debug_pretext, local_tmp_file))
++            log(__name__, "[omitted] Saving subtitles to '[omitted]'")
+             if not os.path.exists(tmp_sub_dir):
+                 os.makedirs(tmp_sub_dir)
+             local_file_handle = open(local_tmp_file, 'wb')
+@@ -239,12 +239,12 @@
+                     subs_file = local_tmp_file
+                     log(__name__, "Discovered a non-archive file")
+             myfile.close()
+-            log(__name__, "%s Saving to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Saving to [omitted]')
+         except:
+-            log(__name__, "%s Failed to save subtitle to %s" % (debug_pretext, local_tmp_file))
++            log(__name__, '[omitted] Failed to save subtitle to [omitted]')
+         if packed:
+             subs_file = typeid
+-        log(__name__, "%s Subtitles saved to '%s'" % (debug_pretext, local_tmp_file))
++        log(__name__, "[omitted] Subtitles saved to '[omitted]'")
+         return packed, language, subs_file  # standard output
+ 
+ 
+@@ -261,17 +261,17 @@
+     search_string = prepare_search_string(title)
+     #url = getSearchTitle(title, search_string, year)
+     url = getSearchTitle(search_string, year).replace("%2B", "-")
+-    print('url', url)
++    print('url')
+     try:
+-        log(__name__, "%s Getting url: %s" % (debug_pretext, url))
++        log(__name__, '[omitted] Getting url: [omitted]')
+         content = get_url(url, referer=main_url)
+         #print('content', content)
+     except:
+         pass
+-        log(__name__, "%s Failed to get url:%s" % (debug_pretext, url))
++        log(__name__, '[omitted] Failed to get url:[omitted]')
+         return
+     try:
+-        log(__name__, "%s Getting '%s' subs ..." % (debug_pretext, languageshort))
++        log(__name__, "[omitted] Getting '[omitted]' subs ...")
+         #Language Filter
+         regx = '<a.+?href="(.+?)">' + dst + '</a>'
+         Langfx = re.findall(regx, content, re.M | re.I)[0]
+@@ -280,7 +280,7 @@
+         content = content.replace('\n', '')
+         subtitles = re.compile('(<a href="/subtitles/.+?</a>)').findall(content)
+     except:
+-        log(__name__, "%s Failed to get subtitles" % (debug_pretext))
++        log(__name__, '[omitted] Failed to get subtitles')
+         return
+     for subtitle in subtitles:
+         try:
+@@ -300,7 +300,7 @@
+                 pass
+ 
+             if not (downloads == 'Εργαστήρι Υποτίτλων' or downloads == 'subs4series'):
+-                log(__name__, "%s Subtitles found: %s (id = %s)" % (debug_pretext, filename, id))
++                log(__name__, '[omitted] Subtitles found: [omitted] (id = [omitted])')
+                 subtitles_list.append({'rating': str(rating), 'no_files': 1, 'filename': str(filename), 'id': id, 'sync': False, 'language_flag': languageshort, 'language_name': languagelong})
+ 
+         except:
+--- a/plugin/seekers/Subtitlist/SubtitlistUtilities.py
++++ b/plugin/seekers/Subtitlist/SubtitlistUtilities.py
+@@ -99,12 +99,12 @@
+ def geturl(url1, headers=None, params=None):
+     try:
+         res = ses.get(url1, headers=headers, verify=False, timeout=5)
+-        print('res.status_code', res.status_code)
++        print('res.status_code')
+         if res.status_code == 200:
+             return six.ensure_str(res.content)
+         e = res.raise_for_status()
+-        print(('Download error', e))
++        print('Download error')
+         return ''
+     except requests.exceptions.RequestException as e:
+-        print(('Download error', str(e)))
++        print('Download error')
+         return ''
+--- a/plugin/seekers/Titlovi/service.py
++++ b/plugin/seekers/Titlovi/service.py
+@@ -23,7 +23,7 @@
+     url_base = "http://en.titlovi.com/downloads/default.ashx?type=1&mediaid=%s"
+     params = subtitles_list[pos]
+     url = url_base % params["ID"]
+-    log(__name__, 'link: %s' % url)
++    log(__name__, 'link: [omitted]')
+     language_name = params["language_name"]
+ 
+     if url != None:
+--- a/plugin/seekers/Titlovi/ti_utilities.py
++++ b/plugin/seekers/Titlovi/ti_utilities.py
+@@ -79,7 +79,7 @@
+ 
+             if lang1 in supported_languages:
+                 url = search_url_base % lang1
+-                log(__name__, "%s - Language %i" % (url, i))
++                log(__name__, '[omitted] - Language [omitted]')
+                 temp_subs = self.fetch(url)
+                 if temp_subs:
+                     if subtitles:
+@@ -87,11 +87,11 @@
+                     else:
+                         subtitles = temp_subs
+             else:
+-                log(__name__, "Unsupported lang: %s" % lang1)
++                log(__name__, 'Unsupported lang: [omitted]')
+         try:
+             if subtitles:
+                 url_base = "http://en.titlovi.com/downloads/default.ashx?type=1&mediaid=%s"
+-                log(__name__, "Found subs: %s" % len(subtitles))
++                log(__name__, 'Found subs: [omitted]')
+                 for subtitle in subtitles:
+                     subtitle_id = 0
+                     rating = 0
+--- a/plugin/seekers/Titulky/service.py
++++ b/plugin/seekers/Titulky/service.py
+@@ -59,7 +59,7 @@
+                                           "Login to Titulky.com failed. Check your username/password at the addon configuration")
+             return True, subtitles_list[pos]['language_name'], ""
+         log(__name__, 'Login successfull')
+-    log(__name__, 'Get page with subtitle (id=%s)' % (subtitle_id))
++    log(__name__, 'Get page with subtitle (id=[omitted])')
+ 
+     content = client.get_subtitle_page(subtitle_id)
+     control_img = client.get_control_image(content)
+@@ -86,10 +86,10 @@
+         #s.headers.update({'downkod': code})
+         content = client.get_subtitle_page2(content, code, subtitle_id)
+         control_img2 = client.get_control_image(content)
+-        print(code)
++        print('[subssupport:download_subtitles] details omitted')
+         if solution == None:
+         #if solution:
+-            log(__name__, 'Solution provided: %s' % solution)
++            log(__name__, 'Solution provided: [omitted]')
+             #content = client.get_subtitle_page2(content,solution,subtitle_id)
+             #control_img2 = client.get_control_image(content)
+             if not control_img2 == None:
+@@ -123,7 +123,7 @@
+ 
+     log(__name__, 'Downloading subtitle zip')
+     data = client.get_file2(link)
+-    log(__name__, 'Saving to file %s' % zip_subs)
++    log(__name__, 'Saving to file [omitted]')
+     zip_file = open(zip_subs, 'wb')
+     zip_file.write(data)
+     zip_file.close()
+@@ -178,7 +178,6 @@
+             req = urllib.request.Request(self.server_url + '/index.php')
+             with urllib.request.urlopen(req, data=data) as f:
+                 response = f.read().decode('utf-8')
+-                print(response)
+             #request = Request(self.server_url + '/index.php', login_postdata)
+             #response = urlopen(request)
+             log(__name__, 'Got response')
+@@ -200,7 +199,7 @@
+         title = title.strip()
+         session_id = "0"
+         url = self.server_url + '/index.php?' + urllib3.request.urlencode({'Fulltext': title, 'FindUser': ''})
+-        print(("url", url))
++        print('url')
+         if not (tvshow == None or tvshow == ''):
+             title2 = tvshow + ' ' + get_episode_season(episode, season)
+             url = self.server_url + '/index.php?' + urllib3.request.urlencode({'Fulltext': title2, 'FindUser': ''})
+@@ -209,7 +208,7 @@
+             file_size = '%.2f' % (float(size) / (1024 * 1024))
+         except:
+             file_size = '-1'
+-        log(__name__, 'Opening %s' % (url))
++        log(__name__, 'Opening [omitted]')
+         #response = urlopen(req)
+         #content = response.read().decode('utf-8')
+         #response.close()
+@@ -238,7 +237,7 @@
+                 item['numberOfDiscs'] = re.search('((.+?)</td>){6}[^>]+>(?P<data>[^<]+)', row.group(1), re.IGNORECASE | re.DOTALL).group('data')
+                 #item['size'] = re.search('((.+?)</td>){7}[^>]+>(?P<data>[\d\.]+)', row.group(1), re.IGNORECASE | re.DOTALL).group('data')
+             except:
+-                log(__name__, 'Exception when parsing subtitle, all I got is  %s' % str(item))
++                log(__name__, 'Exception when parsing subtitle, all I got is  [omitted]')
+                 continue
+             if item['sync'] == '':  # if no sync info is found, just use title instead of None
+                 item['filename'] = item['title']
+@@ -267,7 +266,7 @@
+ 
+             if year:
+                 if not item['year'] == year:
+-                 log(__name__, 'year does not match, ignoring %s' % str(item))
++                 log(__name__, 'year does not match, ignoring [omitted]')
+                  continue
+             lang = lang_titulky2xbmclang(item['lang'])
+ 
+@@ -279,7 +278,7 @@
+                 subtitles_list.append(item)
+ 
+             else:
+-                log(__name__, 'language does not match, ignoring %s' % str(item))
++                log(__name__, 'language does not match, ignoring [omitted]')
+         # computing ratings is based on downloads
+         for subtitle in subtitles_list:
+             subtitle['rating'] = str((int(subtitle['downloads']) * 10 / max_downloads))
+@@ -304,7 +303,7 @@
+ 
+     def get_file(self, link):
+         url = self.server_url + link
+-        log(__name__, 'Downloading file %s' % (url))
++        log(__name__, 'Downloading file [omitted]')
+         req = Request(url)
+         req = self.add_cookies_into_header(req)
+         response = urlopen(req)
+@@ -320,7 +319,7 @@
+ 
+     def get_file2(self, link):
+         url = self.server_url + link
+-        log(__name__, 'Downloading file %s' % (url))
++        log(__name__, 'Downloading file [omitted]')
+         req = Request(url)
+         req = self.add_cookies_into_header(req)
+         response = urlopen(req)
+@@ -340,7 +339,7 @@
+         data = urllib.parse.urlencode(post_data).encode("utf-8")
+         req = request.Request(url, data)
+         req = self.add_cookies_into_header(req)
+-        log(__name__, 'Opening %s POST:%s' % (url, str(post_data)))
++        log(__name__, 'Opening [omitted] POST:[omitted]')
+         response = request.urlopen(req)
+         content = response.read().decode('utf-8')
+         #print(content)
+@@ -351,7 +350,7 @@
+     def get_subtitle_page(self, id):
+         url = self.server_url + '/idown.php?' + urlencode({'R': timestamp, 'titulky': id, 'zip': 'z', 'histstamp': '', 'T': '2.01-%s' % timestamp})
+         #print(url)
+-        log(__name__, 'Opening %s' % (url))
++        log(__name__, 'Opening [omitted]')
+         req = Request(url)
+         req = self.add_cookies_into_header(req)
+         response = urlopen(req)
+--- a/plugin/seekers/utilities.py
++++ b/plugin/seekers/utilities.py
+@@ -191,7 +191,7 @@
+     for regex in REGEX_EXPRESSIONS:
+         response_file = re.findall(regex, file)
+         if len(response_file) > 0:
+-            log(__name__, "Regex File Se: %s, Ep: %s," % (str(response_file[0][0]), str(response_file[0][1]),))
++            log(__name__, 'Regex File Se: [omitted], Ep: [omitted],')
+             tvshow = 1
+             if not compare:
+                 title = re.split(regex, file)[0]
+@@ -363,7 +363,7 @@
+ 
+ 
+ def detectSearchParams(title):
+-    print('[detectSearchParams] detecting parameters for - title: %s' % title)
++    print('[detectSearchParams] detecting parameters for - title: [omitted]')
+     season = episode = tvshow = ""
+     titlemovie, year = regex_movie(title)
+     if titlemovie:
+@@ -384,7 +384,7 @@
+                 tvshow = ""
+         else:
+             year = ""
+-    print('[detectSearchParams] detected -  title: %s, year: %s, tvshow: %s, season: %s, episode: %s' % (title, year, tvshow, season, episode))
++    print('[detectSearchParams] detected -  title: [omitted], year: [omitted], tvshow: [omitted], season: [omitted], episode: [omitted]')
+     return title, year, tvshow, season, episode
+ 
+ 
+--- a/plugin/seekers/xbmc_subtitles.py
++++ b/plugin/seekers/xbmc_subtitles.py
+@@ -63,7 +63,7 @@
+             lang1 = languageTranslate(langs[0], 2, 0)
+             lang2 = languageTranslate(langs[1], 2, 0)
+             lang3 = languageTranslate(langs[2], 2, 0)
+-        self.log.info('using langs %s %s %s' % (toString(lang1), toString(lang2), toString(lang3)))
++        self.log.info('using langs [omitted] [omitted] [omitted]')
+         self.module.settings_provider = self.settings_provider
+         # Standard output -
+         # subtitles list
+@@ -572,7 +572,7 @@
+             try:
+                 return XBMCSubtitlesAdapter._search(self, title, filepath, lang, season, episode, tvshow, year)
+             except xmlrpc_client.Client.ProtocolError as e:
+-                self.log.error(e.errcode)
++                self.log.error('[subssupport:_search] details omitted')
+                 if i == (tries - 1):
+                     raise
+                 if e.errcode == 503:
+--- a/plugin/subtitles.py
++++ b/plugin/subtitles.py
+@@ -68,7 +68,7 @@
+ from .process import SubsLoader, DecodeError, ParseError, ParserNotFoundError, \
+     LoadError
+ from .searchsubs import Messages
+-from .seek import SubsSeeker, SubtitlesDownloadError, SubtitlesErrors
++from .seek import SubsSeeker, SubtitlesDownloadError, SubtitlesErrors, SUBTITLES_SEEKERS, hdsProviderDefaults
+ from .seekers.utilities import detectSearchParams, languageTranslate
+ from skin import parseColor, parsePosition, parseFont
+ from .utils import toString, SimpleLogger, toUnicode
+@@ -107,7 +107,7 @@
+             text = text % args[0]
+         else:
+             text = text % (args)
+-        print("[SubsSupport]", toString('utf-8'))
++        print('[SubsSupport]')
+ 
+ 
+ # set the name of plugin in which this library belongs
+@@ -148,54 +148,31 @@
+ 
+ def getDefaultFont(fontType):
+     ubuntu = None
+-    openpli = None
++    subtitle_font = None
+     for f in getFonts():
+         if fontType == "regular":
+             if f == "Subs":
+-                openpli = f
++                subtitle_font = f
+             elif f == "Ubuntu-M":
+                 ubuntu = f
+         elif fontType == "italic":
+             if f == "Subsi":
+-                openpli = f
++                subtitle_font = f
+             elif f == "Ubuntu-MI":
+                 ubuntu = f
+         elif fontType == "bold":
+             if f == "Subsb":
+-                openpli = f
++                subtitle_font = f
+             elif f == "Ubuntu-B":
+                 ubuntu = f
+     if ubuntu:
+         return ubuntu
+-    if openpli:
+-        return openpli
++    if subtitle_font:
++        return subtitle_font
+     return "Regular"
+ 
+ 
+ def getEmbeddedFontSizeCfg(defaultFontSizeCfg):
+-    CONFIG_SUBTITLES_OPENPLI = "subtitles"
+-    CONFIG_FONTSIZE_OPENPLI = "subtitle_fontsize"
+-    CONFIG_SUBTITLES_VTI = "subtitle"
+-    CONFIG_FONTSIZE_VTI = "subtitlefontsize"
+-
+-    try:
+-        subtitles_pli_cfg = getattr(config, CONFIG_SUBTITLES_OPENPLI)
+-    except KeyError:
+-        subtitles_pli_cfg = None
+-    if subtitles_pli_cfg is not None:
+-        try:
+-            return getattr(subtitles_pli_cfg, CONFIG_FONTSIZE_OPENPLI)
+-        except KeyError:
+-            pass
+-    try:
+-        subtitles_vti_cfg = getattr(config, CONFIG_SUBTITLES_VTI)
+-    except KeyError:
+-        subtitles_vti_cfg = None
+-    if subtitles_vti_cfg is not None:
+-        try:
+-            return getattr(subtitles_vti_cfg, CONFIG_FONTSIZE_VTI)
+-        except KeyError:
+-            pass
+     return defaultFontSizeCfg
+ 
+ 
+@@ -219,7 +196,7 @@
+ colorChoiceList.append(("00ffff", _("blue")))
+ colorChoiceList.append(("000000", _("black")))
+ COLORFILE = os.path.join(os.path.dirname(__file__), 'colors.txt')
+-print('[SubsSupport] looking for custom colors in', COLORFILE)
++print('[SubsSupport] looking for custom colors in')
+ try:
+     with open(COLORFILE, 'r') as f:
+         for line in f:
+@@ -227,10 +204,10 @@
+             if color is not None:
+                 alias = color.group(1)
+                 hex_color = color.group(2)
+-                print('[SubsSupport] adding custom color', alias)
++                print('[SubsSupport] adding custom color')
+                 colorChoiceList.append((hex_color, alias))
+ except IOError as e:
+-    print('[SubsSupport] error while loading custom colors', str(e))
++    print('[SubsSupport] error while loading custom colors')
+ 
+ alphaChoiceList = [("00", _("opaque"))]
+ alphaChoiceList.extend([("%02x" % val, "%d %%" % (int(percent * 100 / float(32)))) for percent, val in enumerate(range(0, 256, 8)) if val != 0])
+@@ -303,6 +280,23 @@
+     configsubsection.expert.refreshDelay = ConfigSelection(default="1000", choices=[("%d" % i, "%d ms" % i) for i in range(200, 3000, 200)])
+ 
+ 
++def hdsProviderChoices(kind):
++    return [('all', _("Toți"))] + [(provider.id, provider.provider_name)
++            for provider in SUBTITLES_SEEKERS if getattr(provider, kind, True)]
++
++
++def hdsInitProviderSettings(configsubsection):
++    web_providers = {}
++    for provider in SUBTITLES_SEEKERS:
++        settings = E2SettingsProvider(provider.id, configsubsection, hdsProviderDefaults(provider))
++        if getattr(provider, 'error', None) is not None:
++            settings.setSetting('enabled', False)
++        key = provider.id.replace('.', '_').replace('-', '_')
++        web_providers[key] = getattr(configsubsection, provider.id.replace('.', '_'))
++    # An in-memory alias keeps existing dotted and hyphenated config keys intact.
++    object.__setattr__(configsubsection, 'hdsWebProviders', web_providers)
++
++
+ def initSearchSettings(configsubsection):
+     configsubsection.downloadHistory = ConfigSubsection()
+     configsubsection.downloadHistory.enabled = ConfigYesNo(default=True)
+@@ -317,8 +311,8 @@
+     configsubsection.lang3 = ConfigFinalText(default=language.getLanguage()[:2])
+     configsubsection.timeout = ConfigSelection(default="10", choices=[(("%d" % i, "%d s" % i)) for i in range(5, 20)])
+     configsubsection.history = ConfigText(default="")
+-    configsubsection.movieProvider = ConfigSelection(default="all", choices=[("all", _("All")), ])
+-    configsubsection.tvshowProvider = ConfigSelection(default="all", choices=[("all", _("All")), ])
++    configsubsection.movieProvider = ConfigSelection(default="all", choices=hdsProviderChoices('movie_search'))
++    configsubsection.tvshowProvider = ConfigSelection(default="all", choices=hdsProviderChoices('tvshow_search'))
+     configsubsection.manualSearch = ConfigYesNo(default=False)
+     configsubsection.defaultSort = ConfigSelection(default='lang', choices=[('lang', _("Language")), ('provider', _("Provider"))])
+     configsubsection.saveAs = ConfigSelection(default='version', choices=[('default', _("Default")), ('version', _("Release")), ('video', _("Video filename"))])
+@@ -337,6 +331,7 @@
+     configsubsection.episode = ConfigInteger(default=0, limits=(0, 100))
+     configsubsection.provider = ConfigSelection(default="all", choices=[("all", _("All")), ])
+     configsubsection.useFilePath = ConfigYesNo(default=True)
++    hdsInitProviderSettings(configsubsection)
+ 
+ 
+ def initSubsSettings(configSubsection=None):
+@@ -345,7 +340,7 @@
+         print('[SubsSupport] using provided ConfigSubsection to store config')
+         subtitles_settings = configSubsection
+     elif 'PLUGIN_NAME' in globals():
+-        print('[SubsSupport] using config.plugins.%s.%s to store config' % (PLUGIN_NAME, 'subtitles'))
++        print('[SubsSupport] using config.plugins.[omitted].[omitted] to store config')
+         plugin_settings = getattr(config.plugins, PLUGIN_NAME)
+         setattr(plugin_settings, 'subtitles', ConfigSubsection())
+         subtitles_settings = getattr(plugin_settings, 'subtitles')
+@@ -586,7 +581,7 @@
+                 self.enableSubtitle(cachedsubtitle)
+ 
+     def enableSubtitle(self, selectedSubtitle):
+-        print('[SubsSupportEmbedded] enableSubtitle', selectedSubtitle)
++        print('[SubsSupportEmbedded] enableSubtitle')
+         subtitle = self.getCurrentServiceSubtitle()
+         self.selected_subtitle = selectedSubtitle
+         if subtitle and self.selected_subtitle:
+@@ -704,7 +699,7 @@
+             if fileExists(skinPath):
+                 styles = self._parseEmbeddedStyles(skinPath)
+                 if styles:
+-                    print("[SubsEmbeddedSupport] reseting defaults from", skinPath)
++                    print('[SubsEmbeddedSupport] reseting defaults from')
+                     self._loadEmbeddedStyle(styles)
+                     break
+ 
+@@ -812,7 +807,7 @@
+                     else:
+                         self.__subsDir = self.__defaultPath
+                 if not os.path.isfile(subsPath):
+-                    print('[Subtitles] trying to load not existing path:', subsPath)
++                    print('[Subtitles] trying to load not existing path:')
+                     subsPath = None
+ 
+             if subsPath is not None:
+@@ -1592,7 +1587,7 @@
+         self.resume()
+ 
+     def setSubsFps(self, subsFps):
+-        print("[SubsEngine] setSubsFps - setting fps to %s" % str(subsFps))
++        print('[SubsEngine] setSubsFps - setting fps to [omitted]')
+         videoFps = getFps(self.session, True)
+         if videoFps is None:
+             print("[SubsEngine] setSubsFps - cannot get video fps!")
+@@ -1610,7 +1605,7 @@
+         return fps_float(self.subsFpsRatio * videoFps)
+ 
+     def setSubsDelay(self, delayInMs):
+-        print("[SubsEngine] setSubsDelay - setting delay to %sms" % str(delayInMs))
++        print('[SubsEngine] setSubsDelay - setting delay to [omitted]ms')
+         self.pause()
+         self.subsDelay = int(delayInMs) * 90
+         for f in self.onSubsDelayChanged:
+@@ -1769,7 +1764,7 @@
+ 
+     def updateSubPosition(self):
+         playPts = self.__pts
+-        print('[SubsEngine] pre-update sub position:', self.position)
++        print('[SubsEngine] pre-update sub position:')
+         subStartPts = (self.subsList[self.position]['start'] * self.subsFpsRatio) + self.subsDelay
+         subStartEndPts = (self.subsList[self.position]['end'] * self.subsFpsRatio) + self.subsDelay
+         # seek backwards
+@@ -1784,7 +1779,7 @@
+                 self.position += 1
+                 subStartPts = (self.subsList[self.position]['start'] * self.subsFpsRatio) + self.subsDelay
+                 subStartEndPts = (self.subsList[self.position]['end'] * self.subsFpsRatio) + self.subsDelay
+-        print('[SubsEngine] post-update sub position:', self.position)
++        print('[SubsEngine] post-update sub position:')
+ 
+     def showDialog(self):
+         self.renderer.show()
+@@ -2584,7 +2579,7 @@
+         try:
+             json.dump(subtitles, open(fpath, "w"))
+         except Exception as e:
+-            print('[SubsFileChooser] downloadedSubsSelectionCB - %s' % str(e))
++            print('[SubsFileChooser] downloadedSubsSelectionCB - [omitted]')
+         if downloadedSubtitle:
+             self.close(downloadedSubtitle, False, True)
+ 
+@@ -2595,7 +2590,7 @@
+         try:
+             subtitles = json.load(open(fpath, "r"))
+         except Exception as e:
+-            print('[SubsFileChooser] downloadedSubsSelection - %s' % str(e))
++            print('[SubsFileChooser] downloadedSubsSelection - [omitted]')
+             subtitles = []
+         self.session.openWithCallback(self.downloadedSubsSelectionCB, SubsDownloadedSelection, subtitles, self.subsSettings.search.downloadHistory)
+ 
+@@ -2770,7 +2765,7 @@
+                     try:
+                         os.unlink(subtitle['fpath'])
+                     except OSError as e:
+-                        print("[SubsDownloadedSelection] cannot remove - %s" % (str(e)))
++                        print('[SubsDownloadedSelection] cannot remove - [omitted]')
+                         self.session.open(MessageBox, _("There was an error while removing subtitle, please check log"), type=MessageBox.TYPE_ERROR)
+                     else:
+                         self.subtitles.remove(subtitle)
+@@ -2848,126 +2843,24 @@
+             self.session.openWithCallback(self.changeDir, LocationBox,
+                  _("Select Directory"), currDir=self.historySettings.path.value)
+ 
+-# source from openpli
+-
+-
+-class SubsEmbeddedSelection(Screen):
+-    if isFullHD():
+-        skin = """
+-        <screen name="SubsEmbeddedSelection" position="center,center" size="727,330">
+-            <widget source="streams" render="Listbox" scrollbarMode="showOnDemand" position="15,60" size="697,270" zPosition="3" transparent="1" >
+-                <convert type="TemplatedMultiContent">
+-                    {"templates":
+-                        {"default": (37, [
+-                            MultiContentEntryText(pos = (0, 0),   size = (52, 37),  font = 0, flags = RT_HALIGN_LEFT,  text = 1), # key,
+-                            MultiContentEntryText(pos = (60, 0),  size = (90, 37),  font = 0, flags = RT_HALIGN_LEFT,  text = 2), # number,
+-                            MultiContentEntryText(pos = (165, 0), size = (180, 37), font = 0, flags = RT_HALIGN_LEFT,  text = 3), # description,
+-                            MultiContentEntryText(pos = (360, 0), size = (300, 37), font = 0, flags = RT_HALIGN_LEFT,  text = 4), # language,
+-                        ], True, "showNever"),
+-                        },
+-                    "fonts": [gFont("Regular", 30)],
+-                    "itemHeight": 37
+-                    }
+-                </convert>
+-            </widget>
+-        </screen>"""
+-    else:
+-        skin = """
+-        <screen name="SubsEmbeddedSelection" position="center,center" size="485,220">
+-            <widget source="streams" render="Listbox" scrollbarMode="showOnDemand" position="10,40" size="465,180" zPosition="3" transparent="1" >
+-                <convert type="TemplatedMultiContent">
+-                    {"templates":
+-                        {"default": (25, [
+-                            MultiContentEntryText(pos = (0, 0),   size = (35, 25),  font = 0, flags = RT_HALIGN_LEFT,  text = 1), # key,
+-                            MultiContentEntryText(pos = (40, 0),  size = (60, 25),  font = 0, flags = RT_HALIGN_LEFT,  text = 2), # number,
+-                            MultiContentEntryText(pos = (110, 0), size = (120, 25), font = 0, flags = RT_HALIGN_LEFT,  text = 3), # description,
+-                            MultiContentEntryText(pos = (240, 0), size = (200, 25), font = 0, flags = RT_HALIGN_LEFT,  text = 4), # language,
+-                        ], True, "showNever"),
+-                        },
+-                    "fonts": [gFont("Regular", 20), gFont("Regular", 16)],
+-                    "itemHeight": 25
+-                    }
+-                </convert>
+-            </widget>
+-        </screen>"""
+-
++# Native choice widget; return the service subtitle descriptor expected by the caller.
++class SubsEmbeddedSelection(ChoiceBox):
+     def __init__(self, session):
+-        Screen.__init__(self, session)
+-        self["streams"] = List([], enableWrapAround=True)
+-        self["actions"] = ActionMap(["SetupActions", "DirectionActions", "MenuActions"],
+-        {
+-            "ok": self.keyOk,
+-            "cancel": self.cancel,
+-        }, -2)
+-        self.onLayoutFinish.append(self.updateTitle)
+-        self.onLayoutFinish.append(self.fillList)
+-
+-    def updateTitle(self):
+-        self.setTitle(_("Choose subtitles"))
+-
+-    def fillList(self):
+-        idx = 0
+-        streams = []
+-        subtitlelist = self.getSubtitleList()
+-        for x in subtitlelist:
+-            number = str(x[1])
+-            description = "?"
+-            language = ""
+-
+-            try:
+-                if x[4] != "und":
+-                    if x[4] in LanguageCodes:
+-                        language = LanguageCodes[x[4]][0]
+-                    else:
+-                        language = x[4]
+-            except:
+-                language = ""
+-
+-            if x[0] == 0:
+-                description = "DVB"
+-                number = "%x" % (x[1])
+-
+-            elif x[0] == 1:
+-                description = "teletext"
+-                number = "%x%02x" % (x[3] and x[3] or 8, x[2])
+-
+-            elif x[0] == 2:
+-                types = ("unknown", "embedded", "SSA file", "ASS file",
+-                        "SRT file", "VOB file", "PGS file")
+-                try:
+-                    description = types[x[2]]
+-                except:
+-                    description = _("unknown") + ": %s" % x[2]
+-                number = str(int(number) + 1)
+-            print(x, number, description, language)
+-            streams.append((x, "", number, description, language))
+-            idx += 1
+-        self["streams"].list = streams
+-
+-    def getSubtitleList(self):
+-        service = self.session.nav.getCurrentService()
+-        subtitle = service and service.subtitle()
+-        subtitlelist = subtitle and subtitle.getSubtitleList()
+-        embeddedlist = []
+-        for x in subtitlelist:
+-            if x[0] == 2:
+-                types = ("unknown", "embedded", "SSA file", "ASS file",
+-                            "SRT file", "VOB file", "PGS file")
+-                # filter embedded subtitles
+-                if x[2] not in [1, 2, 3, 4, 5, 6]:
+-                    continue
+-            embeddedlist.append(x)
+-        return embeddedlist
+-
+-        self.selectedSubtitle = None
+-        return subtitlelist
+-
+-    def cancel(self):
+-        self.close()
+-
+-    def keyOk(self):
+-        cur = self["streams"].getCurrent()
+-        self.close(cur[0][:4])
++        entries = []
++        service = session.nav.getCurrentService()
++        interface = service and service.subtitle()
++        for track in (interface.getSubtitleList() or []) if interface else []:
++            if len(track) < 4 or (track[0] == 2 and track[2] not in (1, 2, 3, 4, 5, 6)):
++                continue
++            lang = track[4] if len(track) > 4 else ""
++            label = _("Subtitrare %s") % (len(entries) + 1)
++            if lang and lang != "und":
++                label += " - " + LanguageCodes.get(lang, (lang,))[0]
++            entries.append((label, track[:4]))
++        ChoiceBox.__init__(self, session, title=_("Alege subtitrarea"), list=entries)
++
++    def close(self, selection=None):
++        Screen.close(self, selection[1] if selection else None)
+ 
+ 
+ class SubsSearchProcess(object):
+@@ -2998,7 +2891,7 @@
+             except EOFError:
+                 pass
+             except Exception:
+-                self.log.debug('data is not in JSON format! - %s' % str(payload))
++                self.log.debug('data is not in JSON format')
+             else:
+                 self.log.debug('message successfully recieved')
+                 self.toRead = None
+@@ -3032,7 +2925,7 @@
+             readStart(data)
+ 
+     def handleMessage(self, data):
+-        self.log.debug('handleMessage "%s"', data)
++        self.log.debug('handleMessage')
+         if data['message'] == Messages.MESSAGE_UPDATE_CALLBACK:
+             self.callbacks['updateCB'](data['value'])
+         if data['message'] == Messages.MESSAGE_OVERWRITE_CALLBACK:
+@@ -3054,7 +2947,7 @@
+         self.processes.append(self)
+         self.callbacks = callbacks
+         cmd = "python %s" % self.process_path
+-        self.log.debug("start - '%s'", cmd)
++        self.log.debug("start - '[omitted]'")
+         self.appContainer.execute(cmd)
+         self.write(params)
+ 
+@@ -3105,16 +2998,16 @@
+             self.appContainer.write(dump, len(dump))
+ 
+     def dataErrCB(self, data):
+-        self.log.debug("dataErrCB: '%s'", data)
++        self.log.debug('dataErrCB')
+         self.error = data
+ 
+     def dataOutCB(self, data):
+-        self.log.debug("dataOutCB: '%s", data)
++        self.log.debug('dataOutCB')
+         self.recieveMessages(data)
+ 
+     def finishedCB(self, retval):
+         self.processes.remove(self)
+-        self.log.debug('process finished, retval:%d', retval)
++        self.log.debug('process finished, retval:[omitted]')
+ 
+ 
+ class Suggestions(object):
+@@ -3224,7 +3117,7 @@
+                 self.list.append((toString(s['name']),))
+             self["suggestionslist"].setList(self.list)
+             self["suggestionslist"].setIndex(0)
+-            print(suggestions)
++            print('[subssupport:update] details omitted')
+         else:
+             self.hide()
+ 
+@@ -3414,10 +3307,10 @@
+             self.__history.cancel()
+ 
+     def gotSuggestionsError(self, val):
+-        print("[ConfigTextWithSuggestions] gotSuggestionsError:", val)
++        print('[ConfigTextWithSuggestions] gotSuggestionsError:')
+ 
+     def gotHistoryError(self, val):
+-        print("[ConfigTextWithSuggestions] gotHistoryError:", val)
++        print('[ConfigTextWithSuggestions] gotHistoryError:')
+ 
+     def getSuggestions(self):
+         self.__suggestions = self.suggestionsClass().getSuggestions(self.value, self.propagateSuggestions, self.gotSuggestionsError)
+@@ -3532,16 +3425,8 @@
+                 self.searchProvider.value = self.searchSettings.tvshowProvider.value
+             else:
+                 self.searchProvider.value = self.searchSettings.movieProvider.value
+-        tvshowProviders = self.seeker.getProviders(movie=False, tvshow=True)
+-        choiceList = []
+-        choiceList.append(("all", _("All")))
+-        choiceList.extend((p.id, p.provider_name) for p in tvshowProviders)
+-        self.searchSettings.tvshowProvider.setChoices(choiceList)
+-        movieProviders = self.seeker.getProviders(movie=True, tvshow=False)
+-        choiceList = []
+-        choiceList.append(("all", _("All")))
+-        choiceList.extend((p.id, p.provider_name) for p in movieProviders)
+-        self.searchSettings.movieProvider.setChoices(choiceList)
++        self.searchSettings.tvshowProvider.setChoices(hdsProviderChoices('tvshow_search'))
++        self.searchSettings.movieProvider.setChoices(hdsProviderChoices('movie_search'))
+ 
+ 
+ class SubsSearchDownloadOptions(Screen, ConfigListScreen):
+@@ -4274,7 +4159,7 @@
+     def stopSearchSubs(self):
+         for p in SubsSearchProcess.processes:
+             p.stop()
+-        print(len(SubsSearchProcess.processes), 'processes still running')
++        print('processes still running')
+ 
+     def searchSubsSuccess(self, subtitles):
+         print('[SubsSearch] search success')
+@@ -4300,7 +4185,7 @@
+         self.updateActionMaps()
+ 
+     def searchSubsError(self, error):
+-        print('[SubsSearch] search error', str(error))
++        print('[SubsSearch] search error')
+         try:
+             self.message.error(error.message, 4000)
+         except:
+@@ -4385,7 +4270,7 @@
+         SubsSearchProcess().start(params, callbacks)
+ 
+     def downloadSubsSuccess(self, subFile):
+-        print('[SubsSearch] download success %s' % toString(subFile))
++        print('[SubsSearch] download success [omitted]')
+         dsubtitle = {
+             "name": toUnicode(os.path.basename(subFile)),
+             "country": toUnicode(self.__downloadingSubtitle['country']),
+@@ -4403,7 +4288,7 @@
+             try:
+                 subtitles = json.load(open(fpath, "r"))
+             except Exception as e:
+-                print('[SubsSearch] cannot load download history:', e)
++                print('[SubsSearch] cannot load download history:')
+                 subtitles = []
+             limit = int(self.searchSettings.downloadHistory.limit.value)
+             if dsubtitle in subtitles:
+@@ -4415,7 +4300,7 @@
+             try:
+                 json.dump(subtitles, open(fpath, 'w'))
+             except Exception as e:
+-                print('[SubsSearch] cannot save download history:', e)
++                print('[SubsSearch] cannot save download history:')
+                 self.session.open(MessageBox, _("Cannot save download history, for details look in log"),
+                         MessageBox.TYPE_ERROR, timeout=3)
+         self.__downloadedSubtitles.append(dsubtitle)
+@@ -4427,7 +4312,7 @@
+         self.updateActionMaps()
+ 
+     def downloadSubsError(self, e):
+-        print('[SubsSearch] download error', str(e))
++        print('[SubsSearch] download error')
+         self.__downloading = False
+         del self.__downloadingSubtitle
+         self.updateBottomMenu()
+@@ -4558,7 +4443,7 @@
+                 try:
+                     json.dump(subtitles, open(fpath, "w"))
+                 except Exception as e:
+-                    print('[SubsSearch] save download history:', e)
++                    print('[SubsSearch] save download history:')
+             if subtitle is not None:
+                 if not self.standAlone:
+                     self.close(subtitle)
+@@ -4567,7 +4452,7 @@
+         try:
+             subtitles = json.load(open(fpath, "r"))
+         except Exception as e:
+-            print('[SubsSearch] cannot load download history:', e)
++            print('[SubsSearch] cannot load download history:')
+             subtitles = []
+         self.session.openWithCallback(openDownloadHistoryCB, SubsDownloadedSelection,
+             subtitles, self.searchSettings.downloadHistory, self.__downloadedSubtitles)
+--- a/plugin/subtitlesdvb.py
++++ b/plugin/subtitlesdvb.py
+@@ -439,7 +439,7 @@
+         self.subsList = subsList
+ 
+     def setSubsFps(self, subsFps):
+-        print("[SubsEngineDVB] setSubsFps - setting fps to %s" % str(subsFps))
++        print('[SubsEngineDVB] setSubsFps - setting fps to [omitted]')
+         videoFps = getFps(self.session, True)
+         if videoFps is None:
+             print("[SubsEngineDVB] setSubsFps - cannot get video fps!")
+@@ -531,13 +531,13 @@
+         if delay > 50:
+             self.waitTimer.start(delay, True)
+         elif delay <= 50 and delay >= 0:
+-            print("[SubsEngineDVB] sub shown sooner by %s ms" % (delay))
++            print('[SubsEngineDVB] sub shown sooner by [omitted] ms')
+             self.delay = 0
+             self.waitTimer.stop()
+             self.renderSub()
+             self.startHideTimer()
+         else:
+-            print("[SubsEngineDVB] sub shown later by %s ms" % (abs(delay)))
++            print('[SubsEngineDVB] sub shown later by [omitted] ms')
+             self.delay = delay
+             self.waitTimer.stop()
+             self.renderSub()
+--- a/plugin/utils.py
++++ b/plugin/utils.py
+@@ -55,9 +55,9 @@
+     while current_idx != current_encoding_idx:
+         enc = encodings[current_idx]
+         try:
+-            print('[decode] trying encoding', enc, '...')
++            print('[decode] trying encoding')
+             utext = text.decode(enc)
+-            print('[decode] decoded with', enc, 'encoding')
++            print('[decode] decoded with')
+             used_encoding = enc
+             return utext, used_encoding
+         except Exception:

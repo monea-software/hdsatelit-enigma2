@@ -5,6 +5,9 @@
 #include <lib/dvb/csaengine.h>
 #include <lib/dvb/demux.h>
 #include <lib/dvb/dvb.h>
+#if HDS_CALCULATOR
+#include <lib/dvb/decoder.h>
+#endif
 #include <lib/base/eerror.h>
 #include <algorithm>
 #include <iterator>
@@ -62,6 +65,10 @@ void eDVBSoftDecoder::setDescrambler(ePtr<iServiceScrambled> descrambler)
 	m_descrambler = descrambler;
 	if (m_record)
 		m_record->setDescrambler(m_descrambler);
+#if HDS_CALCULATOR
+	if (m_direct && m_decoder)
+		static_cast<eTSMPEGDecoder*>((iTSMPEGDecoder*)m_decoder)->setHdsDescrambler(m_descrambler);
+#endif
 }
 
 void eDVBSoftDecoder::setPaused(bool paused)
@@ -74,6 +81,10 @@ void eDVBSoftDecoder::setPaused(bool paused)
 		healthReason("paused");
 	if (!m_running || m_stopping)
 		return;
+#if HDS_CALCULATOR
+	if (m_direct)
+		return;
+#endif
 	if (paused)
 	{
 		eDebug("[eDVBSoftDecoder] decoder paused: the writer stops");
@@ -106,11 +117,28 @@ void eDVBSoftDecoder::setDecoder(ePtr<iTSMPEGDecoder> decoder)
 	if (m_decoder && (iTSMPEGDecoder*)m_decoder != (iTSMPEGDecoder*)decoder)
 		m_decoder->freeDecoder();
 	m_decoder = decoder;
+#if HDS_CALCULATOR
+	if (m_direct && m_decoder)
+		static_cast<eTSMPEGDecoder*>((iTSMPEGDecoder*)m_decoder)->setHdsDescrambler(m_descrambler);
+#endif
 	m_decoder_since = m_decoder ? softNowMs() : 0;
 	if (changed)
 		m_last_pts = 0;
 	armHealthTimer(changed);
 }
+
+#if HDS_CALCULATOR
+int eDVBSoftDecoder::startDirect(ePtr<iDVBDemux> &demux)
+{
+	m_pvr_channel = 0;
+	m_decode_demux = demux;
+	m_direct = true;
+	m_running = true;
+	m_stopping = false;
+	eDebug("[eDVBSoftDecoder] no playback demux on this computer: the decoder stays on the live demux and descrambles %s", m_descrambler ? "on" : "off");
+	return 0;
+}
+#endif
 
 int eDVBSoftDecoder::start()
 {
@@ -127,6 +155,10 @@ int eDVBSoftDecoder::start()
 	}
 	uint8_t data_demux_id = 0;
 	demux->getCADemuxID(data_demux_id);
+#if HDS_CALCULATOR
+	if (static_cast<eDVBDemux*>((iDVBDemux*)demux)->hdsPlacaPC())
+		return startDirect(demux);
+#endif
 
 	ePtr<eDVBResourceManager> res_mgr;
 	if (eDVBResourceManager::getInstance(res_mgr) || !res_mgr)
@@ -140,6 +172,9 @@ int eDVBSoftDecoder::start()
 	// cap 0 first: the channel keeps this demux; the decoder role asked later gets the same one
 	if (m_pvr_channel->getDemux(m_decode_demux, 0) || !m_decode_demux)
 	{
+#if HDS_CALCULATOR
+		return startDirect(demux);
+#endif
 		eWarning("[eDVBSoftDecoder] no playback demux");
 		m_pvr_channel = 0;
 		return -4;
@@ -323,6 +358,9 @@ void eDVBSoftDecoder::stop()
 	}
 	m_decode_demux = 0;
 	m_pvr_channel = 0;
+#if HDS_CALCULATOR
+	m_direct = false;
+#endif
 	m_decoder_since = 0;
 	m_dvr_switches = 0;
 	m_dvr_switch_time = 0;

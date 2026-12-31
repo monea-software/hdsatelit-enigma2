@@ -13,6 +13,7 @@
 
 #include <lib/dvb/demux.h>
 #include <lib/dvb/hdspcdecoder.h>
+#include <lib/service/iservicescrambled.h>
 #include <atomic>
 #include <thread>
 #include <mutex>
@@ -24,6 +25,11 @@ void hdsPcLog(const char *fmt, ...);
 GstElement *hdsPcVideoSink();
 void hdsPcVideoClear();
 
+/* marimea ultimului cadru video predat ferestrei (0 = niciun cadru); folosita de eTSMPEGDecoder::getVideoWidth/Height pe imaginea pentru PC */
+long long hdsPcVideoPts();   /* PTS-ul (90 kHz) al ultimului cadru predat, 0 = niciunul */
+int hdsPcVideoWidth();
+int hdsPcVideoHeight();
+
 class eHdsPcSession
 {
 public:
@@ -33,7 +39,15 @@ public:
 	int play(int vpid, int vtype, int apid, int atype, int pcrpid);
 	int pause(bool pe);
 	void stop();
+#if HDS_CALCULATOR
+	/* LNX3112A: the packets are descrambled in the recorder, before the pipe (0 = none). A card of the computer has one demux, so there is no playback demux
+	   for the SoftCSA loop (lib/service/servicedvbsoftdecoder.cpp, direct). */
+	void setDescrambler(ePtr<iServiceScrambled> descrambler);
+#endif
 private:
+#if HDS_CALCULATOR
+	ePtr<iServiceScrambled> m_descrambler;
+#endif
 	ePtr<eDVBDemux> m_demux;
 	ePtr<iDVBTSRecorder> m_rec;
 	GstElement *m_pipe = nullptr;

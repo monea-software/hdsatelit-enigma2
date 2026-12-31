@@ -60,17 +60,12 @@ ACTIUNI = (
 	("text", N_("Text (teletext)"), 388), ("audio", N_("Audio"), 392), ("subtitrari", N_("Subtitrări"), 370),
 	("tv", N_("TV (înapoi la televizor)"), 377), ("mut", N_("Fără sunet"), 113), ("radio", N_("Radio"), 385),
 	("pauza", N_("Pauză"), 119), ("redare", N_("Redare"), 207), ("stop", N_("Stop"), 128),
-	("redare_pauza", N_("Redare / Pauză, ținut: Stop"), 164), ("acasa", N_("Meniu principal"), 172),
-	("comenzi", N_("Toate comenzile"), 357),
 	("inregistrare", N_("Înregistrare"), 167), ("derulare_inapoi", N_("Derulare înapoi"), 168),
 	("derulare_inainte", N_("Derulare înainte"), 208), ("anterior", N_("< (anterior)"), 412), ("urmator", N_("> (următor)"), 407),
 	("fav", "FAV", 364), ("power", N_("Pornire / standby (POWER)"), 116),
 	("cifra_1", "1", 2), ("cifra_2", "2", 3), ("cifra_3", "3", 4), ("cifra_4", "4", 5), ("cifra_5", "5", 6),
 	("cifra_6", "6", 7), ("cifra_7", "7", 8), ("cifra_8", "8", 9), ("cifra_9", "9", 10), ("cifra_0", "0", 11),
 )
-# a button with two keys: the first at a short press (sent when it is let go), the second when it is held this long
-ACTIUNE_TINUTA = {"redare_pauza": "stop"}
-TINERE_S = 0.6
 COD_ACTIUNE = dict((a[0], a[2]) for a in ACTIUNI)
 ETICHETA_ACTIUNE = dict((a[0], a[1]) for a in ACTIUNI)
 NIMIC = ""
@@ -99,7 +94,7 @@ def eticheta_actiune(actiune):
 
 # ---------------------------------------------------------------- physical buttons (names by location) and their labels
 DIRECTII = ("sus", "jos", "stanga", "dreapta")
-BUTOANE_BAZA = ("sud", "est", "vest", "nord", "l1", "r1", "l2", "r2", "select", "start", "mod", "l3", "r3", "inapoi", "meniu", "touchpad", "mute") + \
+BUTOANE_BAZA = ("sud", "est", "vest", "nord", "l1", "r1", "l2", "r2", "select", "start", "mod", "l3", "r3", "touchpad", "mute") + \
 	tuple("dpad_" + d for d in DIRECTII) + tuple("st_" + d for d in DIRECTII) + tuple("dr_" + d for d in DIRECTII)
 BUTOANE_GENERICE = tuple("b%d" % i for i in range(1, 17))
 
@@ -111,11 +106,9 @@ ETICHETE = {
 	"xbox": {"sud": "A", "est": "B", "vest": "X", "nord": "Y", "l1": "LB", "r1": "RB", "l2": "LT", "r2": "RT",
 		"select": "View / Back", "start": "Menu / Start", "mod": "Xbox", "l3": N_("LS (stick stânga apăsat)"),
 		"r3": N_("RS (stick dreapta apăsat)")},
-	# "inapoi" and "meniu": the two small buttons, a back arrow and three lines, of the gamepads sold for Android TV boxes; our fonts do not
-	# have those signs, the Greek letter looks like the second one
 	"generic": {"sud": N_("Butonul de jos"), "est": N_("Butonul din dreapta"), "vest": N_("Butonul din stânga"),
 		"nord": N_("Butonul de sus"), "l1": N_("Umăr stânga"), "r1": N_("Umăr dreapta"), "l2": N_("Trăgaci stânga"),
-		"r2": N_("Trăgaci dreapta"), "select": "Select / Back", "start": "Start", "mod": "Home", "l3": "L3", "r3": "R3", "inapoi": N_("Înapoi"), "meniu": "Ξ"},
+		"r2": N_("Trăgaci dreapta"), "select": "Select / Back", "start": "Start", "mod": "Home", "l3": "L3", "r3": "R3"},
 }
 FAMILII = (("playstation", N_("PlayStation 4 / 5")), ("xbox", N_("Xbox")), ("generic", N_("Alte controlere și telecomenzi")),
 	("ir_usb", N_("Telecomanda prin receptor IR pe USB")))
@@ -162,60 +155,19 @@ def eticheta_buton(familie, buton):
 	return buton
 
 
-# receivers with the remote of an Android box: the key that sends EXIT has a back arrow on it, and the remote has no coloured keys
-TELECOMANDA_CU_INAPOI = ("hk1box", "hk1rboxr1")
-
-
-def semn_iesire():
-	"""The sign of that key for a small button drawn on the screen, next to the word for what it does: EXIT, or the back arrow."""
-	return "EXIT" if taste_iesire()[0] == "EXIT" else "<"
-
-
-def taste_iesire():
-	"""The names of the keys that do EXIT, as written on what the user holds, for the texts that say how to close a screen: the key of
-	the remote (EXIT, or Back on the remote of an Android box), then the button of each connected gamepad (Circle, B)."""
-	nume = "EXIT"
-	try:
-		from boxbranding import getMachineBuild
-		if getMachineBuild() in TELECOMANDA_CU_INAPOI:
-			nume = _("Înapoi")
-		else:
-			from Components.HdsSagetiButoane import faraCulori
-			if faraCulori():
-				nume = _("Înapoi")
-	except Exception:
-		pass          # no such module, a PC: a receiver remote
-	rez = [nume]
-	m = _STARE.get("m")
-	familii = [c["familie"] for c in m.lista()] if m is not None else []
-	for familie in familii:
-		if familie == "ir_usb":
-			continue             # a remote through an infrared receiver, not a gamepad
-		harta = m.profiluri.harta(familie)
-		buton = next((b for b in butoane_familie(familie, harta) if harta.get(b) == "iesire"), None)
-		eticheta = eticheta_buton(familie, buton) if buton else ""
-		if eticheta and eticheta not in rez:
-			rez.append(eticheta)
-	return rez
-
-
 def butoane_familie(familie, harta=None):
 	"""Buttons shown for a family, in screen order."""
 	if familie == "ir_usb":
 		return tuple(sorted(harta or FABRICA["ir_usb"]))
 	if familie == "playstation":
-		return tuple(b for b in BUTOANE_BAZA if b not in ("inapoi", "meniu"))
+		return BUTOANE_BAZA
 	baza = tuple(b for b in BUTOANE_BAZA if b not in ("touchpad", "mute"))
 	return baza + BUTOANE_GENERICE if familie == "generic" else baza
 
 
 # ---------------------------------------------------------------- factory profiles (Eduard 15.12 18:19)
-# RBX2212A (Eduard 23.12.2026, with a controller in hand): Select = sound and subtitles, not teletext; Start = play / pause; the Home button
-# (PS, Xbox) = the main menu, as the house key of a remote, not the channel list; the left stick
-# pressed = the list of all the commands (Components/HdsComenziEcran.py). Teletext stays in the list of all the commands.
 _COMUN = {"sud": "ok", "est": "iesire", "vest": "info", "nord": "epg", "l1": "canal_minus", "r1": "canal_plus",
-	"l2": "volum_minus", "r2": "volum_plus", "start": "redare_pauza", "select": "audio", "mod": "acasa", "l3": "comenzi", "r3": "subtitrari",
-	"inapoi": "iesire", "meniu": "meniu"}
+	"l2": "volum_minus", "r2": "volum_plus", "start": "meniu", "select": "text", "mod": "tv", "l3": "audio", "r3": "subtitrari"}
 for _d in DIRECTII:
 	_COMUN["dpad_" + _d] = _d
 	_COMUN["st_" + _d] = _d
@@ -225,7 +177,7 @@ FABRICA = {
 	"playstation": dict(_COMUN, touchpad="meniu", mute="mut"),
 	"xbox": dict(_COMUN),
 	"generic": dict(_COMUN, b1="ok", b2="iesire", b3="info", b4="epg", b5="canal_minus", b6="canal_plus", b7="volum_minus",
-		b8="volum_plus", b9="audio", b10="redare_pauza", b11="audio", b12="subtitrari"),
+		b8="volum_plus", b9="text", b10="meniu", b11="audio", b12="subtitrari"),
 }
 _DUPA_COD = dict((a[2], a[0]) for a in ACTIUNI)
 FABRICA["ir_usb"] = dict(("ir_%06x" % (NEC_VIPER | c), _DUPA_COD.get(k, "cod:%d" % k)) for k, c in _VIPER_NEC)
@@ -247,8 +199,6 @@ GENERIC = {0x130: "sud", 0x131: "est", 0x133: "nord", 0x134: "vest", 0x136: "l1"
 	0x220: "dpad_sus", 0x221: "dpad_jos", 0x222: "dpad_stanga", 0x223: "dpad_dreapta"}
 for _i in range(16):
 	GENERIC[BTN_JOYSTICK + _i] = "b%d" % (_i + 1)
-for _a in (XBOX, GENERIC):
-	_a.update({0x9e: "inapoi", 0x8b: "meniu"})          # KEY_BACK, KEY_MENU
 
 # axes: (left stick), (right stick), (left trigger, right or None when triggers are buttons)
 AXE = {
@@ -414,7 +364,6 @@ class Controler(object):
 		self.familie = alege_familia(vendor, driver)
 		self.asezare = alege_asezarea(self.familie, chei, axe, bus, driver)
 		self.coduri = ASEZARI[self.asezare]
-		self.chei = frozenset(chei)
 		stick, dreapta, tragaci = AXE[self.asezare]
 		self.axe = dict(axe)            # cod -> (min, max)
 		self.valori = {}
@@ -423,20 +372,6 @@ class Controler(object):
 		self.directie = {}               # prefix -> stick direction held now
 		self.apasate = set()
 		self.schimbate = set()
-		self.vazute = set()              # codes already written in the log
-
-	def _primaOara(self, cod, buton):
-		"""Once for every code: a clone may send another code than its label says, or none; the log tells which."""
-		if cod not in self.vazute and len(self.vazute) < 64:
-			self.vazute.add(cod)
-			print("[HdsControlere] %s: codul 0x%03x = %s" % (self.nume, cod, buton or "fara loc in profil"))
-
-	def areButon(self, buton):
-		"""False when the device does not have the button (it does not declare any of its codes and none has come)."""
-		if buton.startswith(("dpad_", "st_", "dr_")):
-			return True              # axes
-		coduri = [c for c, b in self.coduri.items() if b == buton]
-		return not coduri or any(c in self.chei or c in self.vazute for c in coduri)
 
 	def legatura(self):
 		return "bluetooth" if self.bus == BUS_BLUETOOTH else "usb"
@@ -456,8 +391,6 @@ class Controler(object):
 				buton = self.coduri.get(cod)
 				if buton is None and BTN_TRIGGER_HAPPY1 <= cod < BTN_TRIGGER_HAPPY1 + 16 and self.asezare.startswith("generic"):
 					buton = "b%d" % (cod - BTN_TRIGGER_HAPPY1 + 17)
-				if valoare == 1:
-					self._primaOara(cod, buton)
 				if buton is not None and valoare in (0, 1):
 					self._pune(buton, valoare == 1, iesire)
 			elif tip == EV_ABS:
@@ -501,8 +434,6 @@ class Controler(object):
 				nou = vechi
 			else:
 				nou = None
-			if ("l3" if prefix == "st_" else "r3") in self.apasate:
-				nou = None         # whoever presses the stick also moves it a little: no arrow or color out of that
 			if nou != vechi:
 				if vechi is not None:
 					self._pune(prefix + vechi, False, iesire)
@@ -615,7 +546,7 @@ class Manager(object):
 		self.ceas = ceas
 		self.lock = threading.RLock()
 		self.controlere = {}            # path -> (fd, notifier)
-		self.tinute = {}                # (key, button) -> [code, next repeat, code when held (None: an ordinary key, 0: already sent)]
+		self.tinute = {}                # (key, button) -> [code, next repeat]
 		self.invatare = None            # {"family", "action", "until"}
 		self.rezultat = None            # {"family", "action", "button"} after learning
 		self.ultimele = []              # last keys sent (for test and web page)
@@ -660,24 +591,15 @@ class Manager(object):
 				continue                # rest of presses from the same packet (kernel key of the learned IR code)
 			k = (cheie, buton)
 			if apasat:
-				actiune = harta.get(buton, NIMIC) if buton in harta or not buton.startswith("key_") else "cod:" + buton[4:]
-				cod = cod_actiune(actiune)
+				cod = cod_actiune(harta.get(buton, NIMIC) if buton in harta or not buton.startswith("key_") else "cod:" + buton[4:])
 				if cod is None or k in self.tinute:
 					continue
-				tinut = cod_actiune(ACTIUNE_TINUTA.get(actiune))
-				self.tinute[k] = [cod, acum + (REPETARE_PRIMA_MS / 1000.0 if tinut is None else TINERE_S), tinut]
-				if tinut is None:
-					self._trimite(cod, 0)
+				self.tinute[k] = [cod, acum + REPETARE_PRIMA_MS / 1000.0]
+				self._trimite(cod, 0)
 			else:
-				self._lasa(self.tinute.pop(k, None))
-
-	def _lasa(self, t, renunta=False):
-		"""A held button let go: the end of its key, or the whole short press when it was waiting to see if it is held."""
-		if t is None or (t[2] is not None and (t[2] == 0 or renunta)):
-			return
-		if t[2]:
-			self._trimite(t[0], 0)
-		self._trimite(t[0], 1)
+				t = self.tinute.pop(k, None)
+				if t is not None:
+					self._trimite(t[0], 1)
 
 	def _trimite(self, cod, fel):
 		self.ultimele = (self.ultimele + [(cod, fel)])[-40:]
@@ -695,13 +617,9 @@ class Manager(object):
 				if expirate:
 					self._butoane(cheie, c, expirate)
 			for t in self.tinute.values():
-				if acum >= t[1] and t[2] is None:
+				if acum >= t[1]:
 					t[1] = acum + REPETARE_MS / 1000.0
 					self._trimite(t[0], 2)
-				elif acum >= t[1] and t[2]:
-					self._trimite(t[2], 0)
-					self._trimite(t[2], 1)
-					t[2] = 0
 			if self.invatare is not None and acum > self.invatare["pana"]:
 				self.invatare = None
 			return bool(self.tinute) or any(getattr(c, "ir", None) for c in self.controlere.values())
@@ -711,7 +629,7 @@ class Manager(object):
 			return False
 		with self.lock:
 			for k in list(self.tinute):
-				self._lasa(self.tinute.pop(k), renunta=True)
+				self._trimite(self.tinute.pop(k)[0], 1)
 			self.rezultat = None
 			self.invatare = {"familie": familie, "actiune": actiune, "pana": self.ceas() + termen}
 		return True
@@ -991,12 +909,7 @@ def _injecteaza(cod, fel):
 	except Exception:
 		m = None
 	if m is not None:
-		try:
-			from Components.HdsComenziEcran import dinControler
-		except ImportError:
-			m.inject(cod, fel)
-		else:
-			dinControler(m.inject, cod, fel)
+		m.inject(cod, fel)
 		return
 	from enigma import eActionMap
 	eActionMap.getInstance().keyPressed("dreambox advanced remote control (native)", cod, fel)

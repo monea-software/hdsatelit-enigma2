@@ -14,6 +14,7 @@ hds_lib_python_Components_install_PYTHON = \
 	lib/python/Components/HdsNvidia.py \
 	lib/python/Components/HdsAlsa.py \
 	lib/python/Components/HdsResursePC.py \
+	lib/python/Components/HdsWindowsInfo.py \
 	lib/python/Components/HdsTaste.py \
 	lib/python/Components/HdsCititor.py \
 	lib/python/Components/HdsSubtitrariCanal.py \
@@ -166,7 +167,7 @@ hds_lib_python_Components_install_PYTHON = \
 	lib/python/Components/HdsMotorTuner.py lib/python/Components/HdsMotorViteza.py \
 	lib/python/Components/HdsMotorReglajFin.py \
 	lib/python/Components/HdsTimpCautare.py lib/python/Components/HdsScanareUltima.py \
-	lib/python/Components/HdsCanaleMutate.py \
+	lib/python/Components/HdsCanaleMutate.py lib/python/Components/HdsCanaleRetea.py \
 	lib/python/Components/HdsBuchetSatelit.py \
 	lib/python/Components/HdsRetele.py lib/python/Components/HdsPisteLimbi.py \
 	lib/python/Components/HdsPistePornire.py \
@@ -253,7 +254,7 @@ hds_lib_python_Components_install_PYTHON = \
 	lib/python/Components/HdsVpnProgram.py \
 	lib/python/Components/HdsVpn.py \
 	lib/python/Components/HdsVpnFurnizori.py lib/python/Components/HdsVpnSelectie.py \
-	lib/python/Components/HdsVpnNord.py lib/python/Components/HdsServereMedia.py lib/python/Components/HdsIpv6.py lib/python/Components/HdsSamba.py \
+	lib/python/Components/HdsVpnNord.py lib/python/Components/HdsServereMedia.py lib/python/Components/HdsIpv6.py lib/python/Components/HdsSamba.py lib/python/Components/HdsAccesReteaPC.py \
 	lib/python/Components/HdsPlural.py lib/python/Components/HdsAsistenta.py \
 	lib/python/Components/HdsTransportRezerva.py \
 	lib/python/Components/HdsAsistentaBroker.py lib/python/Components/HdsAsistentaCatalog.py \
@@ -273,7 +274,7 @@ hds_lib_python_Components_install_PYTHON = \
 	lib/python/Components/HdsTranscodareInfo.py lib/python/Components/HdsQrRapoarte.py \
 	lib/python/Components/HdsForumReceptor.py lib/python/Components/HdsForumCont.py lib/python/Components/HdsContReceptor.py \
 	lib/python/Components/HdsCapturi.py lib/python/Components/HdsLocul.py \
-	lib/python/Components/HdsLocImagine.py lib/python/Components/HdsLocuriDate.py lib/python/Components/HdsLoculInternet.py \
+	lib/python/Components/HdsLocuriDate.py lib/python/Components/HdsLoculInternet.py \
 	lib/python/Components/HdsGrade.py lib/python/Components/HdsCalitateImagine.py \
 	lib/python/Components/HdsReglajeImagine.py lib/python/Components/HdsProfilCuloare.py lib/python/Components/HdsFurnizori.py \
 	lib/python/Components/HdsVarianteCanal.py lib/python/Components/HdsEpgSalvare.py \
@@ -308,7 +309,7 @@ hds_lib_python_Components_install_PYTHON = \
 	lib/python/Components/HdsGhidInternet.py lib/python/Components/HdsGhidGrila.py \
 	lib/python/Components/HdsLimbiTraducere.py lib/python/Components/HdsDublaj.py lib/python/Components/HdsVorbire.py lib/python/Components/HdsVorbireTV.py lib/python/Components/HdsVorbireSunet.py \
 	lib/python/Components/HdsVorbireLocala.py lib/python/Components/HdsVorbireModele.py lib/python/Components/HdsVorbireCasa.py lib/python/Components/HdsTraducereLocala.py \
-	lib/python/Components/HdsDublajAudio.py lib/python/Components/HdsDublajPiper.py lib/python/Components/HdsSunetVoce.py lib/python/Components/HdsDublajPaul.py lib/python/Components/HdsVorbireAudio.py lib/python/Components/Opkg.py
+	lib/python/Components/HdsDublajAudio.py lib/python/Components/HdsDublajPiper.py lib/python/Components/HdsDublajPaul.py lib/python/Components/HdsVorbireAudio.py lib/python/Components/Opkg.py
 
 # 0.8.0 (OPK1): dead foreign opkg sources skipped at update, waiting for the opkg lock (Components/Ipkg.py)
 hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsSurseOpkg.py
@@ -445,5 +446,9 @@ hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsGhidStil.py
 hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsAfisajDags.py
 hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsAccesWindows.py
 hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsPazaCititoare.py
+hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsSetariAplicatie.py
+hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsOpkgWindows.py
+hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsInstalareDisc.py
+hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsTunerePC.py
 hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsCron.py
 hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsLimbaFont.py

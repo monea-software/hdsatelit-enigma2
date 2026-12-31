@@ -1,0 +1,16 @@
+# Optiunile oprite in enigma2-plugin-softcams-oscam si enigma2-plugin-softcams-oscam-emu (aceeasi reteta comuna,
+# oscam-comun.inc), din cele pe care le ofera config.sh al sursei (addons, protocols, readers, card_readers).
+# Un rand pe optiune: NUME  motivul. Regula: modulele se compileaza COMPLETE, fara fisiere de chei.
+# TREBUIE sa fie in program toate celelalte optiuni ale config.sh; oscam_actualizare.py citeste din programul din pachet
+# (blocul CFG~) cu ce a fost compilat si refuza constructia si publicarea daca lipseste vreuna. O optiune noua aparuta
+# in sursa se porneste in OSCAM_PORNITE sau se scrie aici, cu motivul.
+WITH_SOFTCAM       oscam si oscam-emu (amandoua cu emulator din 06.12.2026): leaga un fisier SoftCam.Key in program; niciun fel de cheie nu intra in pachete
+WITH_SIGNING       semneaza programul cu un certificat si o cheie privata facute la compilare; nu e un modul, iar constructia ar depinde de o cheie facuta pe PC
+WITH_NEUTRINO      suportul pentru interfata Neutrino in locul Enigma2 (schimba felul in care dvbapi vorbeste cu receptorul); nu e pentru imaginea noastra
+CARDREADER_STAPI   cere biblioteca inchisa a ST (liboscam_stapi.a), care nu exista pentru procesorul receptorului (HiSilicon)
+CARDREADER_STAPI5  cere biblioteca inchisa a ST (liboscam_stapi5.a), care nu exista pentru procesorul receptorului (HiSilicon)
+# PORNITE din 13.11.2026 (Eduard 20:50: modulele complete, ca la autor si OE-Alliance): WEBIF_WIKI (ajutorul fiecarei
+# setari in interfata web, din submodulul wiki al sursei: reteta il aduce cu gitsm://, oscam_actualizare.py il pune in
+# arhiva sursei) si optiunile cmake HAVE_LIBUSB=1 (cititoarele USB, SmartReader; libusb-1.0-0 e in toate imaginile) si
+# HAVE_PCSC=1 (cititoarele PC/SC; libpcsclite1 vine din feedul extern, pcscd si ccid sunt sugerate, numai pentru un
+# asemenea cititor). OSCam nu foloseste libcurl (nimic in sursa), deci nu e nimic de pornit acolo.

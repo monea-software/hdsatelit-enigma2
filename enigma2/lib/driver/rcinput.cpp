@@ -27,10 +27,38 @@
 #include <lib/driver/input_fake.h>
 #include <lib/driver/rcmapper.h>
 
+bool eRCDeviceInputDev::s_windowKeyboards = false;
+
+#if HDS_CALCULATOR
+/*
+ * LNX3112A (31.12.2026): HD Satelit Linux started with sudo, or by a user of the group input, can open every /dev/input/eventN. It took them all for itself, as on a
+ * receiver, so the mouse was dead for the whole desktop ("trapped in the window"), the touchpad and the power button too. There only a remote control is taken: a
+ * device without a pointer, with arrow keys and with OK, Enter or Select. HD Satelit OS has no desktop and keeps the mouse; HD Satelit Windows has no /dev/input.
+ */
+bool eRCDeviceInputDev::ofTheDesktop(const std::string &id, eRCInputEventDriver *driver)
+{
+	static const char *program = getenv("HDS_PROGRAM");
+	if (!program || strcmp(program, "linux") || eRCMapper::isOwnDevice(id))
+		return false;
+	const bool pointer = driver->hasCode(EV_REL, REL_X) || driver->hasCode(EV_KEY, BTN_LEFT) || driver->hasCode(EV_KEY, BTN_TOUCH) ||
+		driver->hasCode(EV_KEY, BTN_TOOL_FINGER) || driver->hasCode(EV_KEY, BTN_TOOL_PEN);
+	const bool remote = driver->hasCode(EV_KEY, KEY_UP) && driver->hasCode(EV_KEY, KEY_DOWN) &&
+		(driver->hasCode(EV_KEY, KEY_OK) || driver->hasCode(EV_KEY, KEY_ENTER) || driver->hasCode(EV_KEY, KEY_SELECT));
+	return pointer || !remote;
+}
+#endif
+
 void eRCDeviceInputDev::handleCode(long rccode)
 {
 	struct input_event *ev = (struct input_event *)rccode;
 	eRCMapper *mapper = eRCMapper::getInstance();
+#if HDS_CALCULATOR
+	/* The window gets the mouse and the keys from the desktop. Only the keys X cannot carry (from KEY_OK on, an air mouse) are taken from here, and everything from a
+	   device the person associated as a remote control or is associating now. */
+	if (m_desktop && !(ev->type == EV_KEY && ev->code >= KEY_OK && ev->code < BTN_TRIGGER_HAPPY) &&
+		!(mapper && (mapper->isRemote(id) || mapper->getCaptureMode() != eRCMapper::captureOff)))
+		return;
+#endif
 	// A scan belongs only to its evdev frame, even when no key follows.
 	if (mapper && ev->type == EV_SYN && (ev->code == SYN_REPORT || ev->code == SYN_DROPPED))
 		mapper->finishScan(this, id, ev->code == SYN_REPORT && !iskeyboard && !ismouse &&
@@ -60,6 +88,17 @@ void eRCDeviceInputDev::handleCode(long rccode)
 		return;
 	}
 	if (ev->type!=EV_KEY)
+		return;
+
+	/*
+	 * HD Satelit OS (OSL2812A, 28.12.2026): with the SDL window the same keyboard came twice, from here and from SDL (DirectFB reads
+	 * /dev/input too): one press of Down moved two rows, OK opened a menu and also its first entry. SDL has the keys of the PC
+	 * (rcsdl.cpp, the list in hdsentrari.h) and the text in the layout of the person, and it sees a keyboard plugged in later, so a
+	 * keyboard belongs to it. Remote controls, the power button and mice are taken for themselves (EVIOCGRAB) and stay here, like a
+	 * keyboard associated as a remote control, its associated keys, and the capture of the "Remote controls" screen.
+	 */
+	if (iskeyboard && s_windowKeyboards && !(mapper && (mapper->isRemote(id) || mapper->isMapped(id, ev->code) ||
+		mapper->getCaptureMode() != eRCMapper::captureOff)))
 		return;
 
 	masoaraTasta(ev);
@@ -242,6 +281,9 @@ eRCDeviceInputDev::eRCDeviceInputDev(eRCInputEventDriver *driver)
 			iskeyboard = true;
 		ismouse = driver->hasCode(EV_REL, REL_X) && driver->hasCode(EV_REL, REL_Y) && driver->hasCode(EV_KEY, BTN_LEFT);
 	}
+#if HDS_CALCULATOR
+	m_desktop = !iskeyboard && ofTheDesktop(id, driver);
+#endif
 	setExclusive(true);
 	eDebug("Input device \"%s\" is %sa keyboard%s.", id.c_str(), iskeyboard ? "" : "not ",
 		ismouse ? " and a mouse" : "");
@@ -251,7 +293,11 @@ void eRCDeviceInputDev::setExclusive(bool b)
 {
 	/* o tastatura se ia exclusiv numai daca e asociata ca telecomanda (altfel scrie text prin consola) */
 	eRCMapper *mapper = eRCMapper::getInstance();
+#if HDS_CALCULATOR
+	if (!iskeyboard && !m_desktop)
+#else
 	if (!iskeyboard)
+#endif
 		driver->setExclusive(b);
 	else
 		driver->setExclusive(b && mapper && mapper->isRemote(id));

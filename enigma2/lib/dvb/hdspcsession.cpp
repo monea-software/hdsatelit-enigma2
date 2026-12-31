@@ -5,10 +5,8 @@
  * hdspcsession.cpp (PCX1112A): see hdspcsession.h. UNCOMPILED until the queue line "pcx-glibc-pc" (R/PCX1112A/RAND-COADA.txt).
  */
 #include <lib/dvb/hdspcsession.h>
-#include <lib/dvb/hdsdrmsink.h>
 #include <lib/base/eerror.h>
 #include <lib/gdi/sdl.h>
-#include <lib/gdi/hdsdrm.h>
 #include <gst/gst.h>
 #include <gst/app/gstappsrc.h>
 #include <gst/app/gstappsink.h>
@@ -18,6 +16,8 @@
 #include <fcntl.h>
 #include <string.h>
 #include <time.h>
+#include <mutex>
+#include <string>
 #include <stdio.h>
 #include <stdarg.h>
 
@@ -67,6 +67,14 @@ static void ritmCadru(GstBuffer *buf)
 		g_usleep(asteapta);
 }
 
+/* marimea ultimului cadru predat ferestrei (WIN1112C): eTSMPEGDecoder::getVideoWidth/Height le intreaba cand nu exista decodor de placa, ca diagnosticul
+   „fara imagine” si bara de informatii sa vada ca imaginea curge */
+static volatile int s_latime = 0, s_inaltime = 0;
+static volatile long long s_pts = 0;   /* WIN1112E: PTS-ul (90 kHz) al ultimului cadru predat: eTSMPEGDecoder::getPTS(video) pe calculator */
+long long hdsPcVideoPts() { return s_pts; }
+int hdsPcVideoWidth() { return s_latime; }
+int hdsPcVideoHeight() { return s_inaltime; }
+
 static void predaCadru(GstElement *, GstBuffer *buf, GstPad *pad, gpointer)
 {
 	ritmCadru(buf);
@@ -94,6 +102,10 @@ static void predaCadru(GstElement *, GstBuffer *buf, GstPad *pad, gpointer)
 		static int nr = 0;
 		if (++nr <= 3 || nr % 500 == 0)
 			hdsPcLog("[hdspc] cadrul %d: %dx%d t=%lld ms\n", nr, w, h, (long long)(g_get_monotonic_time() / 1000));
+		s_latime = w;
+		s_inaltime = h;
+		if (buf && GST_BUFFER_PTS_IS_VALID(buf))
+			s_pts = (long long)(GST_BUFFER_PTS(buf) / GST_MSECOND) * 90 + 1;
 		gSDLDC::setVideoFrame(o.data(), w, h);
 	}
 	if (caps)
@@ -101,48 +113,43 @@ static void predaCadru(GstElement *, GstBuffer *buf, GstPad *pad, gpointer)
 }
 
 
-/* RBX2212A: on the boxes with a video layer of their own (lib/gdi/hdsdrm.h) the picture goes to it as the chip decoded it; videoconvert only
-   passes it on, and turns to NV12 what the processor decoded. The name "videosink" tells the player whose error it is. */
-static GstElement *binDrm()
+/* The picture of a channel or a film down to the window. On Windows the frames decoded by the graphics card (D3D11VA) are in its memory and d3d11download
+   brings them to ordinary memory; the ones decoded in software pass through. PUB2112A 23.12.2026: on a card with no room for one more program (or without
+   Direct3D 11) d3d11download does not start and there was sound but never a picture. Then it is left out: the decoders of the card do not open either and
+   GStreamer takes the software ones. Asked again after a minute, the card may have room by then (the question takes 50-400 ms). */
+static std::string lantVideo()
 {
-	GstElement *sink = hdsDrmSinkNou();
-	if (!sink)
-		return nullptr;
-	GstElement *bin = gst_bin_new("videosink"), *coada = gst_element_factory_make("queue", nullptr), *conv = gst_element_factory_make("videoconvert", nullptr);
-	if (!coada || !conv)
+	std::string intrare;
+#ifdef _WIN32
+	static std::mutex lacat;
+	static gint64 intrebat = 0;
+	static bool placa = false;
+	std::lock_guard<std::mutex> l(lacat);
+	if (!intrebat || g_get_monotonic_time() - intrebat > 60 * G_USEC_PER_SEC)
 	{
-		eWarning("[hdspc] video layer: queue or videoconvert is missing, the picture is drawn by the processor");
-		if (coada) gst_object_unref(coada);
-		if (conv) gst_object_unref(conv);
-		gst_object_unref(sink);
-		gst_object_unref(bin);
-		return nullptr;
+		bool acum = false;
+		if (GstElement *proba = gst_element_factory_make("d3d11download", nullptr))
+		{
+			acum = gst_element_set_state(proba, GST_STATE_PAUSED) != GST_STATE_CHANGE_FAILURE;
+			gst_element_set_state(proba, GST_STATE_NULL);
+			gst_object_unref(proba);
+		}
+		if (!intrebat || acum != placa)
+			eDebug("[hdspc] Direct3D 11 for the picture: %s", acum ? "yes" : "no, decoding in software");
+		placa = acum;
+		intrebat = g_get_monotonic_time();
 	}
-	/* few pictures wait here: the decoder has only a handful of them and needs them back */
-	g_object_set(coada, "max-size-buffers", 2, "max-size-bytes", 0, "max-size-time", (guint64)0, nullptr);
-	gst_bin_add_many(GST_BIN(bin), coada, conv, sink, nullptr);
-	gst_element_link_many(coada, conv, sink, nullptr);
-	GstPad *p = gst_element_get_static_pad(coada, "sink");
-	gst_element_add_pad(bin, gst_ghost_pad_new("sink", p));
-	gst_object_unref(p);
-	return bin;
-}
-
-/* called from pmt.cpp: a video track that this box can neither decode in its chip nor follow with the processor is noted there as unknown, so
-   the message with the name of the format appears at once and the sound still plays, instead of a few pictures a second */
-bool hdsPcDecodeaza(int tip)
-{
-	enum { H265 = 7 };
-	return tip != H265 || !eHdsDrm::ecran().activ();
+	if (placa)
+		intrare = "d3d11download ! ";
+#endif
+	return intrare + "queue max-size-buffers=3 ! videoconvert ! video/x-raw,format=I420 ! fakesink name=hdsvid sync=false signal-handoffs=true silent=true";
 }
 
 GstElement *hdsPcVideoSink()
 {
-	if (GstElement *drm = binDrm())
-		return drm;
 	GError *err = nullptr;
-	GstElement *bin = gst_parse_bin_from_description(
-		"queue max-size-buffers=3 ! videoconvert ! video/x-raw,format=I420 ! fakesink name=hdsvid sync=false signal-handoffs=true silent=true", TRUE, &err);
+	std::string desc = lantVideo();
+	GstElement *bin = gst_parse_bin_from_description(desc.c_str(), TRUE, &err);
 	if (!bin)
 	{
 		hdsPcLog("[hdspc] sink video: %s\n", err ? err->message : "?");
@@ -160,6 +167,8 @@ GstElement *hdsPcVideoSink()
 
 void hdsPcVideoClear()
 {
+	s_latime = s_inaltime = 0;
+	s_pts = 0;
 	gSDLDC::clearVideoFrame();
 }
 
@@ -172,12 +181,9 @@ void eHdsPcSession::padAdaugat(GstElement *dec, void *pad_, void *self_)
 		caps = gst_pad_query_caps(pad, nullptr);
 	const gchar *nume = gst_structure_get_name(gst_caps_get_structure(caps, 0));
 	GstElement *lant = nullptr;
-	if (g_str_has_prefix(nume, "video/") && (lant = binDrm()))
-		;
-	else if (g_str_has_prefix(nume, "video/"))
+	if (g_str_has_prefix(nume, "video/"))
 	{
-		lant = gst_parse_bin_from_description(
-			"queue max-size-buffers=3 ! videoconvert ! video/x-raw,format=I420 ! fakesink name=hdsvid sync=false signal-handoffs=true silent=true", TRUE, nullptr);
+		lant = gst_parse_bin_from_description(lantVideo().c_str(), TRUE, nullptr);
 	}
 	else if (g_str_has_prefix(nume, "audio/"))
 	{
@@ -205,42 +211,9 @@ void eHdsPcSession::padAdaugat(GstElement *dec, void *pad_, void *self_)
 	(void)self_;
 }
 
-/* RBX2212A: reads what the pipeline says; true after an error of the decoder of the chip (a damaged stream, a driver that stopped): the
-   pipeline has to be made again (hdsDrmEroareCip says with which decoder) */
-static bool eroareDeLaCip(GstElement *pipe)
-{
-	bool reia = false;
-	GstBus *bus = pipe ? gst_element_get_bus(pipe) : nullptr;
-	if (!bus)
-		return false;
-	while (GstMessage *m = gst_bus_pop_filtered(bus, (GstMessageType)(GST_MESSAGE_ERROR | GST_MESSAGE_LATENCY)))
-	{
-		if (GST_MESSAGE_TYPE(m) == GST_MESSAGE_LATENCY)
-			gst_bin_recalculate_latency(GST_BIN(pipe));
-		else
-		{
-			GError *er = nullptr;
-			gchar *d = nullptr;
-			gst_message_parse_error(m, &er, &d);
-			eWarning("[hdspc] %s: %s (%s)", GST_OBJECT_NAME(GST_MESSAGE_SRC(m)), er ? er->message : "?", d ? d : "");
-			if (hdsDrmDinCip(GST_MESSAGE_SRC(m)) && !reia)
-			{
-				reia = true;
-				hdsDrmEroareCip();
-			}
-			if (er) g_error_free(er);
-			g_free(d);
-		}
-		gst_message_unref(m);
-	}
-	gst_object_unref(bus);
-	return reia;
-}
-
 void eHdsPcSession::pornesteGst()
 {
 	m_pipe = gst_pipeline_new("hds-pc");
-	hdsDrmPregateste(m_pipe);
 	m_src = gst_element_factory_make("appsrc", "src");
 	GstElement *dec = gst_element_factory_make("decodebin", "dec");
 	if (!m_pipe || !m_src || !dec)
@@ -288,14 +261,6 @@ void eHdsPcSession::fir()
 	time_t ultima = 0;
 	while (m_run)
 	{
-		if (eHdsDrm::ecran().activ() && eroareDeLaCip(m_pipe))
-		{
-			opresteGst();
-			pornesteGst();
-			ultima = 0;
-			rest.clear();
-			continue;
-		}
 		time_t acum = time(nullptr);
 		if (m_src && (acum != ultima))
 		{
@@ -345,12 +310,28 @@ int eHdsPcSession::play(int vpid, int vtype, int apid, int atype, int pcrpid)
 	for (size_t i = 0; i < pids.size(); ++i)
 		m_rec->addPID(pids[i]);
 	m_rec->setTargetFD(m_fd[1]);
+#if HDS_CALCULATOR
+	if (m_descrambler)
+	{
+		m_rec->setDescrambler(m_descrambler);
+		m_rec->setBufferSize(6 * 1024 * 1024);	/* room for the wait for a late key, as in the loop (eDVBSoftDecoder::LOOP_BUFFER_SIZE) */
+	}
+#endif
 	m_run = true;
 	pornesteGst();
 	m_thr = std::thread(&eHdsPcSession::fir, this);
 	m_rec->start();
 	return 0;
 }
+
+#if HDS_CALCULATOR
+void eHdsPcSession::setDescrambler(ePtr<iServiceScrambled> descrambler)
+{
+	m_descrambler = descrambler;
+	if (m_rec)
+		m_rec->setDescrambler(m_descrambler);
+}
+#endif
 
 int eHdsPcSession::pause(bool pe)
 {

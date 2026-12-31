@@ -13,13 +13,6 @@
    "files": [
     "/usr/bin/tpm-ca"
    ]
-  },
-  {
-   "package": "mkbootblob",
-   "reason": "compilat de OE din sursa C a producatorului la revizia fixata de reteta (a461d51950), fara binar precompilat",
-   "files": [
-    "/usr/bin/mkbootblob"
-   ]
   }
  ],
  "sources": [
@@ -86,14 +79,6 @@
    "sha256": "3daa50dd2750770f727bf8599703ea3ff0f19f23f6623453051fc29d9a6ca5eb",
    "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-graphics/libv3ddriver/libv3ddriver_20130918r3.bb",
    "sum_name": "mips32el"
-  },
-  {
-   "package": "fastboot",
-   "kind": "dl",
-   "name": "fastboot_1.0_dm820.tar.xz",
-   "sha256": "7eafd3ede52267a7f2701884e1f4bfb4717493fe4674d54aa6a66da626cd618f",
-   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/fastboot_1.0.bb",
-   "sum_name": "dm820"
   }
  ],
  "packages": {
@@ -160,19 +145,6 @@
    "version": "20130918r3-r0",
    "source_sha256": "3daa50dd2750770f727bf8599703ea3ff0f19f23f6623453051fc29d9a6ca5eb",
    "version_source": "PV/PR din reteta fixata, neconstruit; --acoperire obligatoriu"
-  },
-  "fastboot": {
-   "source_sha256": "7eafd3ede52267a7f2701884e1f4bfb4717493fe4674d54aa6a66da626cd618f",
-   "source": "fastboot_1.0_dm820.tar.xz",
-   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/fastboot_1.0.bb",
-   "version": "1.0-r0",
-   "version_inputs": [
-    {
-     "path": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/fastboot_1.0.bb",
-     "sha256": "4dd0ae94a4baa69eab5a1c814d50a8d162effa1ad8e3e65fd8c236d8da668a60"
-    }
-   ],
-   "version_source": "PV of the recipe, PR r0; checked with --acoperire on the build"
   }
  },
  "files": [
@@ -504,13 +476,6 @@
    "source": "tpmd_1.7_mips32el.tar.xz:tpmd_1.7_mips32el/usr/bin/tpmd",
    "algorithm": "sha256",
    "hash": "d0cecb0a523853994a7e447acdbf6981a99d7129006d0803262fdb5749450a62"
-  },
-  {
-   "path": "/usr/share/fastboot/lcd_anim.bin",
-   "package": "fastboot",
-   "source": "fastboot_1.0_dm820.tar.xz:fastboot_1.0_dm820/usr/share/fastboot/lcd_anim.bin",
-   "algorithm": "sha256",
-   "hash": "e1dc848d1438f446644c7ce2985e90ece9cd868d6c188596e7590d6871f0b74d"
   }
  ],
  "bootstrap": {

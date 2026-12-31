@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "model": "dm800",
+  "name": "Dreambox DM800HD",
+  "soc": "bcm7401",
+  "ram_mib": 256,
+  "flash_mib": 64,
+  "tune": "mips32el-nf",
+  "kernel": "2.6.18-7.4-dm800",
+  "driver_date": "20131228a",
+  "secondstage": "84",
+  "partition_kib": {"loader": 256, "boot": 3840, "root": 61440},
+  "external_rootfs": "ext3",
+  "stock_kernel": {"loop": true, "swap": true, "usb_storage": true, "vfat": true, "ext2": true, "ext3": true, "ext4": false},
+  "state": "metadata-only",
+  "publication_ready": false,
+  "pending": [
+    "Portarea retetei si peticelor Dreambox 2.6.18 la toolchain-ul de constructie actual.",
+    "O solutie runtime verificata pentru nucleul 2.6.18 si libc; glibc actual cere minimum 3.2.",
+    "Verificarea retetei existente a modulelor dm800 cu ABI exact 2.6.18-7.4-dm800 si licenta originala.",
+    "Pornirea mica soft-float si sistemul extern ext3; mecanismul existent radacina.ext4 nu se poate refolosi direct.",
+    "Feed soft-float si dependintele sale construite separat, fara pachete hard-float.",
+    "Catalog vendor complet pe manifest/pkgdata, inclusiv orice alt pachet inchis instalat.",
+    "Smoke PC si QEMU pe sursa A5 exacta, catalog vendor, dimensiuni NFI si pornire mica."
+  ],
+  "sources": {
+    "dreambox_tree": "https://github.com/opendreambox/opendreambox/tree/denzil/meta-bsp/dm800",
+    "dreambox_partitions": "https://github.com/opendreambox/opendreambox/blob/denzil/meta-bsp/common/conf/machine/include/dreambox-part-64mb.inc",
+    "dreambox_tune": "https://github.com/opendreambox/opendreambox/blob/denzil/meta-bsp/common/conf/machine/include/dreambox-mips32el-nf.inc",
+    "driver_archive": "https://github.com/oe-mirrors/dreambox/raw/master/dreambox-dvb-modules-dm800-2.6.18-7.4-dm800-20131228a.zip",
+    "driver_sha256": "d85e9968ea19a1394ccde7bcf0f57c976e169ba9581eda52d9a979c49541b295"
+  }
+}

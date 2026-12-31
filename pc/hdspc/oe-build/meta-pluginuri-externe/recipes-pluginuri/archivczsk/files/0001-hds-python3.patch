@@ -1,0 +1,225 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Monea Software <contact@moneasoftware.com>
+Date: Tue, 15 Dec 2026 14:38:31 +0200
+Subject: [PATCH 1/4] HD Satelit: Python 3 fixes (decode_string without
+ unicode(), subservice seek without the missing seekToPts, raw strings for the
+ regular expressions: no SyntaxWarning on Python 3.12+)
+
+---
+ src/client/seeker.py               |  4 ++--
+ src/colors.py                      |  2 +-
+ src/converter/ACZSKKodiToE2List.py |  2 +-
+ src/engine/client.py               |  9 ++++-----
+ src/engine/player/player.py        |  6 +++++-
+ src/engine/tools/util.py           |  4 ++--
+ src/gui/archivcsfd.py              | 20 ++++++++++----------
+ src/gui/info.py                    |  4 ++--
+ 8 files changed, 27 insertions(+), 24 deletions(-)
+
+diff --git a/src/client/seeker.py b/src/client/seeker.py
+index d5ea1a2..a857411 100644
+--- a/src/client/seeker.py
++++ b/src/client/seeker.py
+@@ -218,7 +218,7 @@ class CsfdSearch():
+ 			name = name.replace('.', ' ').replace('_', ' ').replace('*','')
+ 
+ 			# remove languages ... "Mother - CZ, EN, KO (2017)"
+-			name = re.sub("\s-\s[A-Z]{2}(,\s[A-Z]{2})*\s\(", " (", name)
++			name = re.sub(r"\s-\s[A-Z]{2}(,\s[A-Z]{2})*\s\(", " (", name)
+ 
+ 			year = 0
+ 			yearStr = ""
+@@ -229,7 +229,7 @@ class CsfdSearch():
+ 			except:
+ 				pass
+ 			# remove year
+-			name = re.sub("\([0-9]{4}\)","", name)
++			name = re.sub(r"\([0-9]{4}\)","", name)
+ 
+ 			name = name.strip()
+ 			log.logDebug("Csfd search '%s', year=%s."%(name,year))
+diff --git a/src/colors.py b/src/colors.py
+index 64e7015..4b2dab3 100644
+--- a/src/colors.py
++++ b/src/colors.py
+@@ -12,7 +12,7 @@ else:
+ 	try:
+ 		# if there is Hex2strColor, then chceck the output ...
+ 		from Tools.Hex2strColor import Hex2strColor
+-		if Hex2strColor(0xffffffff) == "\c????????":
++		if Hex2strColor(0xffffffff) == "\\c????????":
+ 			colorFixNeeded = True # old behaviour
+ 		else:
+ 			colorFixNeeded = False
+diff --git a/src/converter/ACZSKKodiToE2List.py b/src/converter/ACZSKKodiToE2List.py
+index d5f28ec..c95625a 100644
+--- a/src/converter/ACZSKKodiToE2List.py
++++ b/src/converter/ACZSKKodiToE2List.py
+@@ -21,7 +21,7 @@ else:
+ 	try:
+ 		# if there is Hex2strColor, then chceck the output ...
+ 		from Tools.Hex2strColor import Hex2strColor
+-		if Hex2strColor(0xffffffff) == "\c????????":
++		if Hex2strColor(0xffffffff) == "\\c????????":
+ 			colorFixNeeded = True # old behaviour
+ 		else:
+ 			colorFixNeeded = False
+diff --git a/src/engine/client.py b/src/engine/client.py
+index ec29e26..97ef21a 100644
+--- a/src/engine/client.py
++++ b/src/engine/client.py
+@@ -45,11 +45,10 @@ def getVersion():
+ 	return "1.0"
+ 
+ def decode_string(string):
+-	if isinstance(string, unicode):
+-		return _(string)
+-	elif isinstance(string, str):
+-		string = unicode(string, 'utf-8', 'ignore')
+-		return _(string)
++	# HD Satelit: Python 3 has no unicode(); bytes are decoded, text goes straight to the translation
++	if isinstance(string, bytes) and not isinstance(string, str):
++		string = string.decode('utf-8', 'ignore')
++	return _(string)
+ 
+ def getVideoFormats(url):
+ 	'''
+diff --git a/src/engine/player/player.py b/src/engine/player/player.py
+index d9a2d37..05ffd55 100644
+--- a/src/engine/player/player.py
++++ b/src/engine/player/player.py
+@@ -590,7 +590,11 @@ class InfoBarSubservicesSupport(object):
+ 		if getPlayPositionPts(self.session) is None:
+ 			self.__timer.start(500, True)
+ 		else:
+-			self.seekToPts(self.session, self.__playpos)
++			# HD Satelit: there is no seekToPts in the plugin; seek the service directly
++			service = self.session.nav.getCurrentService()
++			seek = service and service.seek()
++			if seek:
++				seek.seekTo(self.__playpos)
+ 			del self.__playpos
+ 
+ class InfoBarMoviePlayerSummary(Screen):
+diff --git a/src/engine/tools/util.py b/src/engine/tools/util.py
+index b25b1fd..0ef4bf2 100644
+--- a/src/engine/tools/util.py
++++ b/src/engine/tools/util.py
+@@ -382,7 +382,7 @@ def clean_html(html):
+ 	"""Clean an HTML snippet into a readable string"""
+ 	# Newline vs <br />
+ 	html = html.replace('\n', ' ')
+-	html = re.sub('\s*<\s*br\s*/?\s*>\s*', '\n', html)
++	html = re.sub(r'\s*<\s*br\s*/?\s*>\s*', '\n', html)
+ 	# Strip html tags
+ 	html = re.sub('<.*?>', '', html)
+ 	# Replace html entities
+@@ -431,7 +431,7 @@ def htmlentity_transform(matchobj):
+ 		return unichr(n2cp[entity])
+ 
+ 	# Unicode character
+-	mobj = re.match(u'(?u)#(x?\d+)', entity)
++	mobj = re.match(r'(?u)#(x?\d+)', entity)
+ 	if mobj is not None:
+ 		numstr = mobj.group(1)
+ 		if numstr.startswith(u'x'):
+diff --git a/src/gui/archivcsfd.py b/src/gui/archivcsfd.py
+index cd718cb..0127783 100644
+--- a/src/gui/archivcsfd.py
++++ b/src/gui/archivcsfd.py
+@@ -338,8 +338,8 @@ class ArchivCSFD(Screen):
+ 			for odkaz, filmnazev, filminfo in self.hledejVse('<h3.*?<a href="/film/(.*?)".*?"film-title-name">(.*?)</a>(.*?)</h3>', seznamcely):
+ 				hlavninazev = filmnazev
+ 				celynazev = hlavninazev
+-				rok = self.najdi('<span class="info">\(([0-9]{4})', filminfo)
+-				typnazev = self.najdi('<span class="info">.*?<span class="info">\((.*[a-z])\)', filminfo)
++				rok = self.najdi(r'<span class="info">\(([0-9]{4})', filminfo)
++				typnazev = self.najdi(r'<span class="info">.*?<span class="info">\((.*[a-z])\)', filminfo)
+ 				if rok != "":
+ 					celynazev += ' (' + rok + ')'
+ 				if typnazev != "":
+@@ -403,10 +403,10 @@ class ArchivCSFD(Screen):
+ 
+ 	def nactiKomentare(self, predanastranka):
+ 		vyslednytext = ""
+-		komentare = self.najdi('<h2>\s+Recenze(.*?)</section>', predanastranka)
++		komentare = self.najdi(r'<h2>\s+Recenze(.*?)</section>', predanastranka)
+ 		for jedenkomentar in self.hledejVse('<article(.*?)/article>', komentare):
+ 			autorkomentare = self.najdi('class="user-title-name">(.*?)<', jedenkomentar)
+-			hodnocenikomentare = self.najdi('<span class="stars\s+(.*?)">', jedenkomentar)
++			hodnocenikomentare = self.najdi(r'<span class="stars\s+(.*?)">', jedenkomentar)
+ 			if "stars" in hodnocenikomentare:
+ 				hodnocenikomentare = self.najdi('stars-([1-5])', hodnocenikomentare)
+ 				hodnocenikomentare = "*" * int(hodnocenikomentare)
+@@ -414,7 +414,7 @@ class ArchivCSFD(Screen):
+ 				hodnocenikomentare = "odpad!"
+ 			else:
+ 				hodnocenikomentare = ""
+-			komentar = self.najdi('<p>\s+(.*?)\s+<span', jedenkomentar)
++			komentar = self.najdi(r'<p>\s+(.*?)\s+<span', jedenkomentar)
+ 			datumkomentare = self.najdi('<time>(.*?)</time>', jedenkomentar)
+ 			vyslednytext += autorkomentare + '    ' + hodnocenikomentare + '\n' + komentar + '\n' + datumkomentare + '\n\n'
+ 		return vyslednytext
+@@ -425,7 +425,7 @@ class ArchivCSFD(Screen):
+ 		if 'class="film-info"' in self.inhtml:
+ 			self["key_yellow"].setText(_("Film info"))
+ 			self["statusbar"].setText("CSFD info for '%s'" % (self.nazevkomplet))
+-			nazevfilmu = self.najdi('film-header-name.*?<h1>\s+(.*?)\s+</h1>', self.inhtml).strip()
++			nazevfilmu = self.najdi(r'film-header-name.*?<h1>\s+(.*?)\s+</h1>', self.inhtml).strip()
+ 			nazevfilmu = nazevfilmu.replace("\t","").replace("\n","")
+ 			typnazev = self.najdi('<span class="type">(.*?)</span>', self.inhtml)
+ 			nazevfilmu += ' ' + typnazev
+@@ -434,7 +434,7 @@ class ArchivCSFD(Screen):
+ 				nazevfilmu = nazevfilmu[0:70] + "..."
+ 			#self["titlelabel"].setText(nazevfilmu)
+ 
+-			hodnoceni = self.najdi('<div class="film-rating-average.*?">\s+(.*?)</div>', self.inhtml)
++			hodnoceni = self.najdi(r'<div class="film-rating-average.*?">\s+(.*?)</div>', self.inhtml)
+ 			Ratingtext = "--"
+ 			if hodnoceni != "":
+ 				Ratingtext = hodnoceni
+@@ -467,7 +467,7 @@ class ArchivCSFD(Screen):
+ 
+ 			zemerokdelka = self.najdi('<div class="origin">(.*?)</div>', self.inhtml)
+ 			zemerokdelka = zemerokdelka.replace('<span itemprop="dateCreated">', '').replace('</span>', '').replace('<span>', '')
+-			zemerokdelka = re.sub('\s+'," ",zemerokdelka)
++			zemerokdelka = re.sub(r'\s+'," ",zemerokdelka)
+ 			try:
+ 				baseInfo = zemerokdelka.split(",")[2].strip()+"\n"
+ 			except:
+@@ -490,11 +490,11 @@ class ArchivCSFD(Screen):
+ 				baseInfo += '\n'
+ 
+ 			obsahy = self.najdi('<div class="body--plots">(.*?)</section>', self.inhtml)
+-			obsah = self.najdi('<div class="plot-full.*?">\s+<p>\s+(.*?)\s+</p>', obsahy)
++			obsah = self.najdi(r'<div class="plot-full.*?">\s+<p>\s+(.*?)\s+</p>', obsahy)
+ 			if obsah:
+ 				Detailstext += self.odstraneniTagu(obsah).replace("\t", "").replace("\n\n\n", "    ")
+ 				Detailstext += '\n'
+-			for obsah in self.hledejVse('<div class="plots-item">\s+<p>\s+(.*?)\s+</p>', obsahy):
++			for obsah in self.hledejVse(r'<div class="plots-item">\s+<p>\s+(.*?)\s+</p>', obsahy):
+ 				if obsah:
+ 					Detailstext += self.odstraneniTagu(obsah).replace("\t", "").replace("\n\n\n", "    ")
+ 					Detailstext += '\n'
+diff --git a/src/gui/info.py b/src/gui/info.py
+index a12e7f6..1e2e5bf 100644
+--- a/src/gui/info.py
++++ b/src/gui/info.py
+@@ -67,7 +67,7 @@ def showCSFDInfo(session, item):
+ 		name = name.replace('.', ' ').replace('_', ' ').replace('*','')
+ 
+ 		# remove languages ... "Mother - CZ, EN, KO (2017)"
+-		name = re.sub("\s-\s[A-Z]{2}(,\s[A-Z]{2})*\s\(", " (", name)
++		name = re.sub(r"\s-\s[A-Z]{2}(,\s[A-Z]{2})*\s\(", " (", name)
+ 
+ 		if item.info.get('year'):
+ 			year = item.info.get('year')
+@@ -86,7 +86,7 @@ def showCSFDInfo(session, item):
+ 				pass
+ 
+ 		# remove year from name (if provided)
+-		name = re.sub("\([0-9]{4}\)","", name)
++		name = re.sub(r"\([0-9]{4}\)","", name)
+ 
+ 		name = name.strip()
+ 		log.logDebug("Csfd search '%s', year=%s."%(name,year))

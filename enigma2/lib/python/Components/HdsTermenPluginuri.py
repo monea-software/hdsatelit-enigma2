@@ -25,13 +25,6 @@ TERMEN_S = 1.0
 TERMEN_CLIENT_S = 30.0
 DNS_MEMORARE_S = 60.0
 DNS_EROARE_S = 2.0
-# JRN2812A (daily journals, 43 receivers in three days, 6.6 s on average): an extension with a clock asks the same name every minute. When the first name
-# server is dead, or the name cannot be found, each of those requests held the interface for the whole search. Now a name asked before is asked again on a
-# worker and waited for DNS_CLIPA_S: then the extension gets the address known in the last day, or the same error when the search before it failed after
-# more than DNS_LENT_S, at once until the worker is done. A name server that answers in time gives the new answer in the same request, as before.
-DNS_VECHE_S = 86400.0
-DNS_LENT_S = 1.0
-DNS_CLIPA_S = 0.3
 MAX_DNS = 128
 MAX_FIRE_DNS = 4
 # RPC1312A (13.12.2026, report watchdog): PosterX/MXPosterX/PremiumPosterX intCheck and other internet checks
@@ -115,21 +108,10 @@ def _getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
 		hash(args)
 	except TypeError:
 		return _dnsOriginal(*args)
-	stiut = None		# the previous answer: a list of addresses or an error
 	with _lacat:
 		stare = _dns.get(args)
-		acum = time.monotonic()
 		if (stare is not None and stare['gata'].is_set() and
-				acum - stare['la'] >= (DNS_EROARE_S if 'eroare' in stare else DNS_MEMORARE_S)):
-			if 'eroare' in stare:
-				if stare['la'] - stare['inceput'] >= DNS_LENT_S:
-					stiut = stare['eroare']
-			elif acum - stare['la'] < DNS_VECHE_S:
-				stiut = stare['rezultat']
-			if stiut is not None and _dnsActive >= MAX_FIRE_DNS // 2:
-				if isinstance(stiut, list):
-					return list(stiut)
-				raise stiut.with_traceback(None)		# the other workers are for names not known yet
+				time.monotonic() - stare['la'] >= (DNS_EROARE_S if 'eroare' in stare else DNS_MEMORARE_S)):
 			_dns.pop(args, None)
 			stare = None
 		if stare is None:
@@ -140,7 +122,7 @@ def _getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
 				if veche is None:
 					raise socket.gaierror(socket.EAI_AGAIN, _mesaj())
 				_dns.pop(veche)
-			stare = {'gata': threading.Event(), 'la': 0.0, 'inceput': acum, 'stiut': stiut}
+			stare = {'gata': threading.Event(), 'la': 0.0}
 			_dns[args] = stare
 			_dnsActive += 1
 			try:
@@ -154,14 +136,9 @@ def _getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
 		# receivers): a plugin requesting the same name again (address loop, retries) waited for the whole time per request, as
 		# long as the timed-out resolution still waited for the server. Once timed out, it responds immediately until it arrives.
 		depasita = stare.get('depasita', 0) >= termen and not stare['gata'].is_set()
-		stiut = stare['stiut']
-	if stiut is not None:
-		termen = min(termen, DNS_CLIPA_S)
 	if depasita or not stare['gata'].wait(termen):
-		stare['depasita'] = TERMEN_CLIENT_S if stiut is not None else termen
-		if isinstance(stiut, list):
-			return list(stiut)
-		raise stiut.with_traceback(None) if stiut is not None else socket.gaierror(socket.EAI_AGAIN, _mesaj())
+		stare['depasita'] = termen
+		raise socket.gaierror(socket.EAI_AGAIN, _mesaj())
 	if 'eroare' in stare:
 		raise stare['eroare']
 	return list(stare['rezultat'])

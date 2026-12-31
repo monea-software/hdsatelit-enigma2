@@ -1,0 +1,756 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          softcam.@CAM@
+# Required-Start:    $local_fs
+# Required-Stop:
+# Default-Start:
+# Default-Stop:
+# Short-Description: @TITLE@
+# Description:       Start, stop and restart @TITLE@. The module started at boot is
+#                    the one selected through the link /etc/init.d/softcam.
+### END INIT INFO
+
+CAM=@CAM@
+DAEMON=/usr/softcams/$CAM
+OWNDIR=/etc/tuxbox/config/$CAM
+TMPDIR=/tmp/.$CAM
+PIDFILE=/var/run/$CAM.pid
+# SoftCSA (image 0.7.4 and newer): enigma2 descrambles the CSA-ALT channels itself and takes their control words from
+# the module by protocol 3. The image says so with this file, which belongs to its enigma2 package (it goes away when
+# the receiver goes back to an image without SoftCSA): enigma2 serves /tmp/.listen.camd.socket (pmt_mode = 6) and
+# takes extended control words (extended_cw_api = 1).
+SOFTCSA=/usr/share/hdsatelit/softcsa
+# the first line of the starting configuration this package makes at first install
+HEADER='# Starting configuration from the HD Satelit image, made at first install.'
+# made when this script switched [dvbapi] to SoftCSA: it switches once and can switch back
+# 0.8.0 (CAS2): the image setting "SoftCSA also in the configuration written by the user" (config.misc.hds_acces_softcsa_om,
+# Yes by default: a missing line means Yes); the copy of the user's file from before the switch stays next to it
+SETTINGS=/etc/enigma2/settings
+
+# A single directory is used by the process and by the module screen.
+ORIGDIRS="/etc/tuxbox/config /var/tuxbox/config"
+LASTDIR=/tmp/.$CAM-confdir
+has_reader() {
+    [ -f "$1/ncam.server" ] && grep -Eiq '^[[:space:]]*\[reader\]' "$1/ncam.server"
+}
+user_config() {
+    has_reader "$1" && return 0
+    [ -f "$1/ncam.conf" ] || return 1
+    case "$(head -n 1 "$1/ncam.conf" 2>/dev/null)" in
+        "$HEADER"*) return 1 ;;
+    esac
+    return 0
+}
+choose_confdir() {
+    if user_config "$OWNDIR"; then
+        echo "$OWNDIR"
+        return
+    fi
+    for directory in $ORIGDIRS; do
+        [ -d "$directory" ] || continue
+        [ "$(readlink -f "$directory")" = "$(readlink -f "$OWNDIR")" ] && continue
+        if user_config "$directory"; then
+            echo "$directory"
+            return
+        fi
+    done
+    echo "$OWNDIR"
+}
+CONFDIR=$(choose_confdir)
+CONF=$CONFDIR/ncam.conf
+SWITCHED=$CONFDIR/.hds-softcsa
+BEFORE=$CONF.hds-inainte
+
+# Only absent defaults are completed. Existing files and dangling links stay intact.
+complete_confdir() {
+    [ "$(readlink -f "$CONFDIR")" = "$(readlink -f "$OWNDIR")" ] && return 0
+    for filename in ncam.conf ncam.user ncam.dvbapi; do
+        [ -e "$CONFDIR/$filename" ] || [ -L "$CONFDIR/$filename" ] && continue
+        [ -f "$OWNDIR/$filename" ] && [ ! -L "$OWNDIR/$filename" ] || continue
+        cp -pn "$OWNDIR/$filename" "$CONFDIR/$filename" || return 1
+        echo "$CAM: $filename was missing in $CONFDIR/, copied from $OWNDIR/"
+    done
+    return 0
+}
+
+[ -x "$DAEMON" ] || { echo "$DAEMON is missing"; exit 1; }
+# the kernel shows the resolved path in /proc/<pid>/exe (for instance when /usr or /tmp is a link)
+EXE=$(readlink -f "$DAEMON" 2>/dev/null)
+[ -n "$EXE" ] || EXE=$DAEMON
+
+running() {
+	for p in $(pidof "$CAM" 2>/dev/null); do
+		[ "$(readlink /proc/$p/exe 2>/dev/null)" = "$EXE" ] && return 0
+	done
+	return 1
+}
+
+# the value of a key of [dvbapi] (empty when missing); key names in any case, as the module reads them
+dvbapi_get() {
+	awk -v k="$1" '
+		function key(l) { l = substr(l, 1, index(l, "=") - 1); gsub(/[ \t]/, "", l); return tolower(l) }
+		/^[ \t]*\[/ { s = tolower($0); gsub(/[ \t\r]/, "", s); d = (s == "[dvbapi]"); next }
+		d && index($0, "=") && key($0) == k { v = substr($0, index($0, "=") + 1); gsub(/[ \t\r]/, "", v) }
+		END { print v }' "$CONF" 2>/dev/null
+}
+
+# sets pmt_mode and extended_cw_api of [dvbapi] and nothing else; a missing extended_cw_api goes after pmt_mode
+dvbapi_set() {
+	awk -v pm="$1" -v ex="$2" '
+		function key(l) { l = substr(l, 1, index(l, "=") - 1); gsub(/[ \t]/, "", l); return tolower(l) }
+		function dvbapi(l) { l = tolower(l); gsub(/[ \t\r]/, "", l); return l == "[dvbapi]" }
+		FNR == NR { if ($0 ~ /^[ \t]*\[/) d = dvbapi($0); else if (d && index($0, "=") && key($0) == "extended_cw_api") e = 1; next }
+		/^[ \t]*\[/ { d = dvbapi($0); print; next }
+		d && index($0, "=") && key($0) == "pmt_mode" { print "pmt_mode = " pm; if (!e) { print "extended_cw_api = " ex; e = 1 }; next }
+		d && index($0, "=") && key($0) == "extended_cw_api" { print "extended_cw_api = " ex; next }
+		{ print }' "$CONF" "$CONF" > "$CONF.hds-new" && [ -s "$CONF.hds-new" ] && mv -f "$CONF.hds-new" "$CONF"
+	r=$?
+	rm -f "$CONF.hds-new"
+	return $r
+}
+
+# Yes unless the image setting says no
+user_softcsa() {
+	! grep -qi '^config\.misc\.hds_acces_softcsa_om=false' "$SETTINGS" 2>/dev/null
+}
+
+# The two keys follow the image. With SoftCSA: pmt_mode 0 becomes 6 and extended_cw_api 1, once (a user who puts 0 back
+# keeps 0): always in the configuration this package made (its first line is HEADER); since 0.8.0 (CAS2) also in one the
+# user wrote himself, when the image setting allows it (Yes by default), [dvbapi] is enabled and no listen_port is set
+# (with pmt_mode 6 the module opens no listen port, a client on it would be cut off); his file is copied first ($BEFORE).
+# Without SoftCSA (an image before 0.7.4, or one that went back): pmt_mode 6 becomes 0 again when this script set it or
+# the file is still the starting one, because that enigma2 has no /tmp/.listen.camd.socket and with pmt_mode 6 no channel
+# would be descrambled.
+softcsa_config() {
+	# The shared helper checks every imported file, with atomic copies, on each start.
+	[ -f /usr/lib/enigma2/python/Components/HdsAccesLocal.py ] && [ -e "$SOFTCSA" ] && return 0
+	[ -f "$CONF" ] && [ ! -L "$CONF" ] || return 0
+	case "$(head -n 1 "$CONF" 2>/dev/null)" in
+		"$HEADER"*) own=1 ;;
+		*) own=0 ;;
+	esac
+	pm=$(dvbapi_get pmt_mode)
+	if [ -e "$SOFTCSA" ]; then
+		[ ! -e "$SWITCHED" ] && [ "$pm" = 0 ] || return 0
+		if [ $own = 0 ]; then
+			user_softcsa || return 0
+			[ "$(dvbapi_get enabled)" = 1 ] || return 0
+			lp=$(dvbapi_get listen_port)
+			[ -z "$lp" ] || [ "$lp" = 0 ] || return 0
+			cp -p "$CONF" "$BEFORE" 2>/dev/null || return 0
+		fi
+		dvbapi_set 6 1 || return 0
+		: > "$SWITCHED"
+		echo "$CAM: [dvbapi] pmt_mode = 6, extended_cw_api = 1 (the image has SoftCSA)"
+	else
+		if [ "$pm" = 6 ] && { [ -e "$SWITCHED" ] || [ $own = 1 ]; }; then
+			dvbapi_set 0 0 || return 0
+			echo "$CAM: [dvbapi] pmt_mode = 0, extended_cw_api = 0 (the image has no SoftCSA)"
+		fi
+		rm -f "$SWITCHED"
+	fi
+	return 0
+}
+
+# The image prepares the local account before the module opens its files, also at boot.
+# No Enigma2 imports are needed; the helper uses only the standard Python library.
+access_local() {
+    helper=/usr/lib/enigma2/python/Components/HdsAccesLocal.py
+    if [ -f "$helper" ]; then
+        /usr/bin/python3 "$helper" "$CONFDIR" ncam
+    fi
+}
+
+# >>> readers from all places (CIT0912A; the same text in every softcam.init of OSCam, OSCam-emu, OSCam Retuned,
+# OSCam-SMOD and NCam, kept identical by teste/test_cit0912a_cititoare_toate.py)
+# Eduard, 09.12.2026 20:42: the module takes its readers from ALL places, not only from the directory it reads. Server
+# list plugins write a new list into /etc/tuxbox/config/oscam.server or ncam.server, or as C: and N: lines into
+# /etc/CCcam.cfg, while the module kept reading its own directory with the old, dead readers (seen on receivers of users,
+# 09.12.2026). At every start the readers of oscam.server and ncam.server from every known place, and the C: and N:
+# lines of the CCcam.cfg files (a cccam or a newcamd reader in group 1), are joined into the .server file of the
+# directory the module reads; only
+# duplicates are left out (same protocol, address, port and user); a different reader with a label already used gets a
+# suffix (_2, _3 ...). The readers written there by the user stay as they are. The readers the image took from the
+# other places are noted in .hds-unite-<file> next to it (protocol, address, port and user, the label written, whether
+# the place had it switched off, and a checksum of the password, never the password itself) and are made again at
+# every start from the places as they are now: a reader the plugin no longer lists goes away, so old free lines do not
+# pile up; one switched off later (enable = 0, in the web page of the module or by the image) stays off while its place
+# gives the same password; one whose label the user changed becomes his. From a place that is itself the directory of
+# another module only the readers of that place are taken, not the ones the image added there. The places themselves
+# are not changed; the file read is copied before the first change (<file>.hds-original) and before every change
+# (<file>.hds-inainte-unire). When no file changed since the last join (size, time, inode, in
+# .hds-unite-<module>.semn in the directory of this package) nothing is read again, so a usual start stays fast.
+# Empty oscam.server and ncam.server (one comment line, no reader) are made in /etc/tuxbox/config/ when missing,
+# because some plugins write only into a file that exists; a file without a reader does not change the directory
+# chosen. The image setting "Readers from all places" is config.misc.hds_acces_cititoare_toate in
+# /etc/enigma2/settings (a missing line means Yes); on No the readers added by the image go away at the next start.
+# Only numbers are written to the log, never a label, an address or a user.
+# Actualizarea 7 of 0.8.0 (UNI0912B, 10.12.2026, after LSP0912A on a ZGEMMA H8.2H Plus: no list plugin restarts the
+# module, and some call it by name): (1) readers-check, run every 5 minutes from the table of root
+# (READER_CRONTAB, the line READER_CRON is added at start when missing): when the module runs and the readers taken
+# from the other places changed (a plugin wrote a new list, or took its list away), they are joined again and the
+# module restarts once, so the new list works without a restart by hand; a file rewritten with the same readers (the
+# web page of the module, a plugin that writes the same list again) restarts nothing; nothing is done while enigma2
+# records or plays a recording or timeshift (the next check does it), nor on the setting No; (2) bin_links: a plugin
+# that starts the module by name (`oscam &`, `command -v ncam`) finds it: READER_BIN/<name> is made as a link to
+# /usr/softcams/<name> for the names of READER_BIN_NAMES whose program exists there, and only when the name is free
+# (a file or a link of somebody else stays as it is).
+READER_CRONTAB=/etc/cron/crontabs/root
+# the line asks the chosen module only when its script knows readers-check: after another module is chosen (one of
+# another author, or None) the line stays in the table and does nothing
+READER_CRON='*/5 * * * * grep -qs readers_check /etc/init.d/softcam && /etc/init.d/softcam readers-check > /dev/null 2>&1'
+READER_BIN=/usr/bin
+READER_BIN_NAMES="oscam ncam CCcam"
+READER_PLACES="/etc/tuxbox/config /etc/tuxbox/config/oscam /etc/tuxbox/config/oscam-emu /etc/tuxbox/config/oscam-smod /etc/tuxbox/config/ncam /var/tuxbox/config /usr/local/etc"
+READER_FILES="oscam.server ncam.server"
+READER_CFG="/etc/CCcam.cfg /var/etc/CCcam.cfg /usr/keys/CCcam.cfg /etc/tuxbox/config/CCcam.cfg"
+READER_SETTINGS=/etc/enigma2/settings
+READER_MAX=1048576
+READER_EMPTY='# Server list read by the access module of the HD Satelit image together with its own list; plugins may write [reader] sections here.'
+READER_NOTE='# HD Satelit image: readers taken from the other places at start (made again at every start)'
+
+# 0 unless the image setting says no
+all_readers() {
+	! grep -qi '^config\.misc\.hds_acces_cititoare_toate=false' "$READER_SETTINGS" 2>/dev/null
+}
+
+# 0 when the file $1 is not bigger than READER_MAX
+reader_file_small() {
+	set -- $(wc -c < "$1" 2>/dev/null)
+	[ -n "$1" ] && [ "$1" -le "$READER_MAX" ] 2>/dev/null
+}
+
+# size, time to the nanosecond and inode of the files $@ (followed when links) and of the note next to each (missing
+# files give no line), then the setting
+reader_sign() {
+	rs_list=
+	for rs_file in "$@"; do
+		rs_list="$rs_list $rs_file ${rs_file%/*}/.hds-unite-${rs_file##*/}"
+	done
+	[ -n "$rs_list" ] && stat -L -c '%n %s %y %i' $rs_list 2>/dev/null
+	echo "$mr_all"
+}
+
+# the signature of this join, only when the other places did not change while it ran
+reader_save_sign() {
+	[ -d "${mr_semn%/*}" ] || return 0
+	if [ "$(reader_sign $mr_others)" = "$mr_before" ]; then
+		rs_after=$(reader_sign "$mr_real" $mr_found)
+		case "$rs_after" in
+			*/*) printf '%s\n' "$rs_after" > "$mr_semn"; return 0 ;;
+		esac
+	fi
+	rm -f "$mr_semn"
+}
+
+# the places that have such a file, in mr_found, when mr_all is yes (no program started: a usual start must stay fast)
+reader_found() {
+	mr_found=
+	[ "$mr_all" = yes ] || return 0
+	if [ -d /etc/tuxbox/config ]; then
+		for mr_name in $READER_FILES; do
+			[ -e "/etc/tuxbox/config/$mr_name" ] || [ -L "/etc/tuxbox/config/$mr_name" ] \
+				|| printf '%s\n' "$READER_EMPTY" > "/etc/tuxbox/config/$mr_name"
+		done
+	fi
+	for mr_place in $READER_PLACES; do
+		for mr_name in $READER_FILES; do
+			[ -f "$mr_place/$mr_name" ] && mr_found="$mr_found $mr_place/$mr_name"
+		done
+	done
+	for mr_name in $READER_CFG; do
+		[ -f "$mr_name" ] && mr_found="$mr_found $mr_name"
+	done
+	return 0
+}
+
+# $1 = the .server file the module reads
+merge_readers() {
+	mr_real=$1
+	[ -L "$mr_real" ] && mr_real=$(readlink -f "$1" 2>/dev/null)
+	[ -n "$mr_real" ] || mr_real=$1
+	mr_state=${mr_real%/*}/.hds-unite-${mr_real##*/}
+	# the signature of the last join stays in the directory of this package (never a new file in the place of the user)
+	mr_semn=${OWNDIR:-/tmp}/.hds-unite-$CAM.semn
+	mr_all=no
+	all_readers && mr_all=yes
+	reader_found
+	[ -n "$mr_found" ] || [ -s "$mr_state" ] || { rm -f "$mr_semn"; return 0; }
+	# the same files as after the last join (size, time to the nanosecond, inode, the notes next to them, the
+	# setting): nothing can have changed, so a usual start costs a few hundredths of a second (busybox awk needs
+	# ~0.3 s for 90 readers on an ARM receiver)
+	mr_sign=$(reader_sign "$mr_real" $mr_found)
+	[ "$mr_sign" = "$(cat "$mr_semn" 2>/dev/null)" ] && return 0
+	mr_sources=
+	mr_others=
+	mr_seen=" $(readlink -f "$mr_real" 2>/dev/null || echo "$mr_real") "
+	for mr_file in $mr_found; do
+		mr_res=$(readlink -f "$mr_file" 2>/dev/null)
+		[ -n "$mr_res" ] || continue
+		case "$mr_seen" in *" $mr_res "*) continue ;; esac
+		mr_seen="$mr_seen$mr_res "
+		mr_others="$mr_others $mr_file"
+		reader_file_small "$mr_res" || continue
+		case "$mr_res" in
+			*.cfg) grep -Eiq '^[[:space:]]*[CN]:' "$mr_res" 2>/dev/null ;;
+			*) grep -Eiq '^[[:space:]]*\[reader\]' "$mr_res" 2>/dev/null ;;
+		esac || continue
+		mr_sources="$mr_sources $mr_res"
+	done
+	mr_before=$(reader_sign $mr_others)
+	# nothing to take and nothing taken before: the file read is not even opened
+	if [ -z "$mr_sources" ] && [ ! -s "$mr_state" ]; then
+		reader_save_sign
+		return 0
+	fi
+	[ ! -e "$mr_real" ] || reader_file_small "$mr_real" || return 0
+	mr_new=$mr_real.hds-unire-nou.$$
+	rm -f "$mr_new" "$mr_new.stare" "$mr_new.numar"
+	awk -v target="$mr_real" -v state="$mr_state" -v sources="$mr_sources" -v newstate="$mr_new.stare" \
+		-v counts="$mr_new.numar" -v NOTE="$READER_NOTE" '
+		function trim(s) { sub(/^[ \t\r]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
+		# a checksum of the password (only to see that the place gives it another one), never the password itself
+		function sum(s,   i, h) { h = 7; for (i = 1; i <= length(s); i++) h = (h * 31 + ORD[substr(s, i, 1)]) % 2147483629; return h }
+		function header(l) { return l ~ /^[ \t]*\[/ }
+		function reader(l) { l = tolower(l); gsub(/[ \t\r]/, "", l); return l == "[reader]" }
+		function comment(l) { return l ~ /^[ \t]*([#;]|$)/ }
+		function keyof(l) { return tolower(trim(substr(l, 1, index(l, "=") - 1))) }
+		function valof(l) { return trim(substr(l, index(l, "=") + 1)) }
+		# the name the web page of the module writes back for a protocol (it rewrites the whole file when saving)
+		function proto(v) { v = tolower(v); if (v ~ /^newcamd52[45]$/) return "newcamd"; if (v == "cs357x") return "camd35"; if (v == "cccam_ext") return "cccam"; return v }
+		function out(l) { print l; lines++ }
+		function done() { printf "%d %d %d %d %d\n", nt, added, gone, changed, lines > counts; exit 0 }
+		# the lines of file f in L[p, 1..NL[p]] and its readers in B?[p, 1..NB[p]]: first line, last line that is
+		# not a comment, protocol, address,port, user, password, label, switched off, has an enable line; the key
+		# (protocol|address,port|user) and the checksum of the password
+		function load(f, p,   l, n, b, in_reader, k, v) {
+			if (f ~ /CCcam\.cfg$/) { load_cfg(f, p); return }
+			n = 0; b = 0; in_reader = 0
+			while ((getline l < f) > 0) {
+				sub(/\r$/, "", l)
+				L[p, ++n] = l
+				if (header(l)) {
+					in_reader = reader(l)
+					if (in_reader) { b++; BS[p, b] = n; BE[p, b] = n; BP[p, b] = ""; BD[p, b] = ""; BU[p, b] = ""; BL[p, b] = ""; BO[p, b] = 0; BW[p, b] = ""; BN[p, b] = 0 }
+					continue
+				}
+				if (!in_reader || comment(l)) continue
+				BE[p, b] = n
+				if (!index(l, "=")) continue
+				k = keyof(l); v = valof(l)
+				if (k == "protocol") BP[p, b] = proto(v)
+				else if (k == "device") { v = tolower(v); gsub(/[ \t]/, "", v); split(v, DV, ","); BD[p, b] = DV[1] "," DV[2] }
+				else if (k == "user") BU[p, b] = v
+				else if (k == "password") BW[p, b] = v
+				else if (k == "label") BL[p, b] = v
+				else if (k == "enable") { BO[p, b] = (v == "0"); BN[p, b] = 1 }
+			}
+			close(f)
+			NL[p] = n; NB[p] = b
+			for (b = 1; b <= NB[p]; b++) { BK[p, b] = BP[p, b] "|" BD[p, b] "|" BU[p, b]; BH[p, b] = sum(BW[p, b]) "" }
+		}
+		# C: host port user password [...] lines of a CCcam.cfg, each one a cccam reader in group 1; N: host port user
+		# password and the DES key (14 bytes in hex, one by one or in one word of 28 digits; 01 02 ... 14 when the line has
+		# no key; another form of key leaves the line out), each one a newcamd reader in group 1
+		function load_cfg(f, p,   l, n, b, a, m, t, k, i) {
+			n = 0; b = 0
+			while ((getline l < f) > 0) {
+				sub(/\r$/, "", l)
+				if (l ~ /^[ \t]*[Cc]:/) t = "cccam"
+				else if (l ~ /^[ \t]*[Nn]:/) t = "newcamd"
+				else continue
+				sub(/^[ \t]*[CcNn]:[ \t]*/, "", l); sub(/[ \t]+#.*$/, "", l); sub(/[ \t]+$/, "", l)
+				m = split(l, a, /[ \t]+/)
+				if (m < 4) continue
+				k = ""
+				if (t == "newcamd") {
+					if (m == 4) k = "0102030405060708091011121314"
+					else if (length(a[5]) == 28 && a[5] ~ /^[0-9A-Fa-f]+$/) k = a[5]
+					else if (m >= 18) {
+						for (i = 5; i <= 18; i++) { if (a[i] !~ /^[0-9A-Fa-f][0-9A-Fa-f]$/) break; k = k a[i] }
+						if (i <= 18) continue
+					} else continue
+				}
+				b++; BS[p, b] = n + 1
+				BP[p, b] = t; BD[p, b] = tolower(a[1]) "," a[2]; BU[p, b] = a[3]; BW[p, b] = a[4]
+				BL[p, b] = a[1] "_" a[2]; BO[p, b] = 0; BN[p, b] = 0
+				L[p, ++n] = "[reader]"; L[p, ++n] = "label = " BL[p, b]; L[p, ++n] = "protocol = " t
+				L[p, ++n] = "device = " a[1] "," a[2]; L[p, ++n] = "user = " a[3]; L[p, ++n] = "password = " a[4]
+				if (t == "newcamd") L[p, ++n] = "key = " k
+				L[p, ++n] = "group = 1"
+				if (t == "cccam") { L[p, ++n] = "cccversion = 2.3.2"; L[p, ++n] = "ccckeepalive = 1" }
+				BE[p, b] = n
+			}
+			close(f)
+			NL[p] = n; NB[p] = b
+			for (b = 1; b <= NB[p]; b++) { BK[p, b] = BP[p, b] "|" BD[p, b] "|" BU[p, b]; BH[p, b] = sum(BW[p, b]) "" }
+		}
+		BEGIN {
+			for (i = 1; i < 256; i++) ORD[sprintf("%c", i)] = i
+			# the note: key, checksum of the password, label written, switched off in its place
+			while ((getline l < state) > 0) {
+				n = split(l, a, "\t")
+				if (n >= 2) { MINE[a[1]] = 1; WAS[a[1]] = a[2]; LAB[a[1]] = (n >= 3 ? a[3] : "\001"); SOFF[a[1]] = (n >= 4 && a[4] == "1") }
+			}
+			close(state)
+			load(target, "t")
+			# the readers of the target that the image added before are made again below; the others stay, also one
+			# with the key of an added reader but another label (the user wrote or renamed it)
+			for (b = 1; b <= NB["t"]; b++) {
+				k = BK["t", b]
+				if ((k in MINE) && (LAB[k] == "\001" || LAB[k] == tolower(BL["t", b]))) {
+					DROP[b] = 1; dropped++
+					if (BO["t", b] && !SOFF[k]) OFF[k] = 1
+				}
+			}
+			for (b = 1; b <= NB["t"]; b++) if (!(b in DROP)) { OWN[BK["t", b]] = 1; USED[tolower(BL["t", b])] = 1 }
+			ns = split(sources, S, " ")
+			for (s = 1; s <= ns; s++) {
+				p = "s" s; f = S[s]; d = f; sub(/\/[^\/]*$/, "", d)
+				split("", SKIP)
+				sf = d "/.hds-unite-" substr(f, length(d) + 2)
+				while ((getline l < sf) > 0) { split(l, a, "\t"); if (a[1] != "") SKIP[a[1]] = 1 }
+				close(sf)
+				load(f, p)
+				for (b = 1; b <= NB[p]; b++) {
+					k = BK[p, b]
+					if (k == "||" || (k in SKIP) || (k in OWN) || (k in TAKEN)) continue
+					TAKEN[k] = 1; nt++; TP[nt] = p; TB[nt] = b
+				}
+			}
+			for (k in MINE) if (!(k in TAKEN)) gone++
+			for (j = 1; j <= nt; j++) if (!(BK[TP[j], TB[j]] in MINE)) added++
+			# changed = 0: the file stays as it is (nothing taken now, nothing taken before in it)
+			changed = (nt || dropped)
+			if (!changed) done()
+			# the lines of the target without the readers added before and without the note line
+			no = 0; b = 0; skip = 0
+			for (i = 1; i <= NL["t"]; i++) {
+				l = L["t", i]
+				if (header(l)) { skip = 0; if (reader(l)) { b++; skip = (b in DROP) } }
+				if (skip) { if (i <= BE["t", b] || l ~ /^[ \t]*$/) continue; skip = 0 }
+				if (l == NOTE) continue
+				O[++no] = l
+			}
+			while (no > 0 && O[no] ~ /^[ \t]*$/) no--
+			for (i = 1; i <= no; i++) out(O[i])
+			if (!nt) done()
+			if (no) out("")
+			out(NOTE)
+			for (j = 1; j <= nt; j++) {
+				p = TP[j]; b = TB[j]; k = BK[p, b]
+				label = BL[p, b]; low = tolower(label); x = 1
+				while (label != "" && (low in USED)) { x++; label = BL[p, b] "_" x; low = tolower(label) }
+				USED[low] = 1
+				off = (k in OFF) && WAS[k] == BH[p, b]
+				if (j > 1) out("")
+				for (i = BS[p, b]; i <= BE[p, b]; i++) {
+					l = L[p, i]
+					if (!comment(l) && index(l, "=")) {
+						if (x > 1 && keyof(l) == "label") l = "label = " label
+						else if (off && keyof(l) == "enable") l = "enable = 0"
+					}
+					out(l)
+					if (i == BS[p, b] && off && !BN[p, b]) out("enable = 0")
+				}
+				print k "\t" BH[p, b] "\t" low "\t" BO[p, b] > newstate
+			}
+			done()
+		}' > "$mr_new" 2>/dev/null
+	mr_status=$?
+	mr_count=$(cat "$mr_new.numar" 2>/dev/null)
+	rm -f "$mr_new.numar"
+	set -- $mr_count
+	# five numbers, and as many lines in the new file as awk printed (a full flash cuts the file)
+	case "$mr_count" in
+		[0-9]*" "[0-9]*" "[0-9]*" "[01]" "[0-9]*) mr_lines=$(wc -l < "$mr_new" 2>/dev/null); [ -n "$mr_lines" ] && [ "$((mr_lines + 0))" -eq "$5" ] 2>/dev/null || mr_status=1 ;;
+		*) mr_status=1 ;;
+	esac
+	if [ $mr_status -ne 0 ]; then
+		rm -f "$mr_new" "$mr_new.stare"
+		echo "$CAM: the readers of the other places could not be joined"
+		return 0
+	fi
+	if [ "$4" = 0 ] || { [ -e "$mr_real" ] && cmp -s "$mr_new" "$mr_real"; }; then
+		rm -f "$mr_new"
+	else
+		if [ -e "$mr_real" ]; then
+			{ [ -e "$mr_real.hds-original" ] || cp -p "$mr_real" "$mr_real.hds-original"; } \
+				&& cp -p "$mr_real" "$mr_real.hds-inainte-unire" \
+				|| { rm -f "$mr_new" "$mr_new.stare"; echo "$CAM: the readers of the other places could not be joined"; return 0; }
+			mr_mode=$(stat -c %a "$mr_real" 2>/dev/null) && chmod "$mr_mode" "$mr_new"
+		fi
+		sync "$mr_new" 2>/dev/null || sync
+		mv -f "$mr_new" "$mr_real" || { rm -f "$mr_new" "$mr_new.stare"; return 0; }
+	fi
+	if [ ! -s "$mr_new.stare" ]; then
+		rm -f "$mr_new.stare" "$mr_state"
+	elif cmp -s "$mr_new.stare" "$mr_state"; then
+		rm -f "$mr_new.stare"
+	else
+		mv -f "$mr_new.stare" "$mr_state"
+	fi
+	reader_save_sign
+	[ "$2" = 0 ] && [ "$3" = 0 ] && return 0
+	echo "$CAM: readers from the other places: $1 ($2 new, $3 gone)"
+	logger -t "softcam.$CAM" "readers from the other places: $1 ($2 new, $3 gone)" 2>/dev/null
+	return 0
+}
+
+# 0 while enigma2 records or plays a recording or a timeshift (a .ts or timeshift file open): no restart then
+readers_busy() {
+	for rb_pid in $(pidof enigma2 2>/dev/null); do
+        # Automatic list refresh waits for standby; explicit start/restart stays available.
+        rb_beat=/var/run/hds-paznic.bataie
+        rb_now=$(/usr/bin/python3 -c 'import time; print(time.monotonic())' 2>/dev/null) || return 0
+        awk -F= -v wanted="$rb_pid" -v now="$rb_now" '
+            $1 == "pid" { p = $2 }
+            $1 == "bataie" { beat = $2 }
+            $1 == "redare" { play = $2 }
+            $1 == "inregistrare" { rec = $2 }
+            END { exit !(p == wanted && play == "standby" && rec == "0" &&
+                         beat ~ /^[0-9]+([.][0-9]+)?$/ && now >= beat && now - beat <= 15) }
+        ' "$rb_beat" 2>/dev/null || return 0
+		for rb_fd in /proc/$rb_pid/fd/*; do
+			case "$(readlink "$rb_fd" 2>/dev/null)" in
+				*.ts|*/timeshift.*) return 0 ;;
+			esac
+		done
+	done
+	return 1
+}
+
+# A caught signal is reset by exec in the child; an ignored signal would be inherited.
+# Only this transition tolerates a disappearing reader of the init messages.
+restart_cam() (
+	trap ':' PIPE
+	rc_restart=yes
+	stop && start
+)
+
+# A daemon may also print during launch. Its output must not depend on the caller's pipe
+# at restart; the init still reports success/failure, using the existing running checks.
+launch_cam() (
+	exec 9>&-
+	[ "${rc_restart:-}" != yes ] || exec > /dev/null 2>&1
+	exec "$DAEMON" "$@"
+)
+
+# readers-check (cron, every 5 minutes): $1 = the .server file the module reads. A few stat calls when nothing changed.
+readers_check() (
+	trap ':' PIPE
+	PATH=/sbin:/usr/sbin:/bin:/usr/bin:$PATH
+	running || return 0
+	all_readers || return 0
+	rc_real=$1
+	[ -L "$rc_real" ] && rc_real=$(readlink -f "$1" 2>/dev/null)
+	[ -n "$rc_real" ] || rc_real=$1
+	mr_all=yes
+	reader_found
+	[ "$(reader_sign "$rc_real" $mr_found)" = "$(cat "${OWNDIR:-/tmp}/.hds-unite-$CAM.semn" 2>/dev/null)" ] && return 0
+	readers_busy && return 0
+	rc_state=${rc_real%/*}/.hds-unite-${rc_real##*/}
+	rc_before=$(cat "$rc_state" 2>/dev/null)
+	merge_readers "$1" > /dev/null
+	[ "$(cat "$rc_state" 2>/dev/null)" = "$rc_before" ] && return 0
+	echo "$CAM: the readers of the other places changed, restart"
+	logger -t "softcam.$CAM" "the readers of the other places changed: restart" 2>/dev/null
+	restart_cam
+)
+
+# the line of readers-check in the table of root (when cron is there and the setting is Yes), written in one go
+readers_cron() {
+	# at the first start after a new image the module can start before crond made its directory
+	[ -d "${READER_CRONTAB%/*}" ] || { [ -x /usr/sbin/crond ] && mkdir -p "${READER_CRONTAB%/*}" \
+		&& chmod 700 "${READER_CRONTAB%/*}"; } || return 0
+	grep -qF '/etc/init.d/softcam readers-check' "$READER_CRONTAB" 2>/dev/null && return 0
+	all_readers || return 0
+	rn_new=${READER_CRONTAB%/*}/.hds-root.$$
+	{
+		[ -s "$READER_CRONTAB" ] && cat "$READER_CRONTAB" && [ -n "$(tail -c 1 "$READER_CRONTAB")" ] && echo
+		printf '%s\n' "$READER_CRON"
+	} > "$rn_new" && chmod 600 "$rn_new" && mv -f "$rn_new" "$READER_CRONTAB" || { rm -f "$rn_new"; return 0; }
+	echo root >> "${READER_CRONTAB%/*}/cron.update" 2>/dev/null
+	return 0
+}
+
+# READER_BIN/<name> -> /usr/softcams/<name> when the program is there and the name is free
+bin_links() {
+	for bl_name in $READER_BIN_NAMES; do
+		[ -f "/usr/softcams/$bl_name" ] && [ -x "/usr/softcams/$bl_name" ] || continue
+		bl_path="$READER_BIN/$bl_name"
+		if [ -e "$bl_path" ] || [ -L "$bl_path" ]; then
+			[ -L "$bl_path" ] && [ "$(readlink "$bl_path")" = "/usr/softcams/$bl_name" ] || continue
+		fi
+		[ -d "$READER_BIN" ] || continue
+		bl_init="/etc/init.d/softcam.$bl_name"
+		if [ "$bl_name" = CCcam ] && [ ! -x "$bl_init" ]; then bl_init=/etc/init.d/softcam.cccam; fi
+		if [ -x "$bl_init" ]; then
+			bl_tmp="$READER_BIN/.hds-start-$bl_name-$$"
+			(umask 022; printf '%s\n' '#!/bin/sh' '# HDS: bare launch uses the complete init transition.' \
+				'if [ "$#" -eq 0 ]; then' "exec '$bl_init' start" 'fi' \
+				"exec '/usr/softcams/$bl_name' \"\$@\"" > "$bl_tmp") \
+				&& chmod 0755 "$bl_tmp" && mv -f "$bl_tmp" "$bl_path" || rm -f "$bl_tmp"
+		else
+			[ -e "$bl_path" ] || [ -L "$bl_path" ] || ln -s "/usr/softcams/$bl_name" "$bl_path" 2>/dev/null
+		fi
+	done
+	return 0
+}
+# <<< readers from all places
+
+# The flat file can become the active list itself. In that case there
+# are no imported rows to change the merge state. Remember its contents
+# across atomic replacements, without retaining a second copy.
+FLATDIR=/etc/tuxbox/config
+flat_stamp() {
+	[ -f "$FLATDIR/ncam.server" ] && reader_file_small "$FLATDIR/ncam.server" || return 1
+	sha256sum < "$FLATDIR/ncam.server" 2>/dev/null
+}
+
+ncam_readers_check() (
+	trap ':' PIPE
+	previous=$(cat "$LASTDIR" 2>/dev/null)
+	if [ -n "$previous" ] && { [ "$previous" = "$FLATDIR" ] || [ "$CONFDIR" = "$FLATDIR" ]; }; then
+		running && all_readers || return 0
+		if [ "$previous" != "$CONFDIR" ] || {
+			[ -s "$PIDFILE.list" ] && current=$(flat_stamp) && [ "$current" != "$(cat "$PIDFILE.list")" ]
+		}; then
+			readers_busy && return 0
+			restart_cam
+			return $?
+		fi
+	fi
+	readers_check "$CONFDIR/ncam.server"
+)
+
+# Keep the original locally. Only the two documented placeholder hosts are inactive.
+skip_example_lines() {
+	ex_changed=0
+	for ex_path in "$@"; do
+		[ -f "$ex_path" ] || continue
+		ex_target=$(readlink -f "$ex_path") || continue
+		ex_new=$(mktemp "$ex_target.hds-exemple.XXXXXX") || continue
+		cp -p "$ex_target" "$ex_new" || { rm -f "$ex_new"; continue; }
+		awk '
+			{ h = tolower($2); sub(/\.$/, "", h) }
+			toupper($1) ~ /^[CN]:$/ && (h == "yourhost.com" || h == "server.example.com") {
+				changed = 1; print "# HDS exemplu inactiv: " $0; next
+			}
+			{ print }
+			END { if (changed) exit 10 }
+		' "$ex_target" > "$ex_new"
+		ex_status=$?
+		if [ "$ex_status" != 10 ]; then
+			rm -f "$ex_new"
+			continue
+		fi
+		cp -pn "$ex_target" "$ex_target.hds-exemple-original" && mv -f "$ex_new" "$ex_target" && ex_changed=1
+		rm -f "$ex_new"
+	done
+	[ "$ex_changed" = 0 ] || echo "$CAM: linii-exemplu dezactivate."
+	return 0
+}
+
+start() {
+	bin_links
+	if running; then
+		echo "$CAM is already running"
+		return 0
+	fi
+	[ -d "$CONFDIR" ] || mkdir -p "$CONFDIR"
+	complete_confdir || return 1
+	skip_example_lines "$CONFDIR/CCcam.cfg" "$OWNDIR/CCcam.cfg" \
+		/etc/tuxbox/config/CCcam.cfg /var/tuxbox/config/CCcam.cfg /etc/CCcam.cfg /var/etc/CCcam.cfg
+	merge_readers "$CONFDIR/ncam.server"
+	readers_cron
+	printf "%s\n" "$CONFDIR" > "$LASTDIR"
+	echo "Configuration: $CONFDIR/"
+	softcsa_config
+	access_local
+	if [ "$CONFDIR" = "$FLATDIR" ]; then
+		flat_stamp > "$PIDFILE.list" || rm -f "$PIDFILE.list"
+	fi
+	echo -n "Starting $CAM: "
+	ulimit -s 1024
+	launch_cam --config-dir "$CONFDIR" --temp-dir "$TMPDIR" --daemon --pidfile "$PIDFILE" --restart 2
+	n=0
+	while [ $n -lt 50 ]; do
+		running && { echo "OK"; return 0; }
+		sleep 0.2
+		n=$((n + 1))
+	done
+	echo "FAILED"
+	return 1
+}
+
+stop() {
+	echo -n "Stopping $CAM: "
+	start-stop-daemon -K -q -x "$DAEMON" >/dev/null 2>&1
+	# 0.8.0 (CAS2): checked every 0.2 s (busybox sleep takes fractions), 10 s at most as before: a module that is gone in
+	# 0.3 s no longer costs a whole second at every restart from the menu
+	n=0
+	while [ $n -lt 50 ]; do
+		running || break
+		sleep 0.2
+		n=$((n + 1))
+	done
+	if running; then
+		start-stop-daemon -K -q -s KILL -x "$DAEMON" >/dev/null 2>&1
+		n=0
+		while [ $n -lt 5 ] && running; do
+			sleep 0.2
+			n=$((n + 1))
+		done
+	fi
+	if running; then
+		echo "FAILED"
+		return 1
+	fi
+	rm -f "$PIDFILE" "$PIDFILE.list"
+	rm -rf "$TMPDIR"
+	echo "OK"
+	return 0
+}
+
+# Keep start/stop/restart and the periodic check in the same transition.
+case "$1" in
+    start|stop|restart|reload|readers-check)
+        [ "${HDS_CAM_TRANSITION:-}" = "$PIDFILE" ] || exec /usr/bin/python3 /usr/libexec/hdsatelit/hds-cam-transition-@CAM@.py "$PIDFILE" "$0" "$1"
+        ;;
+esac
+
+case "$1" in
+	start)
+		start
+		exit $?
+		;;
+	stop)
+		stop
+		exit $?
+		;;
+	restart|reload)
+		restart_cam
+		exit $?
+		;;
+	readers-check)
+		ncam_readers_check
+		exit $?
+		;;
+	status)
+		if running; then echo "$CAM: running"; exit 0; fi
+		echo "$CAM: stopped"
+		exit 1
+		;;
+	confdir)
+		echo "$CONFDIR"
+		;;
+	version|info)
+		"$DAEMON" -V 2>/dev/null | sed -n 's/^Version:[[:space:]]*//p' | head -n 1
+		;;
+	*)
+		echo "Usage: $0 start|stop|restart|status|version"
+		exit 1
+		;;
+esac
+exit 0

@@ -11,6 +11,7 @@
 #include <lib/dvb/idvb.h>
 #include <lib/dvb/dvb.h>
 #include <lib/dvb/idemux.h>
+#include <lib/base/hdscalculator.h>
 #include <lib/dvb/esection.h>
 #include <lib/dvb/hdsait.h>
 #include <lib/python/python.h>
@@ -96,6 +97,10 @@ public:
 	static int numberOfBuiltServices();
 	static void builtServices(std::vector<eDVBCAService*> &services);
 	static int findById(uint32_t id, eServiceReferenceDVB &ref);
+#if HDS_CALCULATOR
+		/* LNX3112A: the demux the service is read from (lib/dvb/cahandler.cpp, the section filters of a module without a demux) */
+	static int dataDemux(uint32_t id, ePtr<iDVBDemux> &demux);
+#endif
 		/* the last softcam left the new socket: the CA PMT of every service again on the old path */
 	static void resendLegacy();
 };

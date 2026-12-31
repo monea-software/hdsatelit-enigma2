@@ -1,0 +1,15 @@
+# Optiunile oprite in enigma2-plugin-softcams-ncam, din cele pe care le ofera config.sh al sursei (addons, protocols,
+# readers, card_readers). Un rand pe optiune: NUME  motivul.
+# Regula (Eduard, 26.10.2026): modulele se compileaza COMPLETE, fara fisiere de chei. TREBUIE sa fie in program toate
+# celelalte optiuni ale config.sh; oscam_actualizare.py citeste din programul din pachet (blocul CFG~) cu ce a fost
+# compilat si refuza constructia si publicarea daca lipseste vreuna. O optiune noua aparuta in sursa se porneste in
+# NCAM_PORNITE sau se scrie aici, cu motivul.
+WITH_SOFTCAM       leaga un fisier SoftCam.Key in program; niciun fel de cheie nu intra in pachete (emulatorul WITH_EMU ramane pornit)
+WITH_SIGNING       semneaza programul cu un certificat facut la compilare; nu e un modul de decriptare, iar constructia ar depinde de o cheie facuta pe PC
+WITH_NEUTRINO      suportul pentru interfata Neutrino in locul Enigma2; nu e pentru imaginea noastra
+CARDREADER_STAPI   cere biblioteca inchisa a ST (liboscam_stapi.a), care nu exista pentru procesorul receptorului (HiSilicon)
+CARDREADER_STAPI5  cere biblioteca inchisa a ST (liboscam_stapi5.a), care nu exista pentru procesorul receptorului (HiSilicon)
+CARDREADER_GXAPI   cere biblioteca inchisa a cipurilor GX (NationalChip), care nu exista pentru procesorul receptorului (HiSilicon)
+# Nu sunt optiuni ale config.sh (sunt optiuni cmake sau biblioteci): din 13.11.2026 (Eduard: modulele complete) NCam se
+# construieste ca la autor, cu libusb (cititoarele pe USB), PC/SC (pcsc-lite) si libcurl (down_line, down_softcam:
+# hotararea lui Eduard 13.11.2026 20:58); reteta se opreste daca vreuna lipseste din program.

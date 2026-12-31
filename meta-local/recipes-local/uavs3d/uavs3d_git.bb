@@ -29,7 +29,8 @@ do_configure:prepend() {
 
 # NEON este decis de masina OE, niciodata de simpla denumire arm.
 EXTRA_OECMAKE += "-DHDS_ARM_NEON=${@bb.utils.contains('TUNE_FEATURES', 'neon', 'ON', 'OFF', d)}"
-COMPATIBLE_HOST = "(arm|aarch64|mips).*-linux"
+# PCP1312A 15.12 (Eduard, NOTA 12:43): si pe HD Satelit OS (x86-64); upstream are ramura x86 (C generic + SSE/AVX2)
+COMPATIBLE_HOST = "(arm|aarch64|mips|x86_64).*-linux"
 # Upstream instaleaza biblioteca comuna fara numar SONAME.
 SOLIBS = ".so"
 FILES_SOLIBSDEV = ""

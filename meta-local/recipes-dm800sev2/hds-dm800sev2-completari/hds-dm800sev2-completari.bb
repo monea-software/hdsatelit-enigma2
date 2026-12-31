@@ -4,8 +4,7 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171d
 PV = "1.0"
 # PYC1512A (15.12.2026): r1 cu .pyc facute aici (hds-pyc-pornire.py, data fixa), ca dupa actualizarea din feed
 # Python sa nu compileze plugin.py/__init__.py pe receptor (pachetul le avea fara .pyc)
-PR = "r4.val2812"
-# VAL2712A (28.12.2026): r4 because -continut no longer asks for the writer of images: it is in the image (packagegroups/hdsatelit-base.bbappend)
+PR = "r3.can2212"
 # CAN2212A (22.12.2026): r3 because -continut no longer asks for enigma2-hdsatelit-oaweather-compat, now empty; the hard dependency
 # did not let the OAWeather plugin take its place.
 # GIS2012 (20.12.2026): r2 because -continut now also brings Edge TTS and PyGObject/pycairo.
@@ -29,7 +28,7 @@ RDEPENDS:${PN}-continut = "ffmpeg hds-software-video gstreamer1.0-libav gstreame
     gstreamer1.0-plugins-bad-mpegpsdemux gstreamer1.0-plugins-bad-mpegtsdemux \
     gstreamer1.0-plugins-bad-opusparse gstreamer1.0-plugins-bad-videoparsersbad \
     gstreamer1.0-plugins-bad-dash gstreamer1.0-plugins-bad-hls \
-    libdvdread libdvdnav libdreamdvd python3-tmdbsimple python3-mutagen \
+    libdvdread libdvdnav libdreamdvd ofgwrite python3-tmdbsimple python3-mutagen \
     python3-backports-lzma python3-sqlite3 python3-xmlrpc python3-zoneinfo \
     openvpn parted mtools exfatprogs \
     python3-future python3-pillow python3-image python3-trio python3-treq \

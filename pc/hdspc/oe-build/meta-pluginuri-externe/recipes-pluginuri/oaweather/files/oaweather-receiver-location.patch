@@ -1,0 +1,31 @@
+Use the optional receiver location through the image weather adapter.
+No favourites or saved plugin settings are replaced.
+
+--- a/src/Plugins/Extensions/OAWeather/plugin.py
++++ b/src/Plugins/Extensions/OAWeather/plugin.py
+@@ -39,7 +39,7 @@
+ from Screens.VirtualKeyBoard import VirtualKeyBoard
+ from Tools.Directories import SCOPE_CONFIG, SCOPE_FONTS, SCOPE_PLUGINS, SCOPE_SKINS, resolveFilename
+ from Tools.LoadPixmap import LoadPixmap
+-from Tools.Weatherinfo import Weatherinfo
++from Tools.Weatherinfo import Weatherinfo, receiverLocation
+ 
+ from . import _, __version__
+ 
+@@ -47,7 +47,7 @@
+ class WeatherHelper():
+ 	def __init__(self):
+ 		self.favoritefile = resolveFilename(SCOPE_CONFIG, "oaweather_fav.dat")
+-		self.locationDefault = ("Hamburg, DE", 10.00065, 53.55034)
++		self.locationDefault = receiverLocation(("Hamburg, DE", 10.00065, 53.55034))
+ 		self.favoriteList = []
+ 
+ 	def readFavoriteList(self):
+@@ -271,6 +271,7 @@
+ 	def refreshWeatherData(self, entry=None):
+ 		self.debug("refreshWeatherData")
+ 		self.refreshTimer.stop()
++		self.currLocation = receiverLocation(config.plugins.OAWeather.weatherlocation.value)
+ 		if not self.currLocation:
+ 			self.currCity = ""
+ 			self.weatherDict = {}

@@ -1,0 +1,43 @@
+diff --git a/module-streamrelay.c b/module-streamrelay.c
+index 8d2ba04a..2736f50c 100644
+--- a/module-streamrelay.c
++++ b/module-streamrelay.c
+@@ -207,6 +207,13 @@ void ParseEcmData(stream_client_data *cdata)
+ 
+ static void write_cw(ECM_REQUEST *er, int32_t connid)
+ {
++#ifdef WITH_EMU
++	if (!key_data[connid].key[0][ODD] || !key_data[connid].key[0][EVEN])
++#else
++	if (!key_data[connid].key[ODD] || !key_data[connid].key[EVEN])
++#endif
++		{ return; } // HD Satelit: no client on this connection any more, its keys are freed
++
+ 	const uint8_t ecm = (cfg.stream_relay_ctab.ctnum == 0 && !select_csa_alt(er))
+ 		? 0
+ 		: get_ecm_mode(er);
+@@ -1907,14 +1914,24 @@ static void *stream_client_handler(void *arg)
+ 
+ 	NULLFREE(http_buf);
+ 	NULLFREE(stream_buf);
++	// HD Satelit, 05.11.2026: no more control words for this connection before its keys go, and every key set to NULL
++	// once freed (as OSCam 6fb8ad9). Before, a client that left before its request (a quick channel change) freed again
++	// the keys of the previous client of the same connection: "double free or corruption (!prev)", NCam stopped.
++	SAFE_MUTEX_LOCK(&fixed_key_srvid_mutex);
++	stream_cur_srvid[conndata->connid] = NO_SRVID_VALUE;
++	SAFE_MUTEX_UNLOCK(&fixed_key_srvid_mutex);
+ #ifndef WITH_EMU
+ 	dvbcsa_bs_key_free(key_data[conndata->connid].key[ODD]);
+ 	dvbcsa_bs_key_free(key_data[conndata->connid].key[EVEN]);
++	key_data[conndata->connid].key[ODD] = NULL;
++	key_data[conndata->connid].key[EVEN] = NULL;
+ #else
+ 	for (i = 0; i < EMU_STREAM_MAX_AUDIO_SUB_TRACKS + 2; i++)
+ 	{
+ 		dvbcsa_bs_key_free(key_data[conndata->connid].key[i][ODD]);
+ 		dvbcsa_bs_key_free(key_data[conndata->connid].key[i][EVEN]);
++		key_data[conndata->connid].key[i][ODD] = NULL;
++		key_data[conndata->connid].key[i][EVEN] = NULL;
+ 	}
+ #endif
+ 

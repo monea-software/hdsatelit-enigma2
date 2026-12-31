@@ -1,0 +1,159 @@
+--- a/module-emulator.c
++++ b/module-emulator.c
+@@ -237,6 +237,134 @@ static int32_t emu_do_emm(struct s_reader *rdr, EMM_PACKET *emm)
+ 	return CS_ERROR;
+ }
+ 
++/*
++ * SoftCam.Key search: the configuration directory of the module, then /etc/tuxbox/config/, /usr/keys/ and /var/keys/.
++ * The first directory that has a SoftCam.Key with keys (the name in any case, softcam.key too; a file with only
++ * comments, like the empty starting one, does not count) is used, for reading and for the
++ * keys the emulator adds later; the log says which file was read and where it was looked for.
++ */
++static const char *const emu_key_dirs[] = { "/etc/tuxbox/config/", "/usr/keys/", "/var/keys/", NULL };
++
++// directory part of a SoftCam.Key path (a path may name the file itself), without the trailing '/'
++static void emu_key_dir_of(const char *path, char *dir, size_t size)
++{
++	size_t n, f = cs_strlen(EMU_KEY_FILENAME);
++
++	cs_strncpy(dir, path, size);
++	n = cs_strlen(dir);
++	if (n >= f && strcasecmp(dir + n - f, EMU_KEY_FILENAME) == 0)
++	{
++		n -= f;
++		dir[n] = '\0';
++	}
++	while (n > 1 && dir[n - 1] == '/')
++	{
++		dir[--n] = '\0';
++	}
++}
++
++// 1 when the file has at least one key line (the form the emulator reads: "<letter> <hex> <name> <key>", not a
++// comment); the empty starting SoftCam.Key the package puts in the configuration directory has only comments, so it
++// does not hide a SoftCam.Key with keys in one of the other directories
++static int8_t emu_key_file_has_keys(const char *dir, const char *name)
++{
++	char path[512], line[1200], keyName[EMU_MAX_CHAR_KEYNAME], keyString[1026], identifier;
++	uint32_t provider;
++	int8_t keys = 0;
++	FILE *file;
++
++	snprintf(path, sizeof(path), "%s/%s", dir, name);
++	file = fopen(path, "r");
++	if (file == NULL)
++	{
++		return 0;
++	}
++	while (!keys && fgets(line, sizeof(line), file))
++	{
++		if (sscanf(line, "%c %8x %11s %1024s", &identifier, &provider, keyName, keyString) == 4
++			&& identifier != ';' && identifier != '#')
++		{
++			keys = 1;
++		}
++	}
++	fclose(file);
++	return keys;
++}
++
++// 1 and the file name as it is on disk when the directory has a SoftCam.Key with keys; nothing is logged
++static int8_t emu_key_file_in(const char *dir, char *name, size_t size)
++{
++	struct dirent *pDirent;
++	DIR *pDir;
++	int8_t found = 0;
++
++	pDir = opendir(dir);
++	if (pDir == NULL)
++	{
++		return 0;
++	}
++	while ((pDirent = readdir(pDir)) != NULL)
++	{
++		if (strcasecmp(pDirent->d_name, EMU_KEY_FILENAME) == 0)
++		{
++			cs_strncpy(name, pDirent->d_name, size);
++			found = 1;
++			break;
++		}
++	}
++	closedir(pDir);
++	return found && emu_key_file_has_keys(dir, name);
++}
++
++// reads the first SoftCam.Key found: in "first" when given (a custom path), then in the directories above
++static uint8_t emu_read_keyfile_any(struct s_reader *rdr, const char *first)
++{
++	const char *paths[8];
++	char dirs[8][256], searched[600], name[EMU_KEY_FILENAME_MAX_LEN + 1];
++	int32_t n = 0, i, j;
++	size_t used = 0;
++
++	if (first != NULL && first[0] != '\0')
++	{
++		paths[n++] = first;
++	}
++	paths[n++] = cs_confdir;
++	for (i = 0; emu_key_dirs[i] != NULL; i++)
++	{
++		paths[n++] = emu_key_dirs[i];
++	}
++
++	searched[0] = '\0';
++	for (i = 0; i < n; i++)
++	{
++		emu_key_dir_of(paths[i], dirs[i], sizeof(dirs[i]));
++		for (j = 0; j < i; j++)
++		{
++			if (strcmp(dirs[i], dirs[j]) == 0)
++			{
++				break;
++			}
++		}
++		if (j < i) // the same directory again
++		{
++			continue;
++		}
++		if (used < sizeof(searched))
++		{
++			used += snprintf(searched + used, sizeof(searched) - used, "%s%s/", used ? ", " : "", dirs[i]);
++		}
++		if (emu_key_file_in(dirs[i], name, sizeof(name)) && emu_read_keyfile(rdr, paths[i]))
++		{
++			cs_log("SoftCam.Key in use: %s/%s (looked in: %s)", dirs[i], name, searched);
++			return 1;
++		}
++	}
++
++	emu_set_keyfile_path(paths[0]);
++	cs_log("SoftCam.Key not found (looked in: %s)", searched);
++	return 0;
++}
++
+ static int32_t emu_card_info(struct s_reader *rdr)
+ {
+ 	int key = 0;
+@@ -261,15 +389,15 @@ static int32_t emu_card_info(struct s_reader *rdr)
+ 		key = emu_read_keyfile(rdr, cs_confdir);
+ 	} else
+ #endif
+-	if(strncmp(rdr->device, "emulator", 8) == 0) // SoftCam.Key reading file in configuration folder
++	if(strncmp(rdr->device, "emulator", 8) == 0) // SoftCam.Key: the first one found in the configuration folder, /etc/tuxbox/config/, /usr/keys/, /var/keys/
+ 	{
+-		emu_set_keyfile_path(cs_confdir);
+-		key = emu_read_keyfile(rdr, cs_confdir);
++		emu_read_keyfile_any(rdr, NULL);
++		key = 1; // every folder was searched, /var/keys/ included
+ 	}
+-	else // SoftCam.Key reading file in the custom path
++	else // SoftCam.Key: the custom path first, then the same folders
+ 	{
+-		emu_set_keyfile_path(rdr->device);
+-		key = emu_read_keyfile(rdr, rdr->device);
++		emu_read_keyfile_any(rdr, rdr->device);
++		key = 1;
+ 	}
+ 
+ 	if(!key) // if the SoftCam.Key file is not found, in the /var/keys/ folder

@@ -1,0 +1,8 @@
+#!/bin/sh
+# ubi_reader 0.8.16 fixat (cititor UBI pentru poarta smoke); dependentele sunt in ../lib. JFF1112A 11.12.2026
+# Instalat in WSL ca ~/oe/hds-tools/bin/ubireader_extract_files (montat /oe/hds-tools in containerul oe-build); copia de aici
+# e sursa lui. SER1212A 12.12.2026: bibliotecile din ../lib (zstandard, cffi) sunt compilate pentru Python 3.12 al
+# containerului (pip --target facut acolo). In bitbake PATH incepe cu python3-native 3.14, iar `python3` gol dadea
+# ModuleNotFoundError: zstandard.backend_c -> iesire 1 (DM520 0.8.1 cazut la poarta smoke). Interpretorul e fixat,
+# PYTHONPATH/PYTHONHOME mostenite (ale lui python3-native) nu se pun peste el.
+exec env -u PYTHONHOME PYTHONPATH=/oe/hds-tools/lib /usr/bin/python3.12 -s -c 'import sys; from ubireader.scripts.ubireader_extract_files import main; sys.exit(main())' "$@"
