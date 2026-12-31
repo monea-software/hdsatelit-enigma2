@@ -51,11 +51,13 @@ From here on, the page is about the source code: what is in this repository and 
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
+| `android-mirror/` | HD Satelit Mirror, the app for Android TV and Google TV: its source and how to build it ([README](android-mirror/README.md)) |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `db1ea4b83a4585cc7f7dd60f24daec60610131b4`,
-the same as the one that was built (`git rev-parse HEAD:enigma2`).
-Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
-at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
+The branch `main` has the newest published code of the image and, in `meta-local/`, the build layers of all the published
+models together, each file at its newest version. The git tree of the `enigma2/` folder is `b3a5d3ada3ea715f54508bde09d087000339fe43`,
+the same as the one that was built (`git rev-parse HEAD:enigma2`). Every published build has its own tag, with exactly
+the files it was made from. The table [Published models and variants](#published-models-and-variants),
+at the end of this page, says which tag belongs to which model: to build a model exactly as it was published, start from its tag and from the README there.
 
 ## Building
 
@@ -301,8 +303,8 @@ contact@hdsatelit.com
 
 | Directory | Git tree |
 |---|---|
-| `enigma2` | `db1ea4b83a4585cc7f7dd60f24daec60610131b4` |
-| `meta-local` | `fara` |
+| `enigma2` | `b3a5d3ada3ea715f54508bde09d087000339fe43` |
+| `meta-local` | `4a906ac9abc33273a6628d7d1a7df6bb0cec5f58` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

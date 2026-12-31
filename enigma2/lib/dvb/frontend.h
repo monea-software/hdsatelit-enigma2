@@ -3,7 +3,6 @@
 #define __dvb_frontend_h
 
 #include <lib/dvb/idvb.h>
-#include <lib/base/hdscalculator.h>
 
 class eDVBFrontendParameters: public iDVBFrontendParameters
 {
@@ -225,10 +224,6 @@ public:
 		   virtual frontend tunes via real USB tuner, lib/dvb/hdsvtuner.cpp); NULL = default */
 	eDVBFrontend(int adap, int fe, int &ok, bool simulate=false, eDVBFrontend *simulate_fe=NULL, const char *devicename=NULL);
 	virtual ~eDVBFrontend();
-#if HDS_CALCULATOR
-	/* LNX3112A: the number over all the cards of the computer; the tuner on each card is frontend0 (eDVBAdapterLinux::scanDevices) */
-	void setHdsNumar(int nr) { m_dvbid = m_slotid = nr; }
-#endif
 
 	int readInputpower();
 	bool hdsSameFbcSet(const eDVBFrontend &other) const

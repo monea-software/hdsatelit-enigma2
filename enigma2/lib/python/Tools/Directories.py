@@ -2,7 +2,6 @@
 # Modified by moneasoftware.com and hdsatelit.com, 2026
 
 import re
-import sys
 from os import path as os_path, mkdir, rmdir, walk, stat as os_stat, listdir, readlink, makedirs, error as os_error, symlink, access, F_OK, R_OK, W_OK
 from stat import S_IMODE
 from glob import glob
@@ -84,8 +83,6 @@ defaultPaths = {
 		SCOPE_DEFAULTPARTITIONMOUNTDIR: (eEnv.resolve("${datadir}/enigma2/dealer"), PATH_CREATE),
 		SCOPE_METADIR: (eEnv.resolve("${datadir}/meta"), PATH_CREATE),
 	}
-if sys.platform == "win32":
-	defaultPaths[SCOPE_HDD] = ("/media/hdd/movie/", PATH_DONTCREATE)     # "/hdd" is a link; there is none on Windows
 
 FILE_COPY = 0 # copy files from fallback dir to the basedir
 FILE_MOVE = 1 # move files

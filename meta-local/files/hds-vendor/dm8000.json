@@ -1,0 +1,257 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "dm8000",
+ "generated_by": "DMO2012A/fa_catalog_dm8000.py: original archives with SHA256 checked against the recipes, unchanged layer files; the image root is not read; no simulated manifest/pkgdata; fa-catalog-vendor.py --acoperire mandatory after the first build",
+ "layers": {
+  "meta-oe-alliance": "87fb81188909919291203c000561328eff2468ef"
+ },
+ "excluded": [
+  {
+   "package": "dreambox-secondstage-dm8000",
+   "files": [],
+   "reason": "loader 84 only inside the NFI of the small boot (stick variant); empty package through the V21B bbappend"
+  }
+ ],
+ "sources": [
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "kind": "dl",
+   "name": "dreambox-dvb-modules-dm8000-3.2-dm8000-20140604a.tar.bz2",
+   "sha256": "3a11801794c7ac7cf04be41c65591bb2e81f4c6b08c1f33c86d17154f08f16be",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm8000_3.2-20140604a.bb",
+   "sum_name": "modules"
+  },
+  {
+   "package": "tpmd",
+   "kind": "dl",
+   "name": "tpmd_1.0_mips32el.tar.bz2",
+   "sha256": "969438a72ca7c473903516e845cefe52313c01b4de5692bf2fa613a7814a1a84",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/tpmd_1.0.bb",
+   "sum_name": "mips32el"
+  },
+  {
+   "package": "wdog",
+   "kind": "dl",
+   "name": "wdog_1.0_mips32el.tar.bz2",
+   "sha256": "96f3bcb25599562c57f3e451cfc884e39b924b6998032b0b562c66430d271483",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/wdog_1.0.bb",
+   "sum_name": "mips32el"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules/dm8000/modules",
+   "sha256": "4a8c0a332fb2815b90063d737fbe5b6327681b6d3fbe217b331700b99e8aaf6e",
+   "revision": "87fb81188909919291203c000561328eff2468ef"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules/dm8000/dm8000-bcm7400-load",
+   "sha256": "64c81aef586bad4f98ceb6749450ce30937fd72e7f1589eec53bf4ab215be234",
+   "revision": "87fb81188909919291203c000561328eff2468ef"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules/dm8000/dm8000-bcm7400-watchdog.conf",
+   "sha256": "5ec69fab169ce4727d4a479fd90a1c8f66b4611260f9cd3a80e44be8156083ab",
+   "revision": "87fb81188909919291203c000561328eff2468ef"
+  },
+  {
+   "package": "tpmd",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/tpmd/tpmd.sysvinit",
+   "sha256": "14f2f5ca12595247a23ebcdb8c02f07af6a7b80fa0bb7c3f6effe3c3490797a5",
+   "revision": "87fb81188909919291203c000561328eff2468ef"
+  }
+ ],
+ "packages": {
+  "dreambox-dvb-modules-dm8000": {
+   "version": "3.2-20140604a-r9.0",
+   "source_sha256": "3a11801794c7ac7cf04be41c65591bb2e81f4c6b08c1f33c86d17154f08f16be",
+   "version_source": "PV/PR from the OE-Alliance recipes 87fb811889; manifest/pkgdata not built yet, --acoperire mandatory"
+  },
+  "tpmd": {
+   "version": "1.0-r6",
+   "source_sha256": "969438a72ca7c473903516e845cefe52313c01b4de5692bf2fa613a7814a1a84",
+   "version_source": "PV/PR from the OE-Alliance recipes 87fb811889; manifest/pkgdata not built yet, --acoperire mandatory"
+  },
+  "wdog": {
+   "version": "1.0-r3",
+   "source_sha256": "96f3bcb25599562c57f3e451cfc884e39b924b6998032b0b562c66430d271483",
+   "version_source": "PV/PR from the OE-Alliance recipes 87fb811889; manifest/pkgdata not built yet, --acoperire mandatory"
+  }
+ },
+ "files": [
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/etc/modprobe.d/dm8000-bcm7400-watchdog.conf",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "5ec69fab169ce4727d4a479fd90a1c8f66b4611260f9cd3a80e44be8156083ab"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/etc/modules-load.d/dreambox-dvb-modules-dm8000.conf",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "4a8c0a332fb2815b90063d737fbe5b6327681b6d3fbe217b331700b99e8aaf6e"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/LICENSE",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "254c6864baea20884eda1b901f0880a428f6567785cbb1da20387d842a976b53"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/alps_bsbe1.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "816afa6839d0ef1c630515a7408d29a3276d2df0eda69bd2e7908bb718fc142a"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/alps_bsbe1_c01a.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "36fbb8995bb241a9bb895cfcc89afc00b8ffbff3740d5c93c4324027b458e66b"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/alps_bsbe2.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "a8789de50fe03b842f009347a8bfac35fccf946ac5baad9b0c315b047d98e9ea"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/bcm4501.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "62e4e1368b2883dac5a560070c83d599ee19ac787edb68c43d1cb865a9f734b3"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/bcm4506.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "6133b812a0d18e136327394925c3ff6edd3c14d739560dadfea044d0478b2283"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/bcm7400.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "504f3c2335cb84c9869d55b9feaf0499a0b30d91b98abd3884649346fc6015f5"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/cu1216mk3.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "28caaab6b7143e150e866c7d3a217697ba1847048dfa05c96db4276c22b30b12"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/cxd1981.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "017fad7b46fd4ba5b0af49c034e2100d390beae3ba7468b4a1f9d51cf0669747"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/dreambox_keyboard.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "b6e258f5cf39f11f82c4803e400fd4f4d4ecfcd7a86b96c94858971476c47c7a"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/dreambox_rc2.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "bb8f5f617ffbf4033bb9129d28dd1827134b62d871d6c3c2c9c66934ea6731ea"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/fpga.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "752aff9e1ef1f1793be6cf1d6a51e06a5122dc6a397cd93f51db604edece3036"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/helper.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "6f08f83faa4fdac344e593296720e64528729764ad880ea5c4f02af853620291"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/lcd.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "9fee206ad0170dee1d91e282e7768181864c88ffeceea7666569159d4d80a069"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/lnb_ctrl.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "094b268626e89eaf9c150c16a4ec1259a400556a54ce670d890b21316623c3bb"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/max4397.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "a30da7eab4b4d6e89b81bc155f6f86934f997ae337fb31dfc3dcd2fa4603c8f6"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/stb-core.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "2d11d6a1f939ecdaf415335a9c03db53e353b6433c0940c72ed19cbd5f562048"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/lib/modules/3.2-dm8000/extra/tu1216.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "08d7d7501bcc4a74e09ef1517d05b0ea61003e30c58a6e16d0c0b45306c5fdc3"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm8000",
+   "path": "/usr/sbin/dm8000-bcm7400-load",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "64c81aef586bad4f98ceb6749450ce30937fd72e7f1589eec53bf4ab215be234"
+  },
+  {
+   "package": "tpmd",
+   "path": "/etc/init.d/tpmd",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "14f2f5ca12595247a23ebcdb8c02f07af6a7b80fa0bb7c3f6effe3c3490797a5"
+  },
+  {
+   "package": "tpmd",
+   "path": "/usr/bin/tpmd",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "ab22dfa6e12cdf59cc796c3d5b63357b505ede1b3676d4959fa2ed57086c7b2a"
+  },
+  {
+   "package": "wdog",
+   "path": "/usr/bin/wdog",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "26f48a8c48400b37896b8c8ebdec4da08a5be22a4dc3986bef609f2fe835290b"
+  }
+ ]
+}

@@ -956,6 +956,18 @@ RESULT eDVBServiceList::setListName(const std::string &name)
 
 RESULT eServiceFactoryDVB::play(const eServiceReference &ref, ePtr<iPlayableService> &ptr)
 {
+#if HAVE_HDS_PCDEC
+	/* RBX2212A: a recording on a box without a tuner (HK1 RBOX R1, HD Satelit OS): no demultiplexer device to send the file through, so it is
+	   played as a film; the lists keep its own reference and its .meta */
+	if (ref.path[0] == '/' && access("/dev/dvb/adapter0/demux0", F_OK))
+	{
+		eServiceReference film(4097, ref.flags, ref.path);
+		film.name = ref.name;
+		ePtr<eServiceCenter> sc;
+		eServiceCenter::getPrivInstance(sc);
+		return sc ? sc->play(film, ptr) : -1;
+	}
+#endif
 	ePtr<eDVBService> service;
 	int r = lookupService(service, ref);
 	if (r)
@@ -3886,11 +3898,7 @@ int eDVBServicePlay::getLiveBitrate(bool audio)
 		return -1;
 
 	/* SoftCSA: the loop reads these packets anyway, the demux is left alone */
-#if HDS_CALCULATOR
-	if (m_soft_active && m_soft_decoder && m_soft_decoder->isRunning() && !m_soft_decoder->direct())
-#else
 	if (m_soft_active && m_soft_decoder && m_soft_decoder->isRunning())
-#endif
 	{
 		releaseDemuxBitrate();
 		releaseRecorderBitrate();
@@ -4712,11 +4720,6 @@ void eDVBServicePlay::softCsaActivated(bool active)
 
 void eDVBServicePlay::softCsaReleaseDecoder()
 {
-#if HDS_CALCULATOR
-	/* LNX3112A: without the loop the recorder of the decoder itself waits for a late key: the wait ends before the decoder goes */
-	if (m_soft_decoder && m_soft_decoder->direct() && m_csa_session)
-		m_csa_session->releaseHolds();
-#endif
 	m_hds_zap.pregatesteVideo(false, true, -1);
 	hdsSpeechChanged();
 	/* like resetTimeshift: the decoder, its demux and the parsers on it go; the subtitles chosen come back on the next

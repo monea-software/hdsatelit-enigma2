@@ -1,0 +1,29 @@
+# HD Satelit: model guard rules for Amiko Alien 2 (machine spark7162, Fulan board, ST STi7162, SH4), UNCONFIRMED.
+# MDE1912B, 19.12.2026 (R/STUDIU-MDE1912B.md). Without this file the image recipe is skipped at parse ("no rules").
+# Internal memory is NAND (stocare=nand): the guard in enigma2.sh and Components/HdsPazaModel.py reads the chip from
+# /proc/stb/info/chipset, the board type from /proc/stb/info/boxtype and the partitions from /proc/mtd.
+# - chip=STi7162 and boxtype=spark7162: the strings of e2_proc.ko of the Open Vision 7.7 r435 spark7162 image (the module we
+#   ship), the values it writes for these nodes on this board.
+# - partitions: the mtd_partition table of the kernel we ship (Open Vision spark7162 uImage, 2.6.32.81_stm24_0218), the same
+#   offsets and sizes as the spark7162 setup patch of OE-Alliance 5.1: uboot 1M, Spark kernel 10M, Reserve0 7M, Reserve1 2M,
+#   Spark Userfs 364M, E2 kernel 8M (mtd5), E2 Userfs 119M (mtd6). Names cleaned as in the guard (any other sign becomes _).
+# - kernel_name/rootfs_name: the Enigma2 partitions are called "E2 kernel" and "E2 Userfs"; MTD_KERNEL=mtd5 and MTD_ROOTFS=mtd6
+#   (conf/machine/spark7162.conf, as OE-Alliance 5.1 and Open Vision).
+# hw=- : the board has no factory header (HW=) to read.
+# confirmat=nu: until a tester reads /proc/stb/info/chipset, boxtype and /proc/mtd under our image.
+format=1
+distro=hdsatelit
+model=Amiko Alien 2
+machine=spark7162
+machinebuild=amikoalien
+chip=STi7162
+boxtype=spark7162
+hw=-
+partitions=uboot:1M,Spark_kernel:10M,Reserve0:7M,Reserve1:2M,Spark_Userfs:364M,E2_kernel:8M,E2_Userfs:119M
+kernel_part=mtd5
+kernel_kib=8192
+rootfs_part=mtd6
+kernel_name=E2_kernel
+rootfs_name=E2_Userfs
+stocare=nand
+confirmat=nu

@@ -1,0 +1,273 @@
+From: Monea Eduard <noreply@hdsatelit.com>
+Date: Sat, 5 Dec 2026 18:00:00 +0200
+Subject: [PATCH] framebuffer: comenzile telecomenzii, cautarea din bara de adresa, fara miniaturi
+
+Evenimentele de control 0x4801-0x480B trimise de suprafata "linux" (Inapoi, Inainte, Reincarca, bara de
+adresa cu tastatura de pe ecran, pagina de start, pagina sus/jos, marire) ajung la fereastra cu focalizarea.
+Inapoi pe prima pagina inchide navigatorul. Textul din bara de adresa care nu e adresa devine cautare
+(search_web_omni; textul cu spatii sau fara punct e cautat, nu deschis ca adresa), cu motoarele din resursa
+SearchEngines. Derularea cu sageata lipita de marginea de sus/jos (0x480A/0x480B). Optiunea fb_history_thumbnails (0 in
+Choices-ul nostru): miniatura paginii pentru istoric nu se mai deseneaza; desenul ei decoda la marime
+intreaga toate pozele din partea de sus a paginii (~60 MB pe prima pagina a stb.hdsatelit.com).
+Tastatura de pe ecran: etichete fara semne Unicode (fonturile receptorului nu le au: tastele apareau goale)
+si tastele ' \ / care trimiteau alta tasta.
+
+Upstream-Status: Inappropriate [specific receptoarelor HD Satelit]
+Signed-off-by: Monea Eduard <noreply@hdsatelit.com>
+---
+diff --git a/netsurf/frontends/framebuffer/bitmap.c b/netsurf/frontends/framebuffer/bitmap.c
+index c9b5854..8027a39 100644
+--- a/netsurf/frontends/framebuffer/bitmap.c
++++ b/netsurf/frontends/framebuffer/bitmap.c
+@@ -29,6 +29,7 @@
+ #include <libnsfb_plot.h>
+ 
+ #include "utils/log.h"
++#include "utils/nsoption.h"
+ #include "utils/utils.h"
+ #include "netsurf/bitmap.h"
+ #include "netsurf/plotters.h"
+@@ -223,6 +224,11 @@ bitmap_render(struct bitmap *bitmap,
+ 		.plot = &fb_plotters
+ 	};
+ 
++	/* HD Satelit (NSF0512A): pe receptoarele cu memorie putina miniatura nu se deseneaza (desenul ei decoda la marime
++	 * intreaga toate pozele din partea de sus a paginii: ~60 MB pe prima pagina a site-ului nostru) */
++	if (!nsoption_bool(fb_history_thumbnails))
++		return NSERROR_OK;
++
+ 	nsfb_get_geometry(tbm, &width, &height, NULL);
+ 
+ 	NSLOG(netsurf, INFO, "width %d, height %d", width, height);
+diff --git a/netsurf/frontends/framebuffer/fbtk/osk.c b/netsurf/frontends/framebuffer/fbtk/osk.c
+index 628fe9a..83e8953 100644
+--- a/netsurf/frontends/framebuffer/fbtk/osk.c
++++ b/netsurf/frontends/framebuffer/fbtk/osk.c
+@@ -46,6 +46,8 @@ struct kbd_button_s {
+ 
+ #define KEYCOUNT 58
+ 
++/* HD Satelit (NSF0512A): etichete fara semne Unicode (fonturile receptorului nu au sagetile si simbolurile), iar
++ * tastele ' \ si / trimit tasta lor (erau l, / si \) */
+ static struct kbd_button_s kbdbase[KEYCOUNT] = {
+ 	{   0,   0,  20,  15, "`", NSFB_KEY_BACKQUOTE},
+ 	{  20,   0,  20,  15, "1", NSFB_KEY_1},
+@@ -60,8 +62,8 @@ static struct kbd_button_s kbdbase[KEYCOUNT] = {
+ 	{ 200,   0,  20,  15, "0", NSFB_KEY_0},
+ 	{ 220,   0,  20,  15, "-", NSFB_KEY_MINUS},
+ 	{ 240,   0,  20,  15, "=", NSFB_KEY_EQUALS},
+-	{ 260,   0,  40,  15, "\xe2\x8c\xab", NSFB_KEY_BACKSPACE},
+-	{   0,  15,  30,  15, "\xe2\x86\xb9", NSFB_KEY_TAB},
++	{ 260,   0,  40,  15, "<-", NSFB_KEY_BACKSPACE},
++	{   0,  15,  30,  15, "Tab", NSFB_KEY_TAB},
+ 	{  30,  15,  20,  15, "q", NSFB_KEY_q},
+ 	{  50,  15,  20,  15, "w", NSFB_KEY_w},
+ 	{  70,  15,  20,  15, "e", NSFB_KEY_e},
+@@ -74,7 +76,7 @@ static struct kbd_button_s kbdbase[KEYCOUNT] = {
+ 	{ 210,  15,  20,  15, "p", NSFB_KEY_p},
+ 	{ 230,  15,  20,  15, "[", NSFB_KEY_LEFTBRACKET},
+ 	{ 250,  15,  20,  15, "]", NSFB_KEY_RIGHTBRACKET},
+-	{ 275,  15,  25,  30, "\xe2\x8f\x8e", NSFB_KEY_RETURN},
++	{ 275,  15,  25,  30, "OK", NSFB_KEY_RETURN},
+ 	{  35,  30,  20,  15, "a", NSFB_KEY_a},
+ 	{  55,  30,  20,  15, "s", NSFB_KEY_s},
+ 	{  75,  30,  20,  15, "d", NSFB_KEY_d},
+@@ -85,10 +87,10 @@ static struct kbd_button_s kbdbase[KEYCOUNT] = {
+ 	{ 175,  30,  20,  15, "k", NSFB_KEY_k},
+ 	{ 195,  30,  20,  15, "l", NSFB_KEY_l},
+ 	{ 215,  30,  20,  15, ";", NSFB_KEY_SEMICOLON},
+-	{ 235,  30,  20,  15, "'", NSFB_KEY_l},
++	{ 235,  30,  20,  15, "'", NSFB_KEY_QUOTE},
+ 	{ 255,  30,  20,  15, "#", NSFB_KEY_HASH},
+-	{   0,  45,  25,  15, "\xe2\x87\xa7", NSFB_KEY_LSHIFT},
+-	{  25,  45,  20,  15, "\\", NSFB_KEY_SLASH},
++	{   0,  45,  25,  15, "Shift", NSFB_KEY_LSHIFT},
++	{  25,  45,  20,  15, "\\", NSFB_KEY_BACKSLASH},
+ 	{  45,  45,  20,  15, "z", NSFB_KEY_z},
+ 	{  65,  45,  20,  15, "x", NSFB_KEY_x},
+ 	{  85,  45,  20,  15, "c", NSFB_KEY_c},
+@@ -98,13 +100,13 @@ static struct kbd_button_s kbdbase[KEYCOUNT] = {
+ 	{ 165,  45,  20,  15, "m", NSFB_KEY_m},
+ 	{ 185,  45,  20,  15, ",", NSFB_KEY_COMMA},
+ 	{ 205,  45,  20,  15, ".", NSFB_KEY_PERIOD},
+-	{ 225,  45,  20,  15, "/", NSFB_KEY_BACKSLASH},
+-	{ 245,  45,  55,  15, "\xe2\x87\xa7", NSFB_KEY_RSHIFT},
++	{ 225,  45,  20,  15, "/", NSFB_KEY_SLASH},
++	{ 245,  45,  55,  15, "Shift", NSFB_KEY_RSHIFT},
+ 	{  40,  67, 185,  15, "", NSFB_KEY_SPACE},
+-	{ 250,  60,  20,  15, "\xe2\x96\xb2", NSFB_KEY_UP},
+-	{ 230,  67,  20,  15, "\xe2\x97\x80", NSFB_KEY_LEFT},
+-	{ 270,  67,  20,  15, "\xe2\x96\xb6", NSFB_KEY_RIGHT},
+-	{ 250,  75,  20,  15, "\xe2\x96\xbc", NSFB_KEY_DOWN},
++	{ 250,  60,  20,  15, "^", NSFB_KEY_UP},
++	{ 230,  67,  20,  15, "<", NSFB_KEY_LEFT},
++	{ 270,  67,  20,  15, ">", NSFB_KEY_RIGHT},
++	{ 250,  75,  20,  15, "v", NSFB_KEY_DOWN},
+ };
+ 
+ static fbtk_widget_t *osk;
+diff --git a/netsurf/frontends/framebuffer/gui.c b/netsurf/frontends/framebuffer/gui.c
+index 934ba05..7a291d1 100644
+--- a/netsurf/frontends/framebuffer/gui.c
++++ b/netsurf/frontends/framebuffer/gui.c
+@@ -37,6 +37,7 @@
+ #include "netsurf/browser_window.h"
+ #include "netsurf/keypress.h"
+ #include "desktop/browser_history.h"
++#include "desktop/searchweb.h"
+ #include "netsurf/plotters.h"
+ #include "netsurf/window.h"
+ #include "netsurf/misc.h"
+@@ -611,6 +612,89 @@ static bool nslog_stream_configure(FILE *fptr)
+ 	return true;
+ }
+ 
++/* HD Satelit (NSF0512A): comenzile telecomenzii venite de la suprafata "linux" a libnsfb (hds-suprafata.c) ca
++ * evenimente de control. Ajung aici oricare ar fi elementul cu focalizarea (pagina, bara de adresa, tastatura de pe
++ * ecran), fiindca fbtk_event nu imparte evenimentele de control elementelor. */
++#define HDS_CTRL_INAPOI       0x4801
++#define HDS_CTRL_INAINTE      0x4802
++#define HDS_CTRL_REINCARCA    0x4803
++#define HDS_CTRL_ADRESA       0x4804
++#define HDS_CTRL_ACASA        0x4805
++#define HDS_CTRL_PAGINA_SUS   0x4806
++#define HDS_CTRL_PAGINA_JOS   0x4807
++#define HDS_CTRL_MARIRE_PLUS  0x4808
++#define HDS_CTRL_MARIRE_MINUS 0x4809
++#define HDS_CTRL_DERULARE_SUS 0x480A
++#define HDS_CTRL_DERULARE_JOS 0x480B
++
++static void fb_update_back_forward(struct gui_window *gw);
++
++static void hds_comanda(int cod)
++{
++	struct gui_window *gw = input_window != NULL ? input_window : window_list;
++	nsurl *url;
++	const char *acasa;
++
++	if (gw == NULL || gw->bw == NULL)
++		return;
++	switch (cod) {
++	case HDS_CTRL_INAPOI:
++		/* Inapoi pe prima pagina inchide navigatorul, ca navigatorul mare al imaginii */
++		if (browser_window_back_available(gw->bw))
++			browser_window_history_back(gw->bw, false);
++		else
++			fb_complete = true;
++		fb_update_back_forward(gw);
++		break;
++	case HDS_CTRL_INAINTE:
++		if (browser_window_forward_available(gw->bw))
++			browser_window_history_forward(gw->bw, false);
++		fb_update_back_forward(gw);
++		break;
++	case HDS_CTRL_REINCARCA:
++		browser_window_reload(gw->bw, true);
++		break;
++	case HDS_CTRL_ADRESA:
++		/* bara de adresa goala, cu focalizarea, si tastatura de pe ecran (cand e pornita in Choices) */
++		if (gw->url != NULL) {
++			fbtk_set_text(gw->url, "");
++			fbtk_set_focus(gw->url);
++		}
++		if (nsoption_bool(fb_osk))
++			map_osk();
++		break;
++	case HDS_CTRL_ACASA:
++		acasa = nsoption_charp(homepage_url);
++		if (acasa == NULL || acasa[0] == '\0')
++			acasa = NETSURF_HOMEPAGE;
++		if (nsurl_create(acasa, &url) == NSERROR_OK) {
++			browser_window_navigate(gw->bw, url, NULL, BW_NAVIGATE_HISTORY, NULL, NULL, NULL);
++			nsurl_unref(url);
++		}
++		break;
++	case HDS_CTRL_PAGINA_SUS:
++		widget_scroll_y(gw, -(fbtk_get_height(gw->browser) * 9) / 10, false);
++		break;
++	case HDS_CTRL_PAGINA_JOS:
++		widget_scroll_y(gw, (fbtk_get_height(gw->browser) * 9) / 10, false);
++		break;
++	case HDS_CTRL_MARIRE_PLUS:
++		browser_window_set_scale(gw->bw, 0.1, false);
++		break;
++	case HDS_CTRL_MARIRE_MINUS:
++		browser_window_set_scale(gw->bw, -0.1, false);
++		break;
++	case HDS_CTRL_DERULARE_SUS:
++		widget_scroll_y(gw, -100, false);
++		break;
++	case HDS_CTRL_DERULARE_JOS:
++		widget_scroll_y(gw, 100, false);
++		break;
++	default:
++		break;
++	}
++}
++
+ static void framebuffer_run(void)
+ {
+ 	nsfb_event_t event;
+@@ -632,6 +716,8 @@ static void framebuffer_run(void)
+ 			if ((event.type == NSFB_EVENT_CONTROL) &&
+ 			    (event.value.controlcode ==  NSFB_CONTROL_QUIT))
+ 				fb_complete = true;
++			else if (event.type == NSFB_EVENT_CONTROL)
++				hds_comanda((int)event.value.controlcode);
+ 		}
+ 
+ 		fbtk_redraw(fbtk);
+@@ -1160,6 +1246,17 @@ fb_scroll_callback(fbtk_widget_t *widget, fbtk_callback_info *cbi)
+ 	return 0;
+ }
+ 
++/* HD Satelit (NSF0512A): textul din bara de adresa e adresa numai cand nu are spatii si are un punct, „://” sau e
++ * localhost; altfel e cautare (NetSurf 3.11 facea din „wiki tv” adresa https://wiki tv/) */
++static bool hds_pare_adresa(const char *t)
++{
++	if (strchr(t, ' ') != NULL)
++		return false;
++	if (strstr(t, "://") != NULL || strncmp(t, "localhost", 9) == 0)
++		return true;
++	return strchr(t, '.') != NULL;
++}
++
+ static int
+ fb_url_enter(void *pw, char *text)
+ {
+@@ -1167,7 +1264,7 @@ fb_url_enter(void *pw, char *text)
+ 	nsurl *url;
+ 	nserror error;
+ 
+-	error = nsurl_create(text, &url);
++	error = search_web_omni(text, hds_pare_adresa(text) ? SEARCH_WEB_OMNI_NONE : SEARCH_WEB_OMNI_SEARCHONLY, &url);
+ 	if (error != NSERROR_OK) {
+ 		fb_warn_user("Errorcode:", messages_get_errorcode(error));
+ 	} else {
+@@ -2231,6 +2328,13 @@ main(int argc, char** argv)
+ 		die("NetSurf failed to initialise");
+ 	}
+ 
++	/* HD Satelit (NSF0512A): motoarele de cautare din resursa SearchEngines (altfel cele din NetSurf); dupa netsurf_init, fiindca nsurl are nevoie de corestrings */
++	{
++		char *motoare = filepath_find(respaths, "SearchEngines");
++		search_web_init(motoare);
++		free(motoare);
++	}
++
+ 	/* Override, since we have no support for non-core SELECT menu */
+ 	nsoption_set_bool(core_select_menu, true);
+ 
+diff --git a/netsurf/frontends/framebuffer/options.h b/netsurf/frontends/framebuffer/options.h
+index eee6f4b..51ce152 100644
+--- a/netsurf/frontends/framebuffer/options.h
++++ b/netsurf/frontends/framebuffer/options.h
+@@ -41,6 +41,8 @@ NSOPTION_INTEGER(fb_toolbar_size, 30)
+ NSOPTION_STRING(fb_toolbar_layout, NULL)
+ /** enable on screen keyboard */
+ NSOPTION_BOOL(fb_osk, false)
++/** HD Satelit (NSF0512A): render page thumbnails for the local history (0 = never: no image decoding for them) */
++NSOPTION_BOOL(fb_history_thumbnails, true)
+ 
+ /***** font options *****/
+ 

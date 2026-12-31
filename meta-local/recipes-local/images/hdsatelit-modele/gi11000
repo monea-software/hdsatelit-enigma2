@@ -1,0 +1,38 @@
+# HD Satelit: regulile garzii de model pentru Galaxy Innovations ET11000 (masina et1x000, MACHINEBUILD gi11000), 0.8.0 A5
+# (ETX0412A, 04.12.2026; un beta tester, M16). Broadcom BCM7251S (SOC_FAMILY in meta-xtrend/conf/machine/et1x000.conf, OE-Alliance
+# 6.0), nucleul linux-etxx00 4.1.37 (sursa xtrend 20170227, aceeasi arhiva ca Octagon SF4008) si driverele inchise
+# et-dvb-modules-et1x000 (tpm.ko, modloader.ko, modloader2.ko, dvb.ko; 4.1.37, 20190927). Aceeasi masina si la Amiko VIPER4K51
+# (MACHINEBUILD viper4k51, alta telecomanda), care NU primeste aceasta imagine. Fara clasa de pornire multipla pe eMMC:
+# imaginea se scrie de pe stick (et1x000/update.bin al producatorului) pe nucleul p3 si sistemul p4; nucleul are inauntru
+# initramfs-chkroot (alege sistemul la pornire), ca SF4008.
+# confirmat=nu pune garda din enigma2.sh in treapta a doua: hotarasc tipul placii si locul nucleului si al sistemului;
+# marimea nucleului e numai avertisment, aratat de interfata.
+# familie=broadcom: fara /proc/msp/sys, fara blkdevparts si fara partitia deviceinfo. Garda citeste tipul placii din
+# /proc/stb/info/boxtype, sistemul din root= al lui /proc/cmdline si nucleul din kernel_part= de mai jos (in /proc/cmdline
+# nu exista kernel=; partitia trebuie sa existe in /proc/partitions, de acolo si marimea). hw= si partitions= sunt "-".
+# Valorile si sursele lor:
+#   kernel_part=mmcblk0p3, rootfs_part=mmcblk0p4: MTD_KERNEL si MTD_ROOTFS din meta-xtrend/conf/machine/include/etxx00-oem.inc
+#            (OE-Alliance 6.0); defconfig-ul et1x000 al nucleului 4.1.37, rezolvat cu olddefconfig (ETX0412A), are
+#            CONFIG_CMDLINE="root=/dev/mmcblk0p4 rootwait rw vmalloc=692m bmem=700m@324m" cu CONFIG_CMDLINE_FORCE=y.
+#   kernel_kib=0: NEMASURAT (0 = de completat din /proc/partitions de la tester; pana atunci numai un avertisment).
+#   boxtype: DOVEDIT DIN COD PUBLIC (nu masurat de noi): scriptul partitions-by-name din OE-Alliance 6.0
+#            (meta-oe/recipes-support/partitions-by-name/files/partitions-by-name.sh) cauta "et11000" in
+#            /proc/stb/info/boxtype pentru acest aparat (ramura et11000|sf4008). Garda compara exact, deci lista are si forma
+#            cu litere mari, ca la SF4008.
+#   chip=-: cipul nu se citeste si nu se compara (mecanismul garzii 0.7.4, facut de MHD). Nicio citire publica a lui
+#            /proc/stb/info/chipset de pe un ET11000; un cip gresit sau un nod lipsa ar opri imaginea la tester.
+# confirmat=nu ramane pana porneste imaginea noastra pe aparat.
+format=1
+distro=hdsatelit
+model=Galaxy Innovations ET11000
+machine=et1x000
+machinebuild=gi11000
+chip=-
+boxtype=et11000,ET11000
+hw=-
+partitions=-
+kernel_part=mmcblk0p3
+kernel_kib=0
+rootfs_part=mmcblk0p4
+confirmat=nu
+familie=broadcom

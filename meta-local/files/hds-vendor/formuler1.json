@@ -1,0 +1,139 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "formuler1",
+ "generated_by": "pregateste-vendor-surse.py + fa-catalog-vendor.py Model; referinta din surse, radacina imaginii nu e citita; fara imagine construita",
+ "bootstrap": {
+  "rootfs_read": false,
+  "manifest_read": false,
+  "pkgdata_read": false,
+  "coverage_required": "fa-catalog-vendor.py --acoperire pe prima constructie reala"
+ },
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [],
+ "sources": [
+  {
+   "package": "formuler-dvb-modules-formuler1",
+   "kind": "dl",
+   "name": "formuler1-drivers-4.10.6-20180408.zip",
+   "sha256": "6410f75fb997202720ce7df5befad91e42fc85be04c15b3b476aa24e76ac4732",
+   "recipe": "meta-oe-alliance/meta-brands/meta-formuler/recipes-drivers/formuler-dvb-modules-formuler1.bb"
+  },
+  {
+   "package": "formuler-v3ddriver-formuler1",
+   "kind": "dl",
+   "name": "formuler1-v3ddriver-20170322.zip",
+   "sha256": "7111ff8efcb3f33dcf4da1036ed9a5b8c18f5db988c03d26d74ac425e454cbbb",
+   "recipe": "meta-oe-alliance/meta-brands/meta-formuler/recipes-graphics/libgles/formuler-v3ddriver-formuler1.bb"
+  }
+ ],
+ "packages": {
+  "formuler-dvb-modules-formuler1": {
+   "source_sha256": "6410f75fb997202720ce7df5befad91e42fc85be04c15b3b476aa24e76ac4732",
+   "source": "formuler1-drivers-4.10.6-20180408.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-formuler/recipes-drivers/formuler-dvb-modules-formuler1.bb",
+   "version": "4.10.6+20180408-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-formuler/recipes-drivers/formuler-dvb-modules-formuler1.bb",
+     "sha256": "5540391bfa34ca7a713002293d5703bc960e46dcaebfb8001312f459503f7da8"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "formuler-v3ddriver-formuler1": {
+   "source_sha256": "7111ff8efcb3f33dcf4da1036ed9a5b8c18f5db988c03d26d74ac425e454cbbb",
+   "source": "formuler1-v3ddriver-20170322.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-formuler/recipes-graphics/libgles/formuler-v3ddriver-formuler1.bb",
+   "version": "20170322-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-formuler/recipes-graphics/libgles/formuler-v3ddriver-formuler1.bb",
+     "sha256": "9e4511340f2e10755a8bac9cd1207d9a04ec4d1278618b16a65c1561dd65a8a2"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  }
+ },
+ "files": [
+  {
+   "path": "/etc/modules-load.d/_formuler1.conf",
+   "package": "formuler-dvb-modules-formuler1",
+   "source": "do_install din formuler-dvb-modules.inc: echo ${MACHINE}_1.._4 >> _${MACHINE}.conf (MACHINE formuler1)",
+   "algorithm": "sha256",
+   "hash": "c9049d20d10e96e61798b2647e0f2a92e66a9a3834311618d2de3105ba78ab23"
+  },
+  {
+   "path": "/lib/modules/4.10.6/extra/formuler1_1.ko",
+   "package": "formuler-dvb-modules-formuler1",
+   "source": "formuler1-drivers-4.10.6-20180408.zip:formuler1_1.ko",
+   "algorithm": "sha256",
+   "hash": "4db5c60a02b99db382c6e456ebb222ee8f2af9dba8617ca7dca6e93815b502f0"
+  },
+  {
+   "path": "/lib/modules/4.10.6/extra/formuler1_2.ko",
+   "package": "formuler-dvb-modules-formuler1",
+   "source": "formuler1-drivers-4.10.6-20180408.zip:formuler1_2.ko",
+   "algorithm": "sha256",
+   "hash": "184946315f6dc64e078fcd6efe278fd2c3d1644069bfc29c25ec1d16080c25ef"
+  },
+  {
+   "path": "/lib/modules/4.10.6/extra/formuler1_3.ko",
+   "package": "formuler-dvb-modules-formuler1",
+   "source": "formuler1-drivers-4.10.6-20180408.zip:formuler1_3.ko",
+   "algorithm": "sha256",
+   "hash": "867dc65b4ce71ab3b35562c22fd368265a6ce1ced4c442c24605b6b98cf5edca"
+  },
+  {
+   "path": "/lib/modules/4.10.6/extra/formuler1_4.ko",
+   "package": "formuler-dvb-modules-formuler1",
+   "source": "formuler1-drivers-4.10.6-20180408.zip:formuler1_4.ko",
+   "algorithm": "sha256",
+   "hash": "b2ac3b507123e7835fc6b1c26721f1e368c9d122143c9b9d000ee00f0c695a19"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "formuler-v3ddriver-formuler1",
+   "source": "meta-oe-alliance/meta-brands/meta-formuler/recipes-graphics/libgles/formuler-v3ddriver-formuler1.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "formuler-v3ddriver-formuler1",
+   "source": "meta-oe-alliance/meta-brands/meta-formuler/recipes-graphics/libgles/formuler-v3ddriver-formuler1.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libnexus.so",
+   "package": "formuler-v3ddriver-formuler1",
+   "source": "formuler1-v3ddriver-20170322.zip:libnexus.so",
+   "algorithm": "sha256",
+   "hash": "41e27205cdbd49f4e2cdfe6d605585d250e78cf43a67b4c2b684f40d18477a68"
+  },
+  {
+   "path": "/usr/lib/libnxpl.so",
+   "package": "formuler-v3ddriver-formuler1",
+   "source": "formuler1-v3ddriver-20170322.zip:libnxpl.so",
+   "algorithm": "sha256",
+   "hash": "d52ab3871422d945915251a3d71f306ba09ba12513106b25722f6158279416b3"
+  },
+  {
+   "path": "/usr/lib/libv3ddriver.so",
+   "package": "formuler-v3ddriver-formuler1",
+   "source": "formuler1-v3ddriver-20170322.zip:libv3ddriver.so",
+   "algorithm": "sha256",
+   "hash": "33480c0dba335111ba46c557b9ccaeaa7d8724db09109ae06c21cf96b51f0922",
+   "exception": {
+    "reason": "reteta OE-Alliance formuler-v3ddriver.inc: patchelf --set-soname libv3ddriver.so",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-formuler/recipes-graphics/libgles/formuler-v3ddriver.inc (sha256 86564a1294c57e974ffd5979f7be920e61c5a53e03e7dfc913c0db3f7038fd64); patchelf-native 0.19.2 (openembedded-core ae5caface, builds/hds070/sf8008/tmp/sysroots-components/x86_64/patchelf-native/usr/bin/patchelf, sha256 9fb24af2415a5b79f89e84b52a2f06ef3500bcac17b5dcce452ebc623c0edbc3)",
+    "algorithm": "sha256",
+    "hash": "82acbdf893ce8e584fabb683f4bdaa5ec2155933039ea7792e45797e33b37adb"
+   }
+  }
+ ]
+}

@@ -1,0 +1,42 @@
+Subject: [PATCH] libmpeghdec: count samples when packets have no rising timestamp
+
+gst-libav sends every audio packet with pts 0 (the AVPacket is cleared with
+memset), other callers may send AV_NOPTS_VALUE. mpeghdecoder_processTimescale()
+then never returns samples (avdec_libmpeghdec only answers that it needs more
+data). Use a running sample counter for missing or non-increasing timestamps;
+rising timestamps are kept.
+
+Upstream-Status: Pending
+---
+--- a/libavcodec/libmpeghdec.c
++++ b/libavcodec/libmpeghdec.c
+@@ -50,6 +50,9 @@
+     // Internal values
+     int32_t *decoder_buffer;
+     int decoder_buffer_size; ///< in samples
++    int64_t next_pts; ///< for packets without a usable timestamp, in samples
++    int64_t last_pts;
++    int have_pts;
+ } MPEGH3DADecContext;
+ 
+ static av_cold int mpegh3dadec_close(AVCodecContext *avctx)
+@@ -159,8 +162,18 @@
+     }
+ 
+     if (avpkt->data != NULL && avpkt->size > 0) {
++        /* gst-libav sends every audio packet with pts 0 (the packet is cleared
++         * with memset), other callers may send none. The library needs rising
++         * timestamps, otherwise it never returns samples: count samples for
++         * missing or non-increasing timestamps. */
++        int64_t pts = avpkt->pts;
++        if (pts == AV_NOPTS_VALUE || (s->have_pts && pts <= s->last_pts))
++            pts = s->next_pts;
++        s->last_pts = pts;
++        s->have_pts = 1;
++        s->next_pts = pts + (avpkt->duration > 0 ? avpkt->duration : 1024);
+         if ((err = mpeghdecoder_processTimescale(s->decoder, avpkt->data,
+-                                                 avpkt->size, avpkt->pts,
++                                                 avpkt->size, pts,
+                                                  avctx->sample_rate))) {
+             av_log(avctx, AV_LOG_ERROR, "mpeghdecoder_process() failed: %x\n",
+                    err);

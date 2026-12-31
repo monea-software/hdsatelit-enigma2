@@ -2569,10 +2569,7 @@ def modelSiPaza(radacina=None):
 		emmc_gb = int(round(int(a.get("emmc_kib") or 0) / 1048576.0)) or None
 	except (TypeError, ValueError):
 		emmc_gb = None
-	# WIN1112E: serverul testerilor cere pentru stare numai litere mici si _ (cel mult 20); pe Windows verdictul era „nu-se-aplica”
-	# (cu liniute) si orice acord sau jurnal primea 400 „forma”
-	stare = re.sub(r"[^a-z_]", "_", str(v.get("stare", "") or "").lower())[:20]
-	paza = {"stare": stare, "treapta": int(v.get("treapta") or 0), "cip": a.get("cip", "") or "",
+	paza = {"stare": v.get("stare", ""), "treapta": int(v.get("treapta") or 0), "cip": a.get("cip", "") or "",
 		"boxtype": a.get("boxtype", "") or "", "emmc_gb": emmc_gb}
 	model = ""
 	if v.get("stare") == "potrivit" and v.get("reguli"):
@@ -2587,12 +2584,7 @@ def modelSiPaza(radacina=None):
 def versiuneImagine(radacina=None):
 	try:
 		from Components import HdsPazaModel as P
-		v = P.versiuneAcum(radacina)
-		if not v and radacina is None and os.name == "nt":
-			# HD Satelit Windows has no /etc/image-version: until 0.8.2.1 every remote help session and report of it came with an unknown version
-			from Components import HdsWindowsInfo
-			v = HdsWindowsInfo.metadata().get("version")
-		return str(v or "")[:40]
+		return (P.versiuneAcum(radacina) or "")[:40]
 	except Exception:
 		return ""
 
@@ -3248,12 +3240,7 @@ def culegeSiPune(inst, sarcini, stare, es=None, utilizare=None, pornire_s=None, 
 			elif fel == "probe":
 				date = culegeProbe(stare, cale_probe)
 		except Exception as e:
-			try:
-				import traceback
-				loc = traceback.extract_tb(e.__traceback__)[-1]
-				_jurnal("culegerea %s: %s (%s:%d %s)" % (fel, e, os.path.basename(loc.filename), loc.lineno, loc.name))
-			except Exception:
-				_jurnal("culegerea %s: %s" % (fel, e))
+			_jurnal("culegerea %s: %s" % (fel, e))
 			date = None
 		if date is None:
 			continue

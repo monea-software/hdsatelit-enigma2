@@ -1,0 +1,161 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "dm800",
+ "generated_by": "DMC0812A/fa_catalog_dm800.py: arhive originale cu SHA256 verificat fata de retete, fisierul nemodificat din strat; radacina imaginii nu e citita; fara manifest/pkgdata simulat; fa-catalog-vendor.py --acoperire obligatoriu dupa prima constructie",
+ "layers": {
+  "meta-oe-alliance": "87fb81188909919291203c000561328eff2468ef"
+ },
+ "excluded": [
+  {
+   "package": "dreambox-secondstage-dm800",
+   "files": [],
+   "reason": "incarcatorul 84 numai in NFI-ul pornirii mici; pachet gol prin bbappend-ul nostru meta-local/recipes-local/dreambox-secondstage/dreambox-secondstage-dm800_%.bbappend (FILES gol)"
+  }
+ ],
+ "sources": [
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "kind": "dl",
+   "name": "dreambox-dvb-modules-dm800-2.6.18-7.4-dm800-20131228a.zip",
+   "sha256": "d85e9968ea19a1394ccde7bcf0f57c976e169ba9581eda52d9a979c49541b295",
+   "recipe": "hdsatelit-unelte meta-local/recipes-dm800/dreambox-dvb-modules/dreambox-dvb-modules-dm800_2.6.18-7.4-20131228a.bb",
+   "sum_name": "modules"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "kind": "layer",
+   "name": "hdsatelit-unelte meta-local/recipes-dm800/dreambox-dvb-modules/files/modules",
+   "sha256": "33cb8c04a881c6a8b560ef971c4ff8a134f3a1ed500ed29d3c42558b49f1a364",
+   "same_as": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules/dm800/modules@87fb811889"
+  }
+ ],
+ "packages": {
+  "dreambox-dvb-modules-dm800": {
+   "version": "2.6.18-7.4-20131228a-r8.3",
+   "source_sha256": "d85e9968ea19a1394ccde7bcf0f57c976e169ba9581eda52d9a979c49541b295",
+   "version_source": "PV-PR din reteta (meta-local/recipes-dm800/dreambox-dvb-modules/dreambox-dvb-modules-dm800_2.6.18-7.4-20131228a.bb, PR r8.3 ca OE-Alliance 87fb811889); manifest/pkgdata inca neconstruite, --acoperire obligatoriu"
+  }
+ },
+ "files": [
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/etc/modules-load.d/dreambox-dvb-modules-dm800.conf",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "33cb8c04a881c6a8b560ef971c4ff8a134f3a1ed500ed29d3c42558b49f1a364"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/lib/modules/2.6.18-7.4-dm800/extra/LICENSE",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "254c6864baea20884eda1b901f0880a428f6567785cbb1da20387d842a976b53"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/lib/modules/2.6.18-7.4-dm800/extra/alps_bsbe1.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "2d11124fee7b4f2bd14cedf04b85b03001deaa42ee14ab729714825b8d919245"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/lib/modules/2.6.18-7.4-dm800/extra/alps_bsbe1_c01a.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "af96c6033a01e03ee26cf1c28d80c916d262123b30b5b580aaf2e61a541c4d75"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/lib/modules/2.6.18-7.4-dm800/extra/alps_bsbe2.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "1daad06eb09f8afdafd3daa27be5c74597978b6ddd8a89f817badec7b00f4613"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/lib/modules/2.6.18-7.4-dm800/extra/bcm4506.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "b6af98ce3560eead2627ea6b6d4e84bead3e915ad1460d6e0410bd2214439f98"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/lib/modules/2.6.18-7.4-dm800/extra/bcm7401.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "c2fe5822ce23fea5349e4c52cc91f1c005b09ffae9b5ef708eabb58998b45dea"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/lib/modules/2.6.18-7.4-dm800/extra/cu1216mk3.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "7bc37b42c79fc2a23cc55ec33d0d3e0edaf477b509d95056f2633ddd70170594"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/lib/modules/2.6.18-7.4-dm800/extra/cxd1981.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "311ce504227223c117537f9eb060bf3f899d69194da0d8deafd18b80e655d425"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/lib/modules/2.6.18-7.4-dm800/extra/dreambox_keyboard.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "da0e75bab7b1d20ff2100062d19e22ee3eb077ac8e70d6ebeb378d2e8a90fca5"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/lib/modules/2.6.18-7.4-dm800/extra/dreambox_rc2.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "1c2dcbc8cf89afd575fbfa56a9c2c102820f51eca388001bb7dd2346eb5db563"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/lib/modules/2.6.18-7.4-dm800/extra/helper.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "0b1a8ae5a366effc8caed3be79bd7e5cd4b50263587f5f49b99fcd528b705ab8"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/lib/modules/2.6.18-7.4-dm800/extra/lcd.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "6483e58e55b8629bf2fc6bf83afd633c03942091ccbd54e65c5853c08559a903"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/lib/modules/2.6.18-7.4-dm800/extra/lnb_ctrl.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "b30b3a06385346bd58d3a03042f1560d852ddbf49e8f76ef6cb0d8d281a36936"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/lib/modules/2.6.18-7.4-dm800/extra/stb-core.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "0a6ad41b7e5464c24d6dbd4a703402a41404fb12aeab80e7d07b3119d951b835"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/lib/modules/2.6.18-7.4-dm800/extra/tu1216.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "f7a06017d8c1abb877b76c6d09fda25c35034bc2932bd6aef40051b4c1ec37ff"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm800",
+   "path": "/lib/modules/2.6.18-7.4-dm800/extra/udivdi3.ko",
+   "kind": "file",
+   "algorithm": "sha256",
+   "hash": "f0722166e3fe801349b778a2dd8022b3effeb4477fc8aa51bf1de8a6177731b7"
+  }
+ ]
+}

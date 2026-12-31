@@ -1,0 +1,170 @@
+From: COD1 <hds@local>
+Subject: [PATCH] avcodecmap: AC-4, MPEG-H 3D audio si AVS3 pentru canalele DVB-I
+
+Harta caps <-> AVCodecID pentru audio/x-ac4, audio/x-mpeg-h si video/x-gst-fourcc-avs3 / video/x-avs3, ca
+gst-libav sa inregistreze avdec_ac4, avdec_libmpeghdec si avdec_libuavs3d; MPEG-H fara canale in caps: stereo.
+COD3: cele trei coduri si in gst_ffmpeg_codecid_is_known (altfel inregistrarea le sare); AV1 prin libdav1d, cu paza 1080p.
+
+MPEG-H MHAS (mhm1) fara codec_data: configuratia e in flux, cu mhaC libmpeghdec nu scoate esantioane.
+
+Upstream-Status: Inappropriate [HD Satelit]
+---
+--- a/ext/libav/gstavcodecmap.c
++++ b/ext/libav/gstavcodecmap.c
+@@ -1272,6 +1272,11 @@
+     case AV_CODEC_ID_AV1:
+     case AV_CODEC_ID_M101:
+     case AV_CODEC_ID_HAP:
++      /* HDSatelit (COD3): fara ele aici gst-libav sare peste decodoare si avdec_ac4, avdec_libmpeghdec,
++       * avdec_libuavs3d nu se inregistreaza deloc (masurat pe SF8008 la 29.11, cu harta de mai jos deja pusa) */
++    case AV_CODEC_ID_AC4:
++    case AV_CODEC_ID_MPEGH_3D_AUDIO:
++    case AV_CODEC_ID_AVS3:
+       return TRUE;
+     default:
+       return FALSE;
+@@ -1494,6 +1499,20 @@
+           NULL);
+       break;
+ 
++    /* HDSatelit (COD1): codecurile DVB-I noi, decodate in software (AC-4 prin peticul OE-Alliance, MPEG-H prin
++     * libmpeghdec); numele de caps sunt cele date de qtdemux / tsdemux */
++    case AV_CODEC_ID_AC4:
++      caps =
++          gst_ff_aud_caps_new (context, NULL, codec_id, encode, "audio/x-ac4",
++          NULL);
++      break;
++
++    case AV_CODEC_ID_MPEGH_3D_AUDIO:
++      caps =
++          gst_ff_aud_caps_new (context, NULL, codec_id, encode,
++          "audio/x-mpeg-h", NULL);
++      break;
++
+     case AV_CODEC_ID_APE:
+       caps =
+           gst_ff_aud_caps_new (context, NULL, codec_id, encode,
+@@ -1894,6 +1913,10 @@
+         g_value_unset (&item);
+         gst_caps_set_value (caps, "stream-format", &arr);
+         g_value_unset (&arr);
++        /* HDSatelit (COD1): paza de memorie, numai pana la 1080p in software (2160p: OOM pe SF8008) */
++        if (context == NULL)
++          gst_caps_set_simple (caps, "width", GST_TYPE_INT_RANGE, 16, 1920,
++              "height", GST_TYPE_INT_RANGE, 16, 1088, NULL);
+       } else {
+         /* As of FFmpeg 7.1, it can only encode VVC via libvvenc, which is ignored in gst-libav. */
+         GST_FIXME ("Handle caps for VVC/H.266 encoding.");
+@@ -2464,6 +2487,28 @@
+           "video/x-cavs", NULL);
+       break;
+ 
++    /* HDSatelit (COD1): AVS3 prin libuavs3d; qtdemux nu cunoaste fourcc-ul avs3 si da video/x-gst-fourcc-avs3 */
++    case AV_CODEC_ID_AVS3:
++      if (!encode) {
++        GstCaps *alt;
++
++        caps =
++            gst_ff_vid_caps_new (context, NULL, codec_id, encode,
++            "video/x-gst-fourcc-avs3", NULL);
++        alt =
++            gst_ff_vid_caps_new (context, NULL, codec_id, encode,
++            "video/x-avs3", NULL);
++        /* HDSatelit (COD1): paza de memorie, ca la VVC */
++        if (context == NULL)
++          gst_caps_set_simple (caps, "width", GST_TYPE_INT_RANGE, 16, 1920,
++              "height", GST_TYPE_INT_RANGE, 16, 1088, NULL);
++        if (context == NULL)
++          gst_caps_set_simple (alt, "width", GST_TYPE_INT_RANGE, 16, 1920,
++              "height", GST_TYPE_INT_RANGE, 16, 1088, NULL);
++        gst_caps_append (caps, alt);
++      }
++      break;
++
+     case AV_CODEC_ID_WS_VQA:
+     case AV_CODEC_ID_IDCIN:
+     case AV_CODEC_ID_8BPS:
+@@ -2927,6 +2972,10 @@
+       caps =
+           gst_ff_vid_caps_new (context, NULL, codec_id, encode, "video/x-av1",
+           "stream-format", G_TYPE_STRING, "obu-stream", NULL);
++      /* HDSatelit (COD3): paza de memorie ca la VVC si AVS3; peste 1080p imaginea foloseste procesul FFmpeg separat */
++      if (!encode && context == NULL)
++        gst_caps_set_simple (caps, "width", GST_TYPE_INT_RANGE, 16, 1920,
++            "height", GST_TYPE_INT_RANGE, 16, 1088, NULL);
+       if (encode) {
+         GValue arr = { 0, };
+         GValue item = { 0, };
+@@ -4189,6 +4238,20 @@
+       context->channels = 1;
+ #endif
+       break;
++    case AV_CODEC_ID_MPEGH_3D_AUDIO:
++      /* HDSatelit (COD1): libmpeghdec cere iesirea aleasa la deschidere; 5.1 a fost refuzat la proba, stereo merge */
++      if (!encode) {
++        av_channel_layout_uninit (&context->ch_layout);
++        context->ch_layout = (AVChannelLayout) AV_CHANNEL_LAYOUT_STEREO;
++        /* HDSatelit (COD3): MHAS (mhm1) carries its configuration in band; with the mhaC box from qtdemux as
++         * extradata libmpeghdec returns no samples (measured on SF8008), FFmpeg's own mov demuxer leaves it empty */
++        if (g_strcmp0 (gst_structure_get_string (str, "stream-format"), "mhas") == 0
++            && context->extradata) {
++          av_freep (&context->extradata);
++          context->extradata_size = 0;
++        }
++      }
++      break;
+     case AV_CODEC_ID_ADPCM_G726:
+       if (context->sample_rate && context->bit_rate)
+         context->bits_per_coded_sample =
+@@ -4794,6 +4857,12 @@
+   } else if (!strcmp (mimetype, "audio/x-dts")) {
+     id = AV_CODEC_ID_DTS;
+     audio = TRUE;
++  } else if (!strcmp (mimetype, "audio/x-ac4")) {
++    id = AV_CODEC_ID_AC4;
++    audio = TRUE;
++  } else if (!strcmp (mimetype, "audio/x-mpeg-h")) {
++    id = AV_CODEC_ID_MPEGH_3D_AUDIO;
++    audio = TRUE;
+   } else if (!strcmp (mimetype, "application/x-ape")) {
+     id = AV_CODEC_ID_APE;
+     audio = TRUE;
+@@ -5107,6 +5176,10 @@
+   } else if (!strcmp (mimetype, "video/x-h266")) {
+     id = AV_CODEC_ID_VVC;
+     video = TRUE;
++  } else if (!strcmp (mimetype, "video/x-gst-fourcc-avs3") ||
++      !strcmp (mimetype, "video/x-avs3")) {
++    id = AV_CODEC_ID_AVS3;
++    video = TRUE;
+   } else if (!strcmp (mimetype, "video/x-flash-video")) {
+     gint flvversion = 0;
+ 
+--- a/ext/libav/gstavauddec.c
++++ b/ext/libav/gstavauddec.c
+@@ -881,7 +881,9 @@
+     /* No decoders depending on external libraries (we don't build them, but
+      * people who build against an external ffmpeg might have them.
+      * We have native gstreamer plugins for all of those libraries anyway. */
+-    if (!strncmp (in_plugin->name, "lib", 3)) {
++    /* HDSatelit (COD1): libmpeghdec nu are element GStreamer nativ, deci il lasam */
++    if (!strncmp (in_plugin->name, "lib", 3)
++        && strcmp (in_plugin->name, "libmpeghdec")) {
+       GST_DEBUG
+           ("Not using external library decoder %s. Use the gstreamer-native ones instead.",
+           in_plugin->name);
+--- a/ext/libav/gstavviddec.c
++++ b/ext/libav/gstavviddec.c
+@@ -3023,7 +3023,11 @@
+     /* No decoders depending on external libraries (we don't build them, but
+      * people who build against an external ffmpeg might have them.
+      * We have native gstreamer plugins for all of those libraries anyway. */
+-    if (!strncmp (in_plugin->name, "lib", 3)) {
++    /* HDSatelit (COD1): libuavs3d nu are element GStreamer nativ, deci il lasam */
++    /* HDSatelit (COD3): nici libdav1d (AV1): imaginea nu are dav1ddec/av1dec, iar av1 din FFmpeg cere accelerare */
++    if (!strncmp (in_plugin->name, "lib", 3)
++        && strcmp (in_plugin->name, "libuavs3d")
++        && strcmp (in_plugin->name, "libdav1d")) {
+       GST_DEBUG
+           ("Not using external library decoder %s. Use the gstreamer-native ones instead.",
+           in_plugin->name);

@@ -6,7 +6,6 @@
 #include <vector>
 #include <lib/base/thread.h>
 #include <lib/dvb/idvb.h>
-#include <lib/base/hdscalculator.h>
 #include <lib/dvb/idemux.h>
 
 struct eDVBStreamHealth;
@@ -46,15 +45,8 @@ public:
 #endif
 
 	int getRefCount() { return ref; }
-#if HDS_CALCULATOR
-	/* LNX3112A: the demux of a card of the computer (kernel, fed only by its own tuner), not one of the virtual tuner */
-	bool hdsPlacaPC() const { return m_hds_placa_pc; }
-#endif
 private:
 	int adapter, demux, source;
-#if HDS_CALCULATOR
-	bool m_hds_placa_pc = false;
-#endif
 	
 	int m_dvr_busy;
 	friend class eDVBSectionReader;

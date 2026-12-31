@@ -1,0 +1,63 @@
+Subject: [PATCH] souphttpsrc: keep decoded size separate from compressed transfer length
+
+A gzip response can be shorter or longer after content decoding. Comparing
+its decoded read position with Content-Length causes false early EOF retries
+or premature termination. Ignore the transfer size and disable byte ranges
+for decoded gzip/deflate; retain the existing identity response path.
+
+Upstream-Status: Pending
+
+--- a/ext/soup/gstsouphttpsrc.c
++++ b/ext/soup/gstsouphttpsrc.c
+@@ -205,6 +205,7 @@
+   PROP_RETRY_BACKOFF_FACTOR,
+   PROP_RETRY_BACKOFF_MAX,
+   PROP_LOCATION_TRUSTED,
++  PROP_HDS_DECODED_CONTENT_SIZE,
+ };
+ 
+ enum
+@@ -398,6 +399,10 @@
+       g_param_spec_boolean ("compress", "Compress",
+           "Allow compressed content encodings",
+           DEFAULT_COMPRESS, G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
++  g_object_class_install_property (gobject_class, PROP_HDS_DECODED_CONTENT_SIZE,
++      g_param_spec_boolean ("hds-decoded-content-size", "Decoded content size",
++          "HTTP content decoding does not use compressed transfer offsets",
++          TRUE, G_PARAM_READABLE | G_PARAM_STATIC_STRINGS));
+ 
+  /**
+    * GstSoupHTTPSrc::keep-alive:
+@@ -950,6 +955,9 @@
+     case PROP_COMPRESS:
+       g_value_set_boolean (value, src->compress);
+       break;
++    case PROP_HDS_DECODED_CONTENT_SIZE:
++      g_value_set_boolean (value, TRUE);
++      break;
+     case PROP_KEEP_ALIVE:
+       g_value_set_boolean (value, src->keep_alive);
+       break;
+@@ -1621,8 +1629,20 @@
+   gst_event_replace (&src->http_headers_event, http_headers_event);
+   gst_event_unref (http_headers_event);
+ 
+-  /* Parse Content-Length. */
+-  if (SOUP_STATUS_IS_SUCCESSFUL (status_code) &&
++  /* A content decoder returns representation bytes, whereas Content-Length
++   * counts transfer bytes. Neither ranges nor the early-EOF retry may compare
++   * those different units. Keep the normal identity response path unchanged. */
++  const gchar *content_encoding =
++      _soup_message_headers_get_one (response_headers, "Content-Encoding");
++  gboolean content_decoded = src->compress && content_encoding &&
++      (!g_ascii_strcasecmp (content_encoding, "gzip") ||
++      !g_ascii_strcasecmp (content_encoding, "deflate"));
++  if (SOUP_STATUS_IS_SUCCESSFUL (status_code) && content_decoded) {
++    src->have_size = FALSE;
++    src->seekable = FALSE;
++    GST_BASE_SRC_CAST (src)->segment.duration = -1;
++    GST_DEBUG_OBJECT (src, "Decoded HTTP content: transfer length is not media size");
++  } else if (SOUP_STATUS_IS_SUCCESSFUL (status_code) &&
+       (_soup_message_headers_get_encoding (response_headers) ==
+           SOUP_ENCODING_CONTENT_LENGTH)) {
+     newsize = src->request_position +

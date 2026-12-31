@@ -1,0 +1,20 @@
+# HK1 RBOX R1 profile (RBX2012A, 20.12.2026): Android TV box Rockchip RK3318, no tuner, on our machine hk1rboxr1 (mainline
+# linux-yocto 6.18, U-Boot 2026.10): ONE raw image (loader at sector 64 + ext4 system) written whole to the eMMC or a card.
+# kernel_part and rootfs_part are names that do not exist on the box (hdscard1/hdscard2), so no image writer of ours finds
+# a partition to write. The kernel has no /proc/stb/info of a receiver; the board is our device tree (compatible
+# "hk1,rbox-r1"), the chip its SoC compatible "rockchip,rk3318" (HdsPazaModel.placaRk). Not checked on the box yet.
+format=1
+distro=hdsatelit
+model=HK1 RBOX R1
+machine=hk1rboxr1
+machinebuild=hk1rboxr1
+chip=rk3318
+boxtype=rboxr1
+model_id=rboxr1
+hw=-
+partitions=-
+kernel_part=hdscard1
+kernel_kib=65536
+rootfs_part=hdscard2
+confirmat=nu
+familie=rockchip

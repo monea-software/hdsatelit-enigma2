@@ -1,0 +1,32 @@
+# HD Satelit: model guard rules for the Zgemma H17 TWIN (machine h17, MACHINEBUILD zgemmah17twin), alpha
+# (MDC1912B, 19.12.2026; requested by monuser, LinuxSat 163972 #968693, 07.11.2026). Study: runda-0013/STUDIU-zgemmah17twin.md.
+# Same OE-Alliance 6.0 machine as the H17 COMBO (meta-airdigital/conf/machine/h17.conf, "MACHINEBUILDS: zgemmah17combo
+# zgemmah17twin"), same board family and kernel (linux-airdigital 4.10.12, bcm7251s), but another driver package
+# (airdigital-oem.inc: MACHINE_DRIVER h17twin -> airdigital-dvb-modules-h17twin 20250930, h17twin_1..4.ko), another stick folder
+# (IMAGEDIR zgemma/h17twin) and another board type. The COMBO rules keep h17twin out, and these keep the COMBO out.
+# confirmat=nu: stage two of the enigma2.sh guard (chip, board type and the kernel/system location decide).
+# Values and their sources:
+#   chip=7251s: SOC_FAMILY bcm7251s in h17.conf (shared with the COMBO, where it was MEASURED on a real receiver: chipset=bcm7251s,
+#            e-mail 6330 of 14.11.2026). Not measured on a TWIN.
+#   boxtype: from public code: the free Enigma2 web interface (GPL, getAllInfo) reads the first line of
+#            /proc/stb/info/boxtype in lower case and names "h17twin" = Zgemma H17Twin (commit e46534fb66, 15.05.2026), next to
+#            "h17" = H17Combo. h17twin first; H17TWIN, H17Twin and zgemmah17twin only as a reserve for other driver versions.
+#            "h17" is NOT in the list: the COMBO stops here (its driver package h17 is not in this image).
+#   kernel_part, rootfs_part, kernel_kib: the same class as the COMBO (h17.conf: IMAGE_CLASSES airdigital-emmc_image_multiboot16gb,
+#            MTD_KERNEL mmcblk0p3, MTD_ROOTFS mmcblk0p12; GPT p3-p10 linuxkernel1-8 of 8192 KiB each, p12 userdata with the
+#            linuxrootfs1-8 slots). Not read on a TWIN (/proc/cmdline and /proc/partitions not sent).
+# confirmat=nu stays until our image boots on the receiver (tester sheet).
+format=1
+distro=hdsatelit
+model=Zgemma H17 TWIN
+machine=h17
+machinebuild=zgemmah17twin
+chip=7251s
+boxtype=h17twin,H17TWIN,H17Twin,zgemmah17twin
+hw=-
+partitions=-
+kernel_part=mmcblk0p3
+kernel_kib=8192
+rootfs_part=mmcblk0p12
+confirmat=nu
+familie=broadcom

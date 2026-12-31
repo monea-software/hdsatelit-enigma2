@@ -1,0 +1,60 @@
+From: HD Satelit <hdsatelit.com>
+Date: Fri, 4 Dec 2026 18:30:00 +0200
+Subject: [PATCH] epoll_create1, inotify_init1: rezerva si cu flaguri pe nucleele fara apelurile noi
+
+Nucleul Dreambox DM800 este Linux 2.6.18: nu are epoll_create1 si inotify_init1 (2.6.27). musl
+trece deja pe apelurile vechi cand flags == 0; cu EPOLL_CLOEXEC/IN_CLOEXEC/IN_NONBLOCK (ceea ce cer
+Python, GLib si majoritatea programelor noi) intoarce ENOSYS. Aici: acelasi apel vechi, apoi
+flagurile puse cu fcntl, ca la pipe2, accept4, socket si signalfd din acelasi musl.
+
+Upstream-Status: Inappropriate [nucleu vechi, numai pentru masina dm800]
+Signed-off-by: HD Satelit <hdsatelit.com>
+---
+--- a/src/linux/epoll.c
++++ b/src/linux/epoll.c
+@@ -1,5 +1,6 @@
+ #include <sys/epoll.h>
+ #include <signal.h>
++#include <fcntl.h>
+ #include <errno.h>
+ #include "syscall.h"
+ 
+@@ -13,7 +14,12 @@
+ {
+ 	int r = __syscall(SYS_epoll_create1, flags);
+ #ifdef SYS_epoll_create
+-	if (r==-ENOSYS && !flags) r = __syscall(SYS_epoll_create, 1);
++	if (r==-ENOSYS) {
++		if (flags & ~EPOLL_CLOEXEC) return __syscall_ret(-EINVAL);
++		r = __syscall(SYS_epoll_create, 1);
++		if (r >= 0 && (flags & EPOLL_CLOEXEC))
++			__syscall(SYS_fcntl, r, F_SETFD, FD_CLOEXEC);
++	}
+ #endif
+ 	return __syscall_ret(r);
+ }
+--- a/src/linux/inotify.c
++++ b/src/linux/inotify.c
+@@ -1,5 +1,6 @@
+ #include <sys/inotify.h>
+ #include <errno.h>
++#include <fcntl.h>
+ #include "syscall.h"
+ 
+ int inotify_init()
+@@ -10,7 +11,14 @@
+ {
+ 	int r = __syscall(SYS_inotify_init1, flags);
+ #ifdef SYS_inotify_init
+-	if (r==-ENOSYS && !flags) r = __syscall(SYS_inotify_init);
++	if (r==-ENOSYS) {
++		if (flags & ~(IN_CLOEXEC|IN_NONBLOCK)) return __syscall_ret(-EINVAL);
++		r = __syscall(SYS_inotify_init);
++		if (r >= 0 && (flags & IN_CLOEXEC))
++			__syscall(SYS_fcntl, r, F_SETFD, FD_CLOEXEC);
++		if (r >= 0 && (flags & IN_NONBLOCK))
++			__syscall(SYS_fcntl, r, F_SETFL, O_NONBLOCK);
++	}
+ #endif
+ 	return __syscall_ret(r);
+ }

@@ -1,0 +1,16 @@
+# Profil SM1; schema interna ORM. Mediul extern se identifica la pornire.
+format=1
+distro=hdsatelit
+model=GT Media GT Combo C20
+machine=gtcombo
+machinebuild=gtcombo
+chip=sm1
+boxtype=gtcombo
+model_id=gtcombo
+hw=-
+partitions=-
+kernel_part=mmcblk0p9
+kernel_kib=65536
+rootfs_part=mmcblk0p10
+confirmat=nu
+familie=amlogic-sm1

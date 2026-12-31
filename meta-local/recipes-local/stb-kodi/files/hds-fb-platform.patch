@@ -1,0 +1,55 @@
+From: HD Satelit <contact@hdsatelit.com>
+Subject: [PATCH] stb: add software framebuffer display adapter
+Upstream-Status: Inappropriate [receiver integration]
+
+diff --git a/cmake/platform/linux/stb.cmake b/cmake/platform/linux/stb.cmake
+--- a/cmake/platform/linux/stb.cmake
++++ b/cmake/platform/linux/stb.cmake
+@@ -50,6 +50,10 @@
+   set(CPU cortexa15)
+   list(APPEND PLATFORM_DEFINES "-DTARGET_POSIX -DTARGET_LINUX -D_LINUX -DTARGET_STB -DTARGET_STB_EXTEND -DTARGET_V3D -DTARGET_NEXTV")
+   list(APPEND DEPLIBS EGL GLESv2 nxpl nexus nxclient)
++elseif(WITH_PLATFORM STREQUAL "hds-fb")
++  set(CPU arm)
++  list(APPEND PLATFORM_DEFINES -DTARGET_POSIX -DTARGET_LINUX -D_LINUX -DTARGET_STB -DTARGET_STB_EXTEND -DTARGET_HDSFB)
++  list(APPEND DEPLIBS EGL GLESv2)
+ elseif(WITH_PLATFORM STREQUAL "mali-cortexa15")
+   set(CPU cortexa15)
+   list(APPEND PLATFORM_DEFINES "-DTARGET_POSIX -DTARGET_LINUX -D_LINUX -DTARGET_STB -DTARGET_STB_EXTEND -DTARGET_MALI")
+diff --git a/xbmc/windowing/egl/CMakeLists.txt b/xbmc/windowing/egl/CMakeLists.txt
+--- a/xbmc/windowing/egl/CMakeLists.txt
++++ b/xbmc/windowing/egl/CMakeLists.txt
+@@ -59,4 +59,9 @@
+   list(APPEND HEADERS EGLNativeTypeEdision.h)
+ endif()
+ 
++if(WITH_PLATFORM STREQUAL "hds-fb")
++  list(APPEND SOURCES EGLNativeTypeHdsFB.cpp)
++  list(APPEND HEADERS EGLNativeTypeHdsFB.h)
++endif()
++
+ core_add_library(windowing_egl)
+diff --git a/xbmc/windowing/egl/EGLWrapper.cpp b/xbmc/windowing/egl/EGLWrapper.cpp
+--- a/xbmc/windowing/egl/EGLWrapper.cpp
++++ b/xbmc/windowing/egl/EGLWrapper.cpp
+@@ -18,6 +18,9 @@
+  *
+  */
+ #include "EGLNativeType.h"
++#if defined(TARGET_HDSFB)
++#include "EGLNativeTypeHdsFB.h"
++#endif
+ #include "system.h"
+ 
+ #if defined(TARGET_DREAMBOX)
+@@ -121,7 +124,9 @@
+   // Try to create each backend in sequence and go with the first one
+   // that we know will work
+   if (
+-#if defined(HAS_IMXVPU)
++#if defined(TARGET_HDSFB)
++      (nativeGuess = CreateEGLNativeType<CEGLNativeTypeHdsFB>(implementation))
++#elif defined(HAS_IMXVPU)
+       (nativeGuess = CreateEGLNativeType<CEGLNativeTypeIMX>(implementation))
+ #elif defined(TARGET_DREAMBOX) 
+       (nativeGuess = CreateEGLNativeType<CEGLNativeTypeDreambox>(implementation))

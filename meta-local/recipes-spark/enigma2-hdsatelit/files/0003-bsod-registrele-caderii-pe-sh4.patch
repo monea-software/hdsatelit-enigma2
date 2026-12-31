@@ -1,0 +1,75 @@
+SPK0912S (09.12.2026, GI S8120, proba 3 la Wlad): prima pornire a lui enigma2 cadea cu semnalul 11 dupa 71 s, iar fisierul
+de cauza spunea numai "c++: semnalul 11, in": pe sh4 bsod.cpp avea NO_OOPS_SUPPORT, deci nici PC, nici PR, nici adresa
+gresita. Acum, pe __sh__, handleFatalSignal ia din ucontext (musl, arch/sh/bits/signal.h: gregs[16], pc, pr, sr, gbr,
+mach, macl, aceeasi asezare ca struct sigcontext din nucleu) PC si PR (adresa de intoarcere, ca LR pe ARM) si le da lui
+hdsDescrieAdresa (biblioteca+deplasarea, in fisierul de cauza pc=/lr= si in jurnalul caderii), iar in jurnal si SP si
+adresa gresita (si_addr, prin hdsDescrieAdresa) si registrii R0-R15. Celelalte arhitecturi neschimbate.
+
+Upstream-Status: Inappropriate [HD Satelit, numai spark (sh4); de unit in sursa pentru toate]
+
+--- a/main/bsod.cpp
++++ b/main/bsod.cpp
+@@ -20,7 +20,8 @@
+ 
+ #if defined(__MIPSEL__)
+ #include <asm/ptrace.h>
+-#elif defined(__x86_64__) || defined(__aarch64__) || defined(__arm__)
++#elif defined(__x86_64__) || defined(__aarch64__) || defined(__arm__) || defined(__sh__)
++/* HDSatelit (SPK0912S, 09.12.2026): __sh__ too (GI S 8120, musl): the registers of the crash come from the ucontext */
+ #include <ucontext.h>
+ #else
+ /* no register dump for this architecture: the crash screen still shows the log */
+@@ -735,6 +736,25 @@
+ 	for (int i = 0; i < 31; ++i)
+ 		eDebug(" X%-2d %016llx", i, (unsigned long long)context.regs[i]);
+ }
++#elif defined(__sh__)
++/*
++ * HDSatelit (SPK0912S, 09.12.2026, GI S 8120 proba 3: the first start of enigma2 fell with signal 11 and the cause file
++ * said only "c++: semnalul 11, in": on sh4 the crash had no registers at all). mcontext_t of musl (arch/sh/bits/signal.h,
++ * the same layout as struct sigcontext of the kernel): gregs[16] (R0-R15, R15 = the stack pointer), pc, pr (the return
++ * address, like LR on ARM), sr, gbr, mach, macl.
++ */
++void oops(const mcontext_t &context, int dumpcode)
++{
++	(void)dumpcode;
++	eDebug("PC: %08lx PR: %08lx SP: %08lx SR: %08lx", (unsigned long)context.pc, (unsigned long)context.pr,
++		(unsigned long)context.gregs[15], (unsigned long)context.sr);
++	for (int i = 0; i < 16; i += 4)
++		eDebug(" R%-2d %08lx  R%-2d %08lx  R%-2d %08lx  R%-2d %08lx", i, (unsigned long)context.gregs[i], i + 1,
++			(unsigned long)context.gregs[i + 1], i + 2, (unsigned long)context.gregs[i + 2], i + 3,
++			(unsigned long)context.gregs[i + 3]);
++	eDebug(" GBR %08lx MACH %08lx MACL %08lx", (unsigned long)context.gbr, (unsigned long)context.mach,
++		(unsigned long)context.macl);
++}
+ #elif defined(__arm__)
+ void oops(const mcontext_t &context, int dumpcode)
+ {
+@@ -770,6 +790,10 @@
+ 	lr = uc->uc_mcontext.regs[30];
+ #elif defined(__x86_64__)
+ 	pc = uc->uc_mcontext.gregs[REG_RIP];
++#elif defined(__sh__)
++	/* SPK0912S: PR is the return address (the caller), like LR */
++	pc = uc->uc_mcontext.pc;
++	lr = uc->uc_mcontext.pr;
+ #elif defined(__MIPSEL__)
+ 	pc = uc->uc_mcontext.pc;
+ 	lr = uc->uc_mcontext.gregs[31];
+@@ -777,6 +801,16 @@
+ 	s_faultPc = pc;
+ 	hdsDescrieAdresa(pc, s_pc, sizeof(s_pc));
+ 	hdsDescrieAdresa(lr, s_lr, sizeof(s_lr));
++#if defined(__sh__)
++	/* SPK0912S: the bad address of the fault (SIGSEGV/SIGBUS: si_addr); dladdr places it in a library when it falls in
++	 * one (for example a write into a read-only page of a library), otherwise it stays a bare address */
++	if (si && (signum == SIGSEGV || signum == SIGBUS || signum == SIGILL))
++	{
++		char address[192] = "";
++		hdsDescrieAdresa((unsigned long)si->si_addr, address, sizeof(address));
++		eDebug("[bsod] sh4: SP 0x%lx, fault address %s", (unsigned long)uc->uc_mcontext.gregs[15], address);
++	}
++#endif
+ #endif
+ 	eDebug("[bsod] semnalul %d, PC in %s, LR in %s, placa 2D in lucru: %s", signum, s_pc[0] ? s_pc : "?",
+ 		s_lr[0] ? s_lr : "?", s_tde ? "da" : "nu");

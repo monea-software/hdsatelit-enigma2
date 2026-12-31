@@ -603,11 +603,15 @@ def _apropiata(grupa, ns, tip):
 
 
 def _semn_lamedb():
-	for nume in ("lamedb5", "lamedb"):
+	# The reader prefers a complete v4 and falls back to v5. Either file
+	# can become the active one without the other changing.
+	semne = []
+	for nume in ("lamedb", "lamedb5"):
 		try:
-			return nume, _semn_dosar(os.path.join(_DOSAR_LAMEDB, nume))
+			semne.append((nume, _semn_dosar(os.path.join(_DOSAR_LAMEDB, nume))))
 		except OSError:
 			continue
+	return tuple(semne) or None
 
 
 def _nume_complet(nume):
@@ -709,7 +713,7 @@ def _citeste_index(dosar):
 					except OSError:
 						continue
 		semn = _semn_lamedb() if dosar == "picon" and tabele else None
-		if precedent and len(precedent) > 8 and precedent[8] == semn and precedent[5] == detalii and precedent[3] == tuple(dosare):
+		if precedent and len(precedent) > 8 and precedent[8] == semn and precedent[3] == tuple(dosare) and all(precedent[5].get(c) == detalii.get(c) for c in dosare):
 			dvb = precedent[6]
 		else:
 			grupe = _sigle_dvb(tabele)
@@ -765,30 +769,12 @@ def cere_index(dosar="picon"):
 	return True
 
 
-ASTEPTARE_INDEX_S = 10.0
-
-
 def pregateste_index(dosar="picon"):
-	"""VDU1412A 15.12 (boot stage, Components/HdsEtapaPornire.py): the index is read ON THE SPOT, on the caller's thread, before the
-	interface, when no one is pressing anything. Otherwise, only the first channel list would start it (cere_index), and its publication
-	(the revision always increases the first time, even with an empty index) redrew the open list: on Viper .122 the list appeared at
-	~250 ms and kept changing until 0,6-1,1 s. If a thread is already reading it (started by the bar icon), it waits at most
-	ASTEPTARE_INDEX_S (in the stage no one is pressing; vdu9: without waiting the step did nothing). -> True if ready."""
-	if dosar in _index:
-		return True
-	fir = _fire_index.get(dosar)
-	if fir is not None and fir.is_alive():
-		fir.join(ASTEPTARE_INDEX_S)
-		if dosar in _index or (_fire_index.get(dosar) is not None and _fire_index[dosar].is_alive()):
-			return dosar in _index
-	# vdu10 on .122: the thread started by the bar icon ends without publishing when the folder list is rebuilt in the
-	# meantime (different generation); then the index is read here, at most twice
-	for _i in range(2):
-		_index_cerut[dosar] = time.monotonic()
-		_citeste_index(dosar)
-		if dosar in _index:
-			return True
-	return False
+	"""Queue the ordinary background scan once. The existing revision notifies
+	the list when logos are ready, including after a disk change at startup."""
+	if dosar not in _index:
+		cere_index(dosar)
+	return dosar in _index or dosar in _fire_index
 
 
 def sigla_din_index(sref, dosar="picon", nume=None):
@@ -983,7 +969,7 @@ def _lucreaza_fundal(semn):
 				if not _cereri_fundal:
 					_fir_fundal = False
 					return
-				cheie, ceruta = _cereri_fundal.popitem(last=False)
+				cheie, (ceruta, data) = _cereri_fundal.popitem(last=False)
 			# SGL0712A (review V2): only a folder change (icon generation) makes the request old; an IPTV icon brought in the meantime (their
 			# generation) does not discard the request, it searches with the current generation
 			generatie = _generatie_fundal()
@@ -1007,12 +993,14 @@ def _lucreaza_fundal(semn):
 					# with the same folders the result is published even if an IPTV icon arrived in the meantime (remains to be re-verified,
 					# because its generation is the one from the start of the search); the revision increases only when what is shown changes
 					if generatie[0] == _generatie_fundal()[0]:
-						vechi = _rezultate_fundal.get(cheie)
 						_rezultate_fundal[cheie] = (generatie, time.monotonic(), png)
 						_rezultate_fundal.move_to_end(cheie)
 						while len(_rezultate_fundal) > MAX_CAUTARI:
 							_rezultate_fundal.popitem(last=False)
-						if vechi is None or vechi[0][0] != generatie[0] or vechi[2] != png:
+						# TAS2412A: "looks different" is told against what the screens were given with the request, not against "nothing yet".
+						# With the index ready they already show this very logo, and one more revision made the channel list throw away and decode
+						# again all its logos, then draw itself whole, at every new row the cursor reached (101 times for 100 rows down).
+						if data != png:
 							_revizie_fundal += 1
 			except Exception as e:
 				print("[PiconResolver] cautarea in fundal: %s" % type(e).__name__)
@@ -1068,7 +1056,9 @@ def cauta_sigla_fundal(sref, dosar="picon", nume=None, fisier=None):
 		# SGL0712A: the newest request without a result is served first (rows drawn now, not those requested by another screen before);
 		# a re-verification (result already shown, only old) goes to the queue, so as not to pass ahead of rows without an icon. The worker
 		# takes from the front, and when the queue is full what is in the back exits
-		_cereri_fundal[cheie] = generatie
+		# what the caller shows until the answer; None when two callers were given different things (then any answer is news)
+		asteapta = _cereri_fundal.get(cheie)
+		_cereri_fundal[cheie] = (generatie, png if asteapta is None or asteapta[1] == png else None)
 		_cereri_fundal.move_to_end(cheie, last=not (mem is None or mem[0][0] != generatie[0]))
 		while len(_cereri_fundal) > MAX_CAUTARI:
 			_cereri_fundal.popitem(last=True)

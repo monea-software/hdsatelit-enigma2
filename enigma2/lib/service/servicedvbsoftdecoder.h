@@ -11,7 +11,6 @@
 #include <lib/dvb/pmt.h>
 #include <lib/dvb/idvb.h>
 #include <lib/dvb/idemux.h>
-#include <lib/base/hdscalculator.h>
 #include <lib/service/iservicescrambled.h>
 #include <sigc++/sigc++.h>
 #include <set>
@@ -41,11 +40,6 @@ public:
 	int start();
 	void stop();
 	bool isRunning() const { return m_running; }
-#if HDS_CALCULATOR
-	/* LNX3112A: a card of the computer (PCI, USB) has one demux and the live channel holds it: no loop there. The decoder stays on the live demux and its own
-	   recorder descrambles (eHdsPcSession), with the same session, keys and wait for a late key. The virtual tuner of Windows has several and keeps the loop. */
-	bool direct() const { return m_direct; }
-#endif
 	std::shared_ptr<HdsVorbireTs> speechAudio() { return m_record ? m_record->speechAudio() : nullptr; }
 
 	// the playback demux fed by the loop: eDVBServicePlay takes its decoder from here
@@ -84,10 +78,6 @@ private:
 	void restoreInput();
 	ePtr<eConnection> m_record_event_conn;
 
-#if HDS_CALCULATOR
-	bool m_direct = false;
-	int startDirect(ePtr<iDVBDemux> &demux);
-#endif
 	int m_dvr_fd;
 	int m_count_pid[2];		// see setCountPID
 	uint64_t m_count_base[2];	// bytes counted by the recorders of the loop before the current one

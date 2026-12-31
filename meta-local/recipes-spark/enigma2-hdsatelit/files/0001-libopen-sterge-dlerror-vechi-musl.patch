@@ -1,0 +1,78 @@
+RST0812A (09.12.2026, GI S8120, proba 2 la Wlad): libopen.so (LD_PRELOAD al lui enigma2) sterge eroarea veche din dlerror()
+inainte de fiecare dlsym. Pe musl dlsym reusit nu sterge eroarea; FreeType lasa "Symbol not found: hb_version_atleast" si primul
+socket() (eDVBCAHandler) facea exit(1), adica oprire (/sbin/halt) la fiecare pornire. Pe glibc nu se schimba nimic.
+
+Upstream-Status: Inappropriate [HD Satelit, numai spark (musl)]
+
+--- a/tools/libopen.c
++++ b/tools/libopen.c
+@@ -13,6 +13,13 @@
+  * functiile adevarate se iau din /lib/libc.so.6, ca pana acum. Pe musl (Dreambox DM800, GI S8120) fisierul acela nu
+  * exista: dlopen ar cadea, exit(1) ar opri enigma2 la primul open(). Acolo functiile se iau din biblioteca de dupa
+  * aceasta (RTLD_NEXT), iar open64/fopen64 cer open/fopen, care pe musl sunt deja pe 64 de biti.
++ *
++ * RST0812A (09.12.2026, GI S8120, proba 2 la Wlad): dlerror() intoarce ultima eroare a firului, oricand a fost. glibc o
++ * sterge la fiecare dlsym; musl NU o sterge cand dlsym reuseste. FreeType cauta intai hb_version_atleast cu
++ * dlsym(RTLD_DEFAULT) (HarfBuzz incarcat dinamic) si nu citeste eroarea; primul socket() de dupa (eDVBCAHandler, nivelul 35)
++ * gasea "Symbol not found: hb_version_atleast" in dlerror() desi dlsym("socket") reusise, si facea exit(1): enigma2.sh
++ * ia codul 1 drept oprire, /sbin/halt, receptorul intra in standby adanc la fiecare pornire. Acum eroarea veche se sterge
++ * inainte de fiecare dlsym, deci dlerror() de dupa spune numai despre dlsym-ul nostru (pe glibc nu se schimba nimic).
+  */
+ #ifdef __GLIBC__
+ #define HDS_LIBC() dlopen("/lib/libc.so.6", RTLD_LAZY)
+@@ -40,6 +47,7 @@
+ 			fputs(dlerror(), stderr);
+ 			exit(1);
+ 		}
++		(void) dlerror();  /* sterge o eroare veche (vezi sus) */
+ 		libc_open64 = (FUNC_PTR) dlsym(handle, HDS_NUME64("open64", "open"));
+ 		if ((error = dlerror()) != NULL) {
+ 			fprintf(stderr, "%s\n", error);
+@@ -78,6 +86,7 @@
+ 			fputs(dlerror(), stderr);
+ 			exit(1);
+ 		}
++		(void) dlerror();  /* sterge o eroare veche (vezi sus) */
+ 		libc_open = (FUNC_PTR) dlsym(handle, "open");
+ 		if ((error = dlerror()) != NULL) {
+ 			fprintf(stderr, "%s\n", error);
+@@ -116,6 +125,7 @@
+ 			fputs(dlerror(), stderr);
+ 			exit(1);
+ 		}
++		(void) dlerror();  /* sterge o eroare veche (vezi sus) */
+ 		libc_fopen64 = (FUNC_PTR) dlsym(handle, HDS_NUME64("fopen64", "fopen"));
+ 		if ((error = dlerror()) != NULL) {
+ 			fprintf(stderr, "%s\n", error);
+@@ -155,6 +165,7 @@
+ 			fputs(dlerror(), stderr);
+ 			exit(1);
+ 		}
++		(void) dlerror();  /* sterge o eroare veche (vezi sus) */
+ 		libc_fopen = (FUNC_PTR) dlsym(handle, "fopen");
+ 		if ((error = dlerror()) != NULL) {
+ 			fprintf(stderr, "%s\n", error);
+@@ -194,6 +205,7 @@
+ 			fputs(dlerror(), stderr);
+ 			exit(1);
+ 		}
++		(void) dlerror();  /* sterge o eroare veche (vezi sus) */
+ 		libc_socket = (FUNC_PTR) dlsym(handle, "socket");
+ 		if ((error = dlerror()) != NULL) {
+ 			fprintf(stderr, "%s\n", error);
+@@ -231,6 +243,7 @@
+ 			fputs(dlerror(), stderr);
+ 			exit(1);
+ 		}
++		(void) dlerror();  /* sterge o eroare veche (vezi sus) */
+ 		libc_socketpair = (FUNC_PTR) dlsym(handle, "socketpair");
+ 		if ((error = dlerror()) != NULL) {
+ 			fprintf(stderr, "%s\n", error);
+@@ -274,6 +287,7 @@
+ 			fputs(dlerror(), stderr);
+ 			exit(1);
+ 		}
++		(void) dlerror();  /* sterge o eroare veche (vezi sus) */
+ 		libc_pipe = (FUNC_PTR) dlsym(handle, "pipe");
+ 		if ((error = dlerror()) != NULL) {
+ 			fprintf(stderr, "%s\n", error);
