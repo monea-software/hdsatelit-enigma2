@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR MIT)
 // Copyright (C) 2026 moneasoftware.com & hdsatelit.com
-// XCONN X-CYBER (Amlogic S905X3, 4 GB): placa GT Media GTX Combo. Scris de HD Satelit (AML1312A, 13.12.2026) ca diferenta
-// peste device tree-ul GTX Combo din nucleul OE-A (oe-alliance-kernels/linux-amlogic). Diferentele au fost aflate cu
-// unelte/stb/compara_dts.py intre dtb-ul GT Combo construit de noi, dts-ul GTX Combo si dts-ul X-CYBER al lui 3bdlios
-// (straturile publice pentru X-CYBER d3ac66ce2b, sources/meta-xc-gtx/recipes-kernel/linux/files/sm1_s905x3_xcyber.dts, fara licenta
-// declarata; e arborele GTX Combo cu schimbarile lor, NU e dovedit ca firmware de fabrica). Valorile de placa de aici
-// sunt deci ale lor, rescrise de noi ca diferenta; de confirmat pe firmware-ul de fabrica al unui X-CYBER.
-// Detalii: lucru-sesiune/paralel-1111b/runda-0013/STUDIU-xcyber.md.
-// Ca GTX Combo: CEC, tabelele CPU si VDDCPU, cititorul de card, LED-ul, openvfd oprit (vin din dts-ul inclus).
-// Altfel decat GTX Combo: fara afisajul tm1637, fara LED-ul telecomenzii, fara ventilator si indicatorul de inregistrare;
-// cardul SD si Ethernetul intern (ethmac) pornite; fara alimentarea antenei; 4 GB; tastele de trezire XCONN.
+// XCONN X-CYBER (Amlogic S905X3, 4 GB): a GT Media GTX Combo board. Written by HD Satelit (AML1312A, 13.12.2026) as a
+// difference over the GTX Combo device tree of the OE-A kernel (oe-alliance-kernels/linux-amlogic). The differences were
+// found with unelte/stb/compara_dts.py between our GT Combo dtb, the GTX Combo dts and the public X-CYBER dts of the
+// X-CYBER image layers (no declared licence; it is the GTX Combo tree with their changes, NOT proven to be factory
+// firmware). The board values here are theirs, rewritten by us as a difference; to be confirmed on the factory firmware.
+// As GTX Combo: CEC, the CPU and VDDCPU tables, the card reader, the LED, openvfd off (from the included dts).
+// Unlike GTX Combo: no tm1637 display, no remote LED, no fan and no record indicator; the SD card and the internal
+// Ethernet (ethmac) on; no antenna supply; 4 GB; the XCONN wake keys.
 #include "sm1_s905x3_gtxcombo.dts"
 
 / {

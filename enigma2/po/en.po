@@ -4451,6 +4451,58 @@ msgstr "There is no space for media center data on any available storage."
 msgid "nim_linked"
 msgstr "linked to tuner {0}"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "Arrow keys reach the coloured buttons"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "Yes: DOWN on the last row goes to the coloured buttons at the bottom; LEFT and RIGHT choose the button, OK presses it, UP goes back to the list. For remote controls without coloured keys. No: DOWN works as before."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "No coloured keys: press DOWN until you reach the buttons at the bottom, then OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "Mouse (the arrow on the screen)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "Mouse click"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "All commands"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "Another key"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "Digits"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "Hold %s: all commands"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "Previous marker"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "Next marker"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "Hide or show"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "Cross"
+
 #
 #~ msgid "(ZAP)"
 #~ msgstr "(ZAP)"
@@ -22402,6 +22454,16 @@ msgstr "The receiver does not have enough free memory for the browser."
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 msgid "Navigatorul nu a pornit."
 msgstr "The browser did not start."
+
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "Hold %s to exit"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "The browser could not start."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "Play / Pause, held: Stop"
 
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 #, python-format
@@ -51996,8 +52058,17 @@ msgid "Îmbunătățit"
 msgstr "Improved"
 
 #: lib/python/Screens/HdsJurnalVersiuni.py
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr "Up/Down: next entry · Left/Right: page · OK or EXIT: close"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK or %s: close"
+
+#: lib/python/Screens/HdsJurnalVersiuni.py
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "Up/Down: next entry · Left/Right: page"
+
+#: lib/python/Screens/HdsJurnalVersiuni.py
+msgid "Versiunile mai vechi"
+msgstr "Older versions"
 
 #: lib/python/Components/HdsOcrSubtitrari.py
 msgid "%d prea târziu"
@@ -103227,3 +103298,11 @@ msgstr "Timeshift stopped: the USB stick or disk is almost full. Delete old reco
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "The copy could not be fully restored. You can start again from Settings copy."
+
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "Subtitles in the menu language start by themselves"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "For movies and series, when the sound is in another language. If you turn the subtitles off or choose another language, it stays that way for the next movies. On channels nothing starts by itself."

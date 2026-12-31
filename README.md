@@ -51,11 +51,13 @@ From here on, the page is about the source code: what is in this repository and 
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
+| `android-mirror/` | HD Satelit Mirror, the app for Android TV and Google TV: its source and how to build it ([README](android-mirror/README.md)) |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `f233f800239c78a62115d4cb1b48476ee6143c35`,
-the same as the one that was built (`git rev-parse HEAD:enigma2`).
-Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
-at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
+The branch `main` has the newest published code of the image and, in `meta-local/`, the build layers of all the published
+models together, each file at its newest version. The git tree of the `enigma2/` folder is `b3a5d3ada3ea715f54508bde09d087000339fe43`,
+the same as the one that was built (`git rev-parse HEAD:enigma2`). Every published build has its own tag, with exactly
+the files it was made from. The table [Published models and variants](#published-models-and-variants),
+at the end of this page, says which tag belongs to which model: to build a model exactly as it was published, start from its tag and from the README there.
 
 ## Building
 
@@ -64,12 +66,12 @@ On Linux, Ubuntu 24.04 (or a container running it), with the packages listed at 
 machine `u57`, image name `viper4kv20`; step 2 says how to choose another receiver. Memory:
 the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
 
-1. The OE-Alliance build environment, branch `HEAD`, at the commit that was used:
+1. The OE-Alliance build environment, branch `6.0`, at the commit that was used:
 
    ```
-   git clone -b HEAD https://github.com/oe-alliance/build-enviroment.git
+   git clone -b 6.0 https://github.com/oe-alliance/build-enviroment.git
    cd build-enviroment
-   git checkout 3244d7253f2d5d6500c4131489e80828374d5bb0
+   git checkout 1535ababccf743f9936117cee074ce1863fc829f
    git submodule update --init --recursive
    ```
 
@@ -78,7 +80,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    | Submodule | Commit |
    |---|---|
    | `bitbake` | `1763256342ae4d7f8028e8222400c6fc8c24d4a3` |
-   | `meta-oe-alliance` | `c7c98f4a211b37cf818ee717e88dad45ef3a438f` |
+   | `meta-oe-alliance` | `87fb81188909919291203c000561328eff2468ef` |
    | `meta-openembedded` | `533d0a63ac2a38e77746e32458e09461f12737b6` |
    | `meta-qt5.15` | `1da7e2dd0b88ad95e4e3bab84d765d4f7efdb6e9` |
    | `openembedded-core` | `ae5cafacec8e99c5a27fa5b3b378eefc595910ef` |
@@ -301,8 +303,8 @@ contact@hdsatelit.com
 
 | Directory | Git tree |
 |---|---|
-| `enigma2` | `f233f800239c78a62115d4cb1b48476ee6143c35` |
-| `meta-local` | `ae1090079a09d12b0ae36ff776049cf01d182caf` |
+| `enigma2` | `b3a5d3ada3ea715f54508bde09d087000339fe43` |
+| `meta-local` | `4a906ac9abc33273a6628d7d1a7df6bb0cec5f58` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

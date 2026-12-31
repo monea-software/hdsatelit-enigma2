@@ -29,9 +29,6 @@ RDEPENDS:${PN}:remove:dreamtwo = "kernel-module-tun"
 RDEPENDS:${PN}:remove:gtcombo = "kernel-module-tun"
 # GXC1412A: GTX Combo (gtxcombo), acelasi nucleu 5.15.196 cu CONFIG_TUN=y (.config:2237), pkgdata fara kernel-module-tun.
 RDEPENDS:${PN}:remove:gtxcombo = "kernel-module-tun"
-# VAL2712A (28.12.2026): the Amlogic GX family with linux-amlgx 7.3.4 (override amlgxlsd: X96 mini and every later box of it): CONFIG_TUN=y in libreelec-amlogic.config, row 2261, so /dev/net/tun is there for OpenVPN,
-# WireGuard and Tailscale and no package kernel-module-tun is made; the build of X96 mini stopped at do_package_qa. HK1 RBOX R1 has CONFIG_TUN=m, the other aarch64 machines are above or take the override gtcombo.
-RDEPENDS:${PN}:remove:amlgxlsd = "kernel-module-tun"
 #
 # Octagon SF8008: load-ul producatorului incarca rtk_8822cbtusb.ko pe orice placa sf8008, iar placile cu cipul 8822C
 # (Supreme, V3 Supreme) ii cer firmware-ul; imaginile facute pentru masina il au in /lib/firmware (rtl8822cu_fw si
@@ -150,6 +147,10 @@ RDEPENDS:${PN}:append:gbx34k = " kernel-module-nandsim"
 # CONFIG_MTD_NAND_NANDSIM=m, iar masinile au trasatura omb (OpenMultiboot), ca Vu+ 4K
 RDEPENDS:${PN}:append:dm900 = " kernel-module-nandsim"
 RDEPENDS:${PN}:append:dm920 = " kernel-module-nandsim"
+# SIM2512A (25.12.2026): the driver of the USB tuner TBS 5580, in the image through hdsatelit-drivere-feed, comes this way also to the receivers that are updated
+# from the menu (hdsatelit-base is in the feed, that metapackage is not). A recommendation: a feed without it does not stop the update.
+RRECOMMENDS:${PN}:append:dm900 = " tbs-usb-bridge-5580"
+RRECOMMENDS:${PN}:append:dm920 = " tbs-usb-bridge-5580"
 # Vu+ Duo 4K Lite (VU1): vuplus-ddbootup (meta-vuplusde, numai Recommends acolo) scrie la pornire boxtype, vumodel si
 # model (driverul nu le da) si porneste afisajul (lcd/mode 1, /dev/dbox/lcd0); garda de model si afisajul color au nevoie de el
 RDEPENDS:${PN}:append:vuduo4klite = " vuplus-ddbootup"

@@ -7,3 +7,10 @@ RRECOMMENDS:${PN}:remove:hk1box = "wireguard-module"
 RRECOMMENDS:${PN}:remove:mecoolk5 = "wireguard-module"
 RRECOMMENDS:${PN}:append:hk1box = " kernel-module-wireguard"
 RRECOMMENDS:${PN}:append:mecoolk5 = " kernel-module-wireguard"
+# XCB1712A (17.12.2026): the same on the XCONN X-CYBER (xcyber, the 5.15 gtx kernel 16b721e): wireguard-module fails to build
+# there ("WireGuard has been merged into Linux >= 5.6", 0.8.1, 17.12 11:16); WireGuard stays only as the in-kernel module.
+RRECOMMENDS:${PN}:remove:xcyber = "wireguard-module"
+RRECOMMENDS:${PN}:append:xcyber = " kernel-module-wireguard"
+# TWF1712A (17.12.2026): the same on the STARNET Twin 4000 (starnet-twin4000, the 5.15 GT Combo kernel)
+RRECOMMENDS:${PN}:remove:starnet-twin4000 = "wireguard-module"
+RRECOMMENDS:${PN}:append:starnet-twin4000 = " kernel-module-wireguard"

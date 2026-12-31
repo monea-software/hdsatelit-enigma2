@@ -115,10 +115,6 @@ def check_runtime_stacks(root, oem=frozenset()):
     warnings = []
     for folder, dirs, names in os.walk(root, followlinks=False):
         dirs.sort()
-        # VAL2712A (28.12.2026): firmware is loaded into another processor, Linux never maps it: mediatek/mt8183/scp.img of linux-firmware is an
-        # ELF of the MediaTek helper core, without a stack header (it stopped the X96 mini, whose Wi-Fi sticks need that package)
-        if Path(folder).relative_to(root).as_posix() in ('lib', 'usr/lib') and 'firmware' in dirs:
-            dirs.remove('firmware')
         for name in sorted(names):
             path = Path(folder) / name
             if not stat.S_ISREG(path.lstat().st_mode):

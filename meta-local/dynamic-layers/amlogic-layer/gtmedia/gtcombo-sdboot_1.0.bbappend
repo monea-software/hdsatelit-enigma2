@@ -7,3 +7,7 @@ SRCREV:gtxcombo = "01f89416f2afbd4c24512816d1f4a450c028c1f4"
 # (files/hk1box/sdboot.cmd.in); nucleul kernel.img se face la fel, din acelasi gtx-recovery fixat.
 SRCREV:hk1box = "01f89416f2afbd4c24512816d1f4a450c028c1f4"
 FILESEXTRAPATHS:prepend:hk1box := "${THISDIR}/files/hk1box:"
+# STARNET Twin 4000 (TWF1712A, 17.12.2026): our boot script from the USB stick, without saveenv (files/starnet-twin4000/
+# sdboot.cmd.in); kernel.img is made the same way, from the same pinned gtx-recovery.
+SRCREV:starnet-twin4000 = "01f89416f2afbd4c24512816d1f4a450c028c1f4"
+FILESEXTRAPATHS:prepend:starnet-twin4000 := "${THISDIR}/files/starnet-twin4000:"

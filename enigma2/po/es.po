@@ -4453,6 +4453,58 @@ msgstr "No hay espacio para los datos del centro multimedia en ningún medio dis
 msgid "nim_linked"
 msgstr "enlazado al {0}"
 
+#: data/setup.xml
+msgid "Săgețile ajung la butoanele colorate"
+msgstr "Las flechas llegan a los botones de colores"
+
+#: data/setup.xml
+msgid "Da: JOS pe ultimul rând trece pe butoanele colorate de jos; STÂNGA și DREAPTA aleg butonul, OK îl apasă, SUS se întoarce în listă. Pentru telecomenzile fără taste colorate. Nu: JOS merge ca înainte."
+msgstr "Sí: ABAJO en la última fila pasa a los botones de colores de abajo; IZQUIERDA y DERECHA eligen el botón, OK lo pulsa, ARRIBA vuelve a la lista. Para mandos sin teclas de colores. No: ABAJO funciona como antes."
+
+#: lib/python/Components/HdsSagetiButoane.py
+msgid "Fără taste colorate: JOS până la butoanele de jos, apoi OK."
+msgstr "Sin teclas de colores: ABAJO hasta los botones de abajo y luego OK."
+
+#: lib/python/Components/HdsControlere.py
+msgid "Mouse (săgeata de pe ecran)"
+msgstr "Ratón (la flecha en pantalla)"
+
+#: lib/python/Components/HdsControlere.py
+msgid "Clic de mouse"
+msgstr "Clic del ratón"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Toate comenzile"
+msgstr "Todos los comandos"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Altă tastă"
+msgstr "Otra tecla"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cifre"
+msgstr "Números"
+
+#: lib/python/Screens/HdsComenziEcran.py
+msgid "Ține %s apăsat: toate comenzile"
+msgstr "Mantén pulsado %s: todos los comandos"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul anterior"
+msgstr "Marcador anterior"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Marcajul următor"
+msgstr "Marcador siguiente"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Ascunde sau arată"
+msgstr "Ocultar o mostrar"
+
+#: lib/python/Components/HdsComenziEcran.py
+msgid "Cruce"
+msgstr "Cruz"
+
 #
 #~ msgid "(ZAP)"
 #~ msgstr "(ZAPEAR)"
@@ -22395,6 +22447,16 @@ msgstr "La memoria libre del receptor no alcanza para el navegador."
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 msgid "Navigatorul nu a pornit."
 msgstr "El navegador no se inició."
+
+#, python-format
+msgid "Ține %s apăsat ca să ieși"
+msgstr "Mantén pulsado %s para salir"
+
+msgid "Navigatorul nu a putut porni."
+msgstr "El navegador no pudo iniciarse."
+
+msgid "Redare / Pauză, ținut: Stop"
+msgstr "Reproducir / Pausa, mantenido: Parar"
 
 #: lib/python/Plugins/Extensions/HdsNavigator/lansator.py
 #, python-format
@@ -41719,8 +41781,17 @@ msgid "Îmbunătățit"
 msgstr "Mejorado"
 
 #: lib/python/Screens/HdsJurnalVersiuni.py
-msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide"
-msgstr "Arriba/Abajo: entrada siguiente · Izquierda/Derecha: página · OK o EXIT: cerrar"
+#, python-format
+msgid "OK sau %s: închide"
+msgstr "OK o %s: cerrar"
+
+#: lib/python/Screens/HdsJurnalVersiuni.py
+msgid "Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina"
+msgstr "Arriba/Abajo: entrada siguiente · Izquierda/Derecha: página"
+
+#: lib/python/Screens/HdsJurnalVersiuni.py
+msgid "Versiunile mai vechi"
+msgstr "Versiones más antiguas"
 
 #: lib/python/Components/HdsOcrSubtitrari.py
 msgid "%d prea târziu"
@@ -105016,3 +105087,11 @@ msgstr "La pausa de la emisión se ha detenido: la memoria USB o el disco está 
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "No se pudo completar la restauración de la copia. Puedes iniciarla de nuevo desde «Copia de los ajustes»."
+
+#: data/setup.xml
+msgid "Subtitrarea în limba meniului pornește singură"
+msgstr "Los subtítulos en el idioma del menú empiezan solos"
+
+#: data/setup.xml
+msgid "La filme și seriale, când sunetul e în altă limbă. Dacă oprești subtitrarea sau alegi altă limbă, așa rămâne și la filmele următoare. La canale nu pornește nimic singur."
+msgstr "En películas y series, cuando el sonido está en otro idioma. Si quitas los subtítulos o eliges otro idioma, se mantiene así en las siguientes películas. En los canales nada empieza solo."

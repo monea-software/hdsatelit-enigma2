@@ -29,6 +29,13 @@ SRC_URI:append:inihde = " ${HDS_WEBKIT_GARDA_SURSA}"
 PR:append:inihde = ".factory1"
 SRC_URI:append:dm8000 = " ${HDS_WEBKIT_GARDA_SURSA}"
 PR:append:dm8000 = ".factory1"
+# the three boards of the old Zgemma receivers (ZSS1012A): never built before 24.12.2026 (MOD2212A)
+SRC_URI:append:sh1 = " ${HDS_WEBKIT_GARDA_SURSA}"
+PR:append:sh1 = ".factory1"
+SRC_URI:append:lc = " ${HDS_WEBKIT_GARDA_SURSA}"
+PR:append:lc = ".factory1"
+SRC_URI:append:h3 = " ${HDS_WEBKIT_GARDA_SURSA}"
+PR:append:h3 = ".factory1"
 SRC_URI:append:hk1rboxr1 = " ${HDS_WEBKIT_GARDA_SURSA}"
 PR:append:hk1rboxr1 = ".factory1"
 

@@ -20,8 +20,7 @@ DVBMEDIASINK_CONFIG:append = " --with-aac-loas --with-vb6"
 # recipes-local/hds-dts-ac3/gstreamer1.0-plugin-dvbmediasink.bbappend (SRCREV 66ff8288) si atinge numai gstdvbvideosink.c.
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 SRC_URI += "file://hds-aac-asc.h file://0011-dvbaudiosink-aac-config-sbr.patch"
-# aac2 (XMI3012C, 30.12.2026): the channels of an MP4 with a program config element (hds-aac-asc.h)
-PR:append = ".prm2aac2"
+PR:append = ".prm2aac1"
 
 do_configure:prepend() {
     install -m 0644 ${UNPACKDIR}/hds-aac-asc.h ${S}/hds-aac-asc.h

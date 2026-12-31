@@ -50,12 +50,14 @@ De aici încolo, pagina e despre codul sursă: ce e în acest depozit și cum se
 | `meta-local/` | stratul OpenEmbedded HD Satelit: distribuția `hdsatelit`, imaginea `hdsatelit-image` și celelalte rețete |
 | `skin/usr/` | skinul HDSatelit (rețeta `hdsatelit-skin`) |
 | `pc/` | numai la etichetele programelor pentru calculator: cum se construiesc și componentele lor de la alții |
+| `android-mirror/` | HD Satelit Mirror, aplicația pentru Android TV și Google TV: sursa ei și cum se compilează ([README](android-mirror/README.md)) |
 
-Sunt fișierele din care s-a construit versiunea 0.8.2. Arborele git al dosarului `enigma2/` este
-`f233f800239c78a62115d4cb1b48476ee6143c35`, același cu cel construit (`git rev-parse HEAD:enigma2`).
-Fiecare construcție publicată are eticheta ei. Tabelul [Published models and variants](README.md#published-models-and-variants),
-de la sfârșitul paginii în engleză, spune ce etichetă are fiecare model: ca să construiești unul, pornești de la
-eticheta lui și de la README-ul de acolo.
+Ramura `main` are codul cel mai nou publicat al imaginii și, în `meta-local/`, straturile de construire ale tuturor modelelor
+publicate la un loc, fiecare fișier la versiunea lui cea mai nouă. Arborele git al dosarului `enigma2/` este
+`b3a5d3ada3ea715f54508bde09d087000339fe43`, același cu cel construit (`git rev-parse HEAD:enigma2`). Fiecare construcție publicată are eticheta ei,
+cu exact fișierele din care a ieșit. Tabelul [Published models and variants](README.md#published-models-and-variants),
+de la sfârșitul paginii în engleză, spune ce etichetă are fiecare model: ca să construiești un model exact cum a
+fost publicat, pornești de la eticheta lui și de la README-ul de acolo.
 
 ## Construirea
 
@@ -64,12 +66,12 @@ Pe Linux, Ubuntu 24.04 (sau un container cu el), cu pachetele de la sfârșitul 
 `u57`, numele imaginii `viper4kv20`; la pasul 2 scrie cum alegi alt receptor. Memoria:
 navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
 
-1. Mediul de construire OE-Alliance, ramura `HEAD`, la comiterea folosită:
+1. Mediul de construire OE-Alliance, ramura `6.0`, la comiterea folosită:
 
    ```
-   git clone -b HEAD https://github.com/oe-alliance/build-enviroment.git
+   git clone -b 6.0 https://github.com/oe-alliance/build-enviroment.git
    cd build-enviroment
-   git checkout 3244d7253f2d5d6500c4131489e80828374d5bb0
+   git checkout 1535ababccf743f9936117cee074ce1863fc829f
    git submodule update --init --recursive
    ```
 
@@ -78,7 +80,7 @@ navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
    | Submodulul | Comiterea |
    |---|---|
    | `bitbake` | `1763256342ae4d7f8028e8222400c6fc8c24d4a3` |
-   | `meta-oe-alliance` | `c7c98f4a211b37cf818ee717e88dad45ef3a438f` |
+   | `meta-oe-alliance` | `87fb81188909919291203c000561328eff2468ef` |
    | `meta-openembedded` | `533d0a63ac2a38e77746e32458e09461f12737b6` |
    | `meta-qt5.15` | `1da7e2dd0b88ad95e4e3bab84d765d4f7efdb6e9` |
    | `openembedded-core` | `ae5cafacec8e99c5a27fa5b3b378eefc595910ef` |
