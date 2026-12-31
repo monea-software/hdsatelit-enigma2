@@ -57,8 +57,7 @@ do_configure () {
 	linux-arm*) target=linux-armv4 ;;
 	linux-aarch64*) target=linux-aarch64 ;;
 	linux-mips | linux-mipsel) target="linux-mips32 ${TARGET_CC_ARCH}" ;;
-	linux-x86_64) target=linux-x86_64 ;;   # PCP1312A: HD Satelit OS (hdspc), modulele altora compilate pe OpenSSL 3 pentru x86-64
-	*) bbfatal "openssl3-compat: tinta neprevazuta $target (numai arm, aarch64, mips, x86-64)" ;;
+	*) bbfatal "openssl3-compat: tinta neprevazuta $target (numai arm, aarch64, mips)" ;;
 	esac
 	PERLEXTERNAL="$(realpath ${S}/external/perl/Text-Template-*/lib)"
 	test -d "$PERLEXTERNAL" || bbfatal "PERLEXTERNAL '$PERLEXTERNAL' not found!"

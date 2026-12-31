@@ -11,22 +11,8 @@ hdsdate_enabled() { return 0; }
 hdsdate_run() {
 	local etich=${HDS_ETICHETA:-HDS-DATE}
 	local dev=""
-	# PCP1312A 16.12: stickul USB apare dupa cateva secunde (enumerarea USB); se asteapta cel mult ~8 s, numai cat lipseste
-	local i=0
-	while [ $i -lt 8 ]; do
-		for d in /dev/disk/by-label/$etich; do [ -e "$d" ] && dev=$d; done
-		[ -z "$dev" ] && dev=$(blkid -L "$etich" 2>/dev/null)
-		[ -n "$dev" ] && break
-		[ -n "${HDS_FARA_ASTEPTARE:-}" ] && break
-		sleep 1; i=$((i + 1))
-	done
-	# PCP1312A 16.12: numai de pe un mediu amovibil (stickul cu setarile), nu partitia de date a unui HD Satelit OS instalat pe disc
-	if [ -n "$dev" ] && [ -z "${HDS_ORICE_DISC:-}" ]; then
-		local b=$(basename "$(readlink -f "$dev")") p=""
-		# partitia -> discul ei; sistemul de fisiere pus direct pe disc (fara partitii) -> discul insusi
-		if [ -e "/sys/block/$b" ]; then p=$b; else p=$(basename "$(readlink -f "/sys/class/block/$b/..")" 2>/dev/null); fi
-		[ "$(cat "/sys/block/$p/removable" 2>/dev/null)" = 1 ] || dev=""
-	fi
+	for d in /dev/disk/by-label/$etich; do [ -e "$d" ] && dev=$d; done
+	[ -z "$dev" ] && dev=$(blkid -L "$etich" 2>/dev/null)
 	local ROOT=${ROOTFS_DIR:-/rootfs}
 	mkdir -p /hdsdate /hdsram
 	if [ -n "$dev" ] && mount -o rw "$dev" /hdsdate 2>/dev/null; then

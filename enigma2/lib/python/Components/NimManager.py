@@ -263,20 +263,6 @@ def tryOpen(filename):
 	return procFile
 
 
-def hdsNimSocketsPC():
-	"""LNX3112A: a computer (HD Satelit Linux, HD Satelit OS) has no /proc/bus/nim_sockets: the same rows from the tuners the kernel knows, or None."""
-	try:
-		from Components.HdsTunerePC import sistemPC, textNimSockets
-		if sistemPC():
-			text = textNimSockets(sisteme=hdsSistemeNucleu, multistream=hdsMultistreamNucleu)
-			if text:
-				from io import StringIO
-				return StringIO(text)
-	except Exception as e:
-		print("[NimManager] tunerele calculatorului: %r" % (e,))
-	return None
-
-
 def inputPowerSlotForNim(nim):
 	"""LNB current is read by the kernel according to the tuner slot
 	number. Image tuners do not have a slot remapping for this measurement.
@@ -1526,20 +1512,12 @@ class NIM(object):
 	def setInternalLink(self):
 		if self.internally_connectable is not None:
 			print("setting internal link on frontend id", self.frontend_id)
-			self.hdsScrieRfSwitch("internal")
+			open("/proc/stb/frontend/%d/rf_switch" % self.frontend_id, "w").write("internal")
 		
 	def removeInternalLink(self):
 		if self.internally_connectable is not None:
 			print("removing internal link on frontend id", self.frontend_id)
-			self.hdsScrieRfSwitch("external")
-
-	def hdsScrieRfSwitch(self, valoare):
-		"""LNX3112A: on a computer with a kernel module that makes /proc/stb, the file belongs to root: the refusal stopped the program at start."""
-		try:
-			with open("/proc/stb/frontend/%d/rf_switch" % self.frontend_id, "w") as f:
-				f.write(valoare)
-		except OSError as e:
-			print("[NimManager] rf_switch %s: %s" % (self.frontend_id, e))
+			open("/proc/stb/frontend/%d/rf_switch" % self.frontend_id, "w").write("external")
 	
 	def isMultiType(self):
 		return (len(self.multi_type) > 0)
@@ -1737,7 +1715,7 @@ class NimManager:
 		# nim_slots is an array which has exactly one entry for each slot, even for empty ones.
 		self.nim_slots = [ ]
 
-		nimfile = tryOpen("/proc/bus/nim_sockets") or hdsNimSocketsPC()
+		nimfile = tryOpen("/proc/bus/nim_sockets")
 
 		if nimfile is None:
 			return

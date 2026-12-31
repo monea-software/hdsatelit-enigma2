@@ -9,6 +9,16 @@
 #include <lib/dvb/hdsvideoevent.h>
 #if HAVE_HDS_PCDEC
 #include <lib/dvb/hdspcsession.h>
+#include <lib/dvb/hdsdrmsink.h>
+
+/* RBX2212A: the picture of the channel that this decoder shows on the video layer of the box, or nothing (another decoder, no such layer) */
+static bool hdsImagineDrm(bool sesiune, HdsDrmCifre &c)
+{
+	if (!sesiune)
+		return false;
+	c = hdsDrmCifre();
+	return c.w > 0;
+}
 #endif
 #if HAVE_HISILICON
 #include <string>
@@ -1679,15 +1689,6 @@ eDVBTText::~eDVBTText()
 
 DEFINE_REF(eTSMPEGDecoder);
 
-#if HDS_CALCULATOR
-void eTSMPEGDecoder::setHdsDescrambler(ePtr<iServiceScrambled> descrambler)
-{
-	m_hds_descrambler = descrambler;
-	if (m_hds_pc)
-		m_hds_pc->setDescrambler(descrambler);
-}
-#endif
-
 int eTSMPEGDecoder::setState()
 {
 #if HAVE_HDS_PCDEC
@@ -1696,14 +1697,7 @@ int eTSMPEGDecoder::setState()
 	if (m_decoder == 0 && m_demux)
 	{
 		if (!m_hds_pc)
-#if HDS_CALCULATOR
-		{
 			m_hds_pc = new eHdsPcSession(m_demux);
-			m_hds_pc->setDescrambler(m_hds_descrambler);
-		}
-#else
-			m_hds_pc = new eHdsPcSession(m_demux);
-#endif
 		bool lucreaza = (m_state == statePlay || m_state == stateDecoderFastForward || m_state == stateSlowMotion || m_state == stateTrickmode);
 		if (lucreaza && (m_vpid >= 0 || m_apid >= 0))
 			m_hds_pc->play(m_vpid, m_vtype, m_apid, m_atype, m_pcrpid);
@@ -2308,6 +2302,11 @@ void eTSMPEGDecoder::demux_event(int event)
 
 long long eTSMPEGDecoder::getVideoFrameCount()
 {
+#if HAVE_HDS_PCDEC
+	HdsDrmCifre c;
+	if (hdsImagineDrm(m_hds_pc != nullptr, c))
+		return c.aratate;
+#endif
 	return m_video && !(m_changed & changeVideo) ? m_video->getVideoFrameCount() : -1;
 }
 
@@ -2332,20 +2331,6 @@ template<class T> RESULT eTSMPEGDecoder::hdsCeas(T &decodor, const char *comanda
 
 RESULT eTSMPEGDecoder::getPTS(int what, pts_t &pts)
 {
-#if HAVE_HDS_PCDEC
-	/* WIN1112E: pe calculator nu exista decodor de placa; PTS-ul video e al ultimului cadru predat ferestrei (altfel verificarea
-	   „fara imagine” din hdsjurnalzap dadea mereu „PTS neconfirmat”, si pe canalele care au imagine) */
-	if (m_hds_pc && !m_video && (what == 0 || what == 1))
-	{
-		long long p = hdsPcVideoPts();
-		if (p > 0)
-		{
-			pts = p;
-			return 0;
-		}
-		return -1;
-	}
-#endif
 	if (what == 0) /* auto */
 		what = m_video ? 1 : 2;
 
@@ -2747,39 +2732,47 @@ void eTSMPEGDecoder::video_event(struct videoEvent event)
 
 int eTSMPEGDecoder::getVideoWidth()
 {
+#if HAVE_HDS_PCDEC
+	HdsDrmCifre c;
+	if (hdsImagineDrm(m_hds_pc != nullptr, c))
+		return c.w;
+#endif
 	if (m_video)
 		return m_video->getWidth();
-#if HAVE_HDS_PCDEC
-	if (m_hds_pc && hdsPcVideoWidth() > 0)
-		return hdsPcVideoWidth();
-#endif
 	return -1;
 }
 
 int eTSMPEGDecoder::getVideoHeight()
 {
+#if HAVE_HDS_PCDEC
+	HdsDrmCifre c;
+	if (hdsImagineDrm(m_hds_pc != nullptr, c))
+		return c.h;
+#endif
 	if (m_video)
 		return m_video->getHeight();
-#if HAVE_HDS_PCDEC
-	if (m_hds_pc && hdsPcVideoHeight() > 0)
-		return hdsPcVideoHeight();
-#endif
 	return -1;
 }
 
 int eTSMPEGDecoder::getVideoProgressive()
 {
+#if HAVE_HDS_PCDEC
+	HdsDrmCifre c;
+	if (hdsImagineDrm(m_hds_pc != nullptr, c))
+		return !c.intretesut;
+#endif
 	if (m_video)
 		return m_video->getProgressive();
-#if HAVE_HDS_PCDEC
-	if (m_hds_pc && hdsPcVideoWidth() > 0)
-		return 1;
-#endif
 	return -1;
 }
 
 int eTSMPEGDecoder::getVideoFrameRate()
 {
+#if HAVE_HDS_PCDEC
+	HdsDrmCifre c;
+	if (hdsImagineDrm(m_hds_pc != nullptr, c))
+		return c.fps_d > 0 ? (int)((long long)c.fps_n * 1000 / c.fps_d) : -1;
+#endif
 	if (m_video)
 		return m_video->getFrameRate();
 	return -1;
@@ -2787,6 +2780,11 @@ int eTSMPEGDecoder::getVideoFrameRate()
 
 int eTSMPEGDecoder::getVideoAspect()
 {
+#if HAVE_HDS_PCDEC
+	HdsDrmCifre c;
+	if (hdsImagineDrm(m_hds_pc != nullptr, c))
+		return c.lat ? 3 : 2;
+#endif
 	if (m_video)
 		return m_video->getAspect();
 	return -1;

@@ -2,9 +2,6 @@
 <menuxml>
 <menu key="mainmenu" text="Home Menu" title="Meniu principal">
 	<id val="mainmenu" />
-    <item level="0" text="Setările aplicației" entryID="hds_setari_aplicatie" pictograma="setari" weight="3" requires="HdsSetariAplicatie" web="/application-settings">
-        <screen module="HdsSetariAplicatie" screen="HdsSetariAplicatie" />
-    </item>
 	<!-- pictograma= pe fiecare intrare: desenul ei in meniul cu dale (Screens/Menu.py, imaginile
 	     HDSatelit/meniu/<culoare>/<glif>.png); intrarile puse de extensii primesc toate pictograma generica. -->
 
@@ -627,11 +624,6 @@ deschide(self.session, "afisaj")
 			<item level="0" text="Setări tuner" entryID="hds_tunere_setari_tuner" description="Alegi cum sunt conectate și folosite intrările de semnal ale receptorului." copie="hds_antena_tuner" pictograma="tuner" web="/antenna/tuner" weight="10">
 				<screen module="Satconfig" screen="NimSelection" />
 			</item>
-			<!-- PCP1312A (15.12.2026, NOTA 12:37): placile de tuner puse direct in calculator, pe HD Satelit OS si HD Satelit Linux (ce s-a gasit,
-			     driverul, starea, Repara automat, raportul pentru testeri); Screens/HdsTunerePC.py, pagina web /computer-tuners -->
-			<item level="0" text="Tunerele calculatorului" entryID="hds_tunere_pc" description="Vezi plăcile de tuner găsite în calculator, driverul și starea lor, și pui ce lipsește." pictograma="tuner" web="/computer-tuners" weight="13" requires="HdsTunerePC">
-				<screen module="HdsTunerePC" screen="HdsTunerePC" />
-			</item>
 			<!-- tunerul de rezerva din retea (0.7.7, Components/HdsTunerRezerva.py): ecranul din setup.xml, aceeasi pagina in web
 			     (/settings?id=hds_tuner_rezerva); locul din OE-Alliance (Tunere si scanare). Tot el e ultimul rand din Setari tuner
 			     (Screens/Satconfig.py) si cartela de sub tunere din /antenna/tuner; in meniul antenei nu e o dala in plus -->
@@ -841,7 +833,7 @@ deschide(self.session, "afisaj")
 			<item level="0" text="Montarea discurilor" entryID="hds_sistem_montare_discuri" description="Alegi numele fiecărui disc în /media și îl demontezi ca să-l scoți în siguranță." copie="hds_montare_discuri" pictograma="disc" weight="15" web="/mount-disks" stare="netestat">
 				<screen module="HdsMontareDiscuri" screen="HdsMontareDiscuri" />
 			</item>
-			<item level="0" text="Taste" entryID="hds_taste_pc" description="Vezi ce face fiecare tastă a tastaturii, a mouse-ului și a controlerului." pictograma="telecomanda" weight="21" requires="HdsStickPC">
+			<item level="0" text="Taste" entryID="hds_taste_pc" description="Vezi ce face fiecare tastă a tastaturii, a mouse-ului și a controlerului." pictograma="telecomanda" weight="21" requires="HdsPornirePC">
 				<screen module="HdsPornirePC" screen="HdsListaTaste" />
 			</item>
 			<item level="1" text="Remote Control Setup" entryID="input_device_setup" description="Reglezi felul în care receptorul răspunde la apăsarea tastelor telecomenzii." pictograma="telecomanda" web="/input-devices" weight="20">
@@ -1093,19 +1085,11 @@ self.session.openWithCallback(msgClosed, FactoryReset)
 		<item text="Pornire" entryID="hds_pornire_pc" description="Alegi sistemul cu care pornește calculatorul, ca Windows, și te întorci la versiunea dinainte." pictograma="memoria-interna" weight="50" requires="HdsPornirePC">
 			<screen module="HdsPornirePC" screen="HdsPornirePC" />
 		</item>
-		<!-- PCP1312A (15.12.2026, Eduard 16:18/16:25): instalarea HD Satelit OS pe discul calculatorului, ca la Windows (tot discul sau langa Windows;
-		     stergere, formatare, partitie noua, extindere), Screens/HdsInstalareDisc.py + /usr/sbin/hds-instaleaza. -->
-		<item text="Instalează pe disc" entryID="hds_instalare_disc_pc" description="Instalezi HD Satelit OS pe discul calculatorului, pe tot discul sau lângă Windows, ca la instalarea Windows." pictograma="memoria-interna" weight="51" requires="HdsPornirePC">
-			<screen module="HdsInstalareDisc" screen="HdsInstalareDisc" />
-		</item>
-		<item text="Pregătește un stick pentru receptor" entryID="hds_stick_receptor_pc" description="Alegi modelul receptorului și pregătești un stick cu imaginea lui, luată de pe site." pictograma="memoria-interna" weight="52" requires="HdsStickPC">
+		<item text="Pregătește un stick pentru receptor" entryID="hds_stick_receptor_pc" description="Alegi modelul receptorului și pregătești un stick cu imaginea lui, luată de pe site." pictograma="memoria-interna" weight="52" requires="HdsPornirePC">
 			<screen module="HdsPornirePC" screen="HdsStickReceptorPC" />
 		</item>
-		<item text="Scrie HD Satelit OS pe un stick" entryID="hds_scrie_os_pc" description="Pui HD Satelit OS pe un stick, ca să pornești orice calculator de pe el." pictograma="memoria-interna" weight="53" requires="HdsStickPC">
+		<item text="Scrie HD Satelit OS pe un stick" entryID="hds_scrie_os_pc" description="Pui HD Satelit OS pe un stick, ca să pornești orice calculator de pe el." pictograma="memoria-interna" weight="53" requires="HdsPornirePC">
 			<screen module="HdsPornirePC" screen="HdsScrieOsPePc" />
-		</item>
-		<item text="Versiunile programului" entryID="hds_versiuni_windows" description="Vezi versiunile HD Satelit Windows de pe calculator și te întorci la cea de dinainte dacă una nouă nu merge." pictograma="memoria-interna" weight="54" requires="HdsVersiuniWindows">
-			<screen module="HdsVersiuniWindows" screen="HdsVersiuniWindows" />
 		</item>
 		<!-- Vu+ 4K fara pornire multipla: instalarea Kexec (pachetul kexec-multiboot-<masina> din feedul extern). -->
 		<item text="Pornire multiplă Vu+ (Kexec)" entryID="kexec_multiboot" description="Instalezi pornirea multiplă, ca să poți ține mai multe imagini pe receptor." pictograma="memoria-interna" web="/power?f=kexec" weight="55" requires="HdsKexecInstalabil">

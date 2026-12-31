@@ -1258,11 +1258,6 @@ class InfoBarChannelSelection:
 		# throw ValueError if we didn't first verify it is actually there.
 		if self.startupService in self.onShown:
 			self.onShown.remove(self.startupService)
-		# A desktop starts at its main menu; receiver startup choices stay stored unchanged.
-		import os
-		if os.name == "nt" and os.environ.get("HDS_PC") == "1":
-			self.mainMenu()
-			return
 		print('[InfoBar] startupService: alegere=%r lastservice=%r' % (config.usage.hds_pornire.value, config.tv.lastservice.value))
 		alegere = config.usage.hds_pornire.value
 		if not alegere:
@@ -1409,7 +1404,8 @@ class InfoBarChannelSelection:
 		radacina = lista.lastroot
 		loc = radacina.value
 		drum = list(sl.servicePath)
-		generatie = getattr(hds_stare_numerotare_la_zi, 'versiune', 0)
+		stare['generatie'] = getattr(hds_stare_numerotare_la_zi, 'versiune', 0)
+		stare['reluari'] = 0
 		def inchide():
 			stare['oprit'] = True
 			if stare['lucrare'] is not None:
@@ -1427,7 +1423,14 @@ class InfoBarChannelSelection:
 				return
 			if sl.servicePath != drum:
 				return
-			if getattr(hds_stare_numerotare_la_zi, 'versiune', 0) != generatie:
+			acum = getattr(hds_stare_numerotare_la_zi, 'versiune', 0)
+			if acum != stare['generatie']:
+				# AS1674: the bouquets were loaded again meanwhile, as usual one second after the start: the path is looked for again, not left on the old bouquet
+				if stare['reluari'] < 10:
+					stare['reluari'] += 1
+					stare['generatie'] = acum
+					self.onClose.append(inchide)
+					cauta()
 				return
 			# First use (including CH+/-) and cancel restore both values.
 			serviciu = getattr(lista, 'lastservice', None)
@@ -1456,12 +1459,14 @@ class InfoBarChannelSelection:
 				sl.history[-1] = nou
 				if hasattr(sl, "hdsSalveazaIstoric"):
 					sl.hdsSalveazaIstoric()
-		try:
-			stare['lucrare'] = cere_cale_din_buchete(ref.toString(), radio, gata)
-		except Exception as e:
-			if inchide in self.onClose:
-				self.onClose.remove(inchide)
-			print('[InfoBar] buchetul canalului de pornire: %s' % type(e).__name__)
+		def cauta():
+			try:
+				stare['lucrare'] = cere_cale_din_buchete(ref.toString(), radio, gata)
+			except Exception as e:
+				if inchide in self.onClose:
+					self.onClose.remove(inchide)
+				print('[InfoBar] buchetul canalului de pornire: %s' % type(e).__name__)
+		cauta()
 
 	def _hdsIncercarePornire(self, index):
 		lant = self._hdsLantPornire
@@ -2083,6 +2088,10 @@ class InfoBarMenu:
 			return
 		vechi = self._hdsMeniuPregatit
 		if vechi is not None and self._hdsMeniuCheie == self._hdsMeniuSemn():
+			return
+		if vechi is not None and (vechi is self.session.current_dialog or any(d[0] is vechi for d in self.session.dialog_stack)):
+			# AS2503: the menu is still open under a settings screen that has just changed its look: deleted now, EXIT back to it
+			# ended the interface ('MainMenu' object has no attribute '_modDale'). mainMenuClosed starts the preparation again.
 			return
 		self._hdsMeniuPregatit = None
 		if vechi is not None:
@@ -3155,9 +3164,6 @@ class InfoBarSeek:
 		print("unpause")
 		if self.seekstate == self.SEEK_STATE_PLAY:
 			return 0
-		reia = getattr(self, "hdsReiaPc", None)     # InfoBarTimeshift
-		if reia is not None and reia():
-			return
 		self.setSeekState(self.SEEK_STATE_PLAY)
 
 	def doSeek(self, pts):
@@ -3632,7 +3638,6 @@ class InfoBarTimeshift:
 
 		ts.stopTimeshift()
 		self.timeshift_enabled = 0
-		self.hdsCurataPauza()
 
 		# disable actions
 		self.__seekableStatusChanged()
@@ -3655,45 +3660,6 @@ class InfoBarTimeshift:
 
 		if back:
 			self.ts_rewind_timer.start(200, 1)
-
-	def hdsReiaPc(self):
-		"""PCL2412A: on a PC what the pause of a tuner channel has saved cannot be shown yet (it needs the demultiplexer of a board), and going on left
-		an empty screen: the channel is opened again, from what is on air. True when done; False on a receiver and for anything else."""
-		ts = self.getTimeshift()
-		if ts is None or not self.timeshift_enabled or not ts.isTimeshiftActive():
-			return False
-		from Components.HdsResursePC import pePC
-		if not pePC():
-			return False
-		ref = self.session.nav.getCurrentlyPlayingServiceReference()
-		self.setSeekState(self.SEEK_STATE_PLAY)
-		ts.stopTimeshift()
-		self.timeshift_enabled = 0
-		self.session.nav.playService(ref, forceRestart = True)
-		self.hdsCurataPauza()
-		return True
-
-	def hdsCurataPauza(self):
-		"""PCL2412A: on a PC, the files of the pauses that are over (Windows does not delete an open file, so each pause left its own)."""
-		from Components.HdsResursePC import pePC
-		if not pePC():
-			return
-
-		def sterge():
-			import os
-			loc = config.usage.timeshift_path.value or "/media/hdd/"
-			try:
-				nume = [n for n in os.listdir(loc) if n.startswith("timeshift.")]
-			except OSError:
-				nume = []
-			for n in nume:
-				try:
-					os.remove(os.path.join(loc, n))
-				except OSError:
-					pass          # still in use: at the next pause
-		self.hdsCeasPauza = eTimer()
-		self.hdsCeasPauza.callback.append(sterge)
-		self.hdsCeasPauza.start(5000, True)
 
 	def rewindService(self):
 		self.setSeekState(self.makeStateBackward(int(config.seek.enter_backward.value)))

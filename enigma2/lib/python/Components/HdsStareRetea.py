@@ -50,7 +50,6 @@
 import errno
 import os
 import struct
-import socket
 import sys
 import threading
 import time
@@ -220,9 +219,6 @@ def ipv4_locala():
 def ipv4_interfete():
 	"""Pairs (card, IPv4) via SIOCGIFCONF, also available on kernels with FIB_HASH.
 	ifconf contains a native pointer; ifreq has 32 bytes on 32-bit and 40 on 64-bit on Linux."""
-	if sys.platform == "win32":
-		from HdsReteaWindows import adaptoare
-		return [(a["nume"], a["ip"]) for a in adaptoare()]
 	try:
 		import array
 		import fcntl
@@ -344,20 +340,6 @@ def fel_fizic(radacina=""):
 def legatura(radacina=""):
 	"""Passive state, now read from kernel files (nothing sent over network):
 	{"interface", "type" (cable / wifi / ""), "gateway", "ip", "physical" (True / False / None), "level" (0..4)}."""
-	if sys.platform == "win32":
-		# WIN1112D (HD Satelit Windows): fara /proc/net/route; calea spre internet o alege Windows. Adresa locala a rutei implicite
-		# se afla fara sa se trimita nimic (un soclu UDP "conectat" nu trimite pachete).
-		ip = ""
-		try:
-			s_ = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-			try:
-				s_.connect(("192.0.2.1", 9))
-				ip = s_.getsockname()[0]
-			finally:
-				s_.close()
-		except Exception:
-			pass
-		return {"interfata": "windows" if ip else "", "fel": CABLU, "poarta": "", "ip": ip, "fizic": None, "treapta": 0}
 	interfata = ""
 	poarta = ""
 	poarta_oricare = ""

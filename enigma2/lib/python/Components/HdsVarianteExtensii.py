@@ -7,10 +7,6 @@ Identity is Package + Version series, never title, order, or «Pro». Do not
 choose another candidate and do not modify metadata or package planner.
 """
 import re
-try:
-	from Components import HdsPachete as P
-except ImportError:
-	import HdsPachete as P
 
 GRATUIT = 'enigma2-plugin-extensions-multi-stalkerpro'
 LICENTA = 'enigma2-plugin-subscription-multi-stalkerpro'
@@ -92,11 +88,11 @@ def detalii(L, catalog, fel, obj, extra):
 			d['descriere'] = (nota + '\n' + d['descriere']).rstrip()
 	if p is None:
 		return d
-	eticheta_date = 'Licența:' if getattr(p, 'nume', '') not in _SERII and getattr(p, 'licenta', '') else 'Variantă'
-	d['etichete'] = [_t(eticheta_date)] + list(d['etichete'])
+	cheie = 'Licență' if getattr(p, 'nume', '') not in _SERII and getattr(p, 'licenta', '') else 'Variantă'
+	d['etichete'] = [_t(cheie)] + list(d['etichete'])
 	d['valori'] = [eticheta(p, instalata=fel == 'indisponibil')] + list(d['valori'])
 	# Full identity, without replacing the manager's provenance labels.
-	if getattr(p, 'nume', '') and p.nume not in d['valori'] and not P.esteLimba(p.nume):
+	if getattr(p, 'nume', '') and p.nume not in d['valori']:
 		d['etichete'].append(_t('Pachet'))
 		d['valori'].append(p.nume)
 	indiciu = indiciuPython(p, obj) if fel == 'indisponibil' else ''
@@ -124,8 +120,7 @@ def _cuVariante(rezultat, pachete):
 				altul in (plan.get('argumente') or ()):
 				return None, (_t('Varianta aleasă nu este disponibilă. Nu se instalează altă variantă în locul ei.'), 'chihlimbar')
 		if len(pachete) == 1 or getattr(p, 'nume', '') in _SERII:
-			label = 'Licența:' if p.nume not in _SERII and getattr(p, 'licenta', '') else 'Variantă'
-			randuri.append((_t(label), '%s · %s' % (eticheta(p), p.nume)))
+			randuri.append((_t('Variantă'), '%s · %s' % (eticheta(p), p.nume)))
 	if len(pachete) > 1:
 		n = sum(getattr(p, 'nume', '') not in _SERII and not getattr(p, 'licenta', '') for p in pachete)
 		if n:

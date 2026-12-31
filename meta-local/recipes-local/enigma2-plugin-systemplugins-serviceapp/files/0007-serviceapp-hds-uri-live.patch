@@ -1,0 +1,224 @@
+From: HD Satelit <contact@hdsatelit.com>
+Subject: [PATCH] Resolve HLS references without dropping authority, reject live seek
+ and signal seekable once the length is known
+
+Own URI resolution for variants, including relative dot segments, explicit ports,
+query-only references and scheme-relative hosts. Keep rendition masters handled
+by 0006. Do not report or dispatch seek when the backend has no positive duration.
+evStart comes before the player is started, so once the player has started ask
+for the length again and send evSeekableStatusChanged as soon as it is positive;
+a live stream (no positive length) stays not seekable.
+
+Upstream-Status: Inappropriate [image integration]
+
+diff --git a/src/serviceapp/hdshlsuri.h b/src/serviceapp/hdshlsuri.h
+new file mode 100644
+index 0000000..c6cf56c
+--- /dev/null
++++ b/src/serviceapp/hdshlsuri.h
+@@ -0,0 +1,58 @@
++#ifndef HDS_HLS_URI_H
++#define HDS_HLS_URI_H
++#include <string>
++#include <vector>
++
++namespace hdshls {
++// URI references keep the complete authority, including explicit port and IPv6.
++inline std::string resolve(const std::string &base, const std::string &reference)
++{
++    const size_t scheme = base.find("://");
++    if (scheme == std::string::npos || (base.substr(0, scheme) != "http" && base.substr(0, scheme) != "https"))
++        return std::string();
++    const size_t authorityEnd = base.find_first_of("/?#", scheme + 3);
++    const std::string authority = base.substr(0, authorityEnd);
++    const size_t baseSuffix = base.find_first_of("?#");
++    std::string path = authorityEnd == std::string::npos || base[authorityEnd] != '/'
++        ? "/" : base.substr(authorityEnd, baseSuffix == std::string::npos ? std::string::npos : baseSuffix - authorityEnd);
++    if (reference.empty())
++        return base.substr(0, base.find('#'));
++    if (reference[0] == '#')
++        return base.substr(0, base.find('#')) + reference;
++    if (reference[0] == '?')
++        return authority + path + reference;
++    if (reference.compare(0, 2, "//") == 0)
++        return base.substr(0, scheme) + ":" + reference;
++    const size_t colon = reference.find(':');
++    if (colon != std::string::npos && colon < reference.find_first_of("/?#"))
++        return reference.compare(0, 7, "http://") == 0 || reference.compare(0, 8, "https://") == 0
++            ? reference : std::string();
++    const size_t suffixAt = reference.find_first_of("?#");
++    const std::string suffix = suffixAt == std::string::npos ? "" : reference.substr(suffixAt);
++    const std::string relative = reference.substr(0, suffixAt);
++    path = relative[0] == '/' ? relative : path.substr(0, path.rfind('/') + 1) + relative;
++    std::vector<std::string> parts;
++    size_t offset = 1;
++    while (offset <= path.size())
++    {
++        const size_t end = path.find('/', offset);
++        const std::string part = path.substr(offset, end == std::string::npos ? end : end - offset);
++        if (part == "..")
++        {
++            if (!parts.empty()) parts.pop_back();
++        }
++        else if (part != ".")
++            parts.push_back(part);
++        if (end == std::string::npos)
++        {
++            if (part == "." || part == "..") parts.push_back("");
++            break;
++        }
++        offset = end + 1;
++    }
++    path.clear();
++    for (const std::string &part : parts) { path += '/'; path += part; }
++    return authority + (path.empty() ? "/" : path) + suffix;
++}
++}
++#endif
+diff --git a/src/serviceapp/m3u8.cpp b/src/serviceapp/m3u8.cpp
+index bfa4339..e750354 100644
+--- a/src/serviceapp/m3u8.cpp
++++ b/src/serviceapp/m3u8.cpp
+@@ -1,4 +1,5 @@
+ #include "m3u8.h"
++#include "hdshlsuri.h"
+ #include <cstring>
+ #include <set>
+ 
+@@ -341,16 +342,11 @@ int M3U8VariantsExplorer::getVariantsFromMasterUrl(const std::string& url, Heade
+                 }
+ 
+                 fprintf(stderr, "[%s] - continue parsing m3u8 stream info\n", __func__);
+-                if (!strncmp(lineBuffer, "http", 4))
++                m3u8StreamInfo.url = hdshls::resolve(url, lineBuffer);
++                if (m3u8StreamInfo.url.empty())
+                 {
+-                    m3u8StreamInfo.url = lineBuffer;
+-                }
+-                else
+-                {
+-                    if (strlen(lineBuffer) > 0 && lineBuffer[0] == '/')
+-                        m3u8StreamInfo.url = purl.proto().append("://").append(purl.host()).append(lineBuffer);
+-                    else
+-                        m3u8StreamInfo.url = url.substr(0, url.rfind('/') + 1) + lineBuffer;
++                    m3u8StreamInfoParsing = false;
++                    continue;
+                 }
+                 m3u8StreamInfo.headers = headers;
+                 streams.push_back(m3u8StreamInfo);
+diff --git a/src/serviceapp/serviceapp.cpp b/src/serviceapp/serviceapp.cpp
+index 6207ddc..7eb292c 100644
+--- a/src/serviceapp/serviceapp.cpp
++++ b/src/serviceapp/serviceapp.cpp
+@@ -238,6 +238,9 @@ eServiceApp::eServiceApp(eServiceReference ref):
+ 	CONNECT(m_subtitle_sync_timer->timeout, eServiceApp::pushSubtitles);
+ 	m_event_updated_info_timer = eTimer::create(eApp);
+ 	CONNECT(m_event_updated_info_timer->timeout, eServiceApp::signalEventUpdatedInfo);
++	m_hds_seekable_timer = eTimer::create(eApp);
++	CONNECT(m_hds_seekable_timer->timeout, eServiceApp::hdsCheckSeekable);
++	m_hds_seekable_checks = 0;
+ 
+ #ifdef HAVE_EPG
+ 	m_nownext_timer = eTimer::create(eApp);
+@@ -587,6 +590,33 @@ void eServiceApp::signalEventUpdatedInfo()
+     m_event(this, evUpdatedInfo);
+ }
+ 
++/* HD Satelit (04.12.2026): isCurrentlySeekable says "not seekable" until the player knows a positive length (live streams,
++   own patch, see there), but evStart is sent before the player is started and no evSeekableStatusChanged ever followed, so
++   InfoBarSeek and every other listener kept the seek keys, << >>, pause and play off for the whole film. From the player's
++   start the length is asked again (PlayerBackend asks the player at most every HDS_LENGTH_ASK_MS) and, as soon as it is
++   positive, evSeekableStatusChanged is sent once. A live stream gives no positive length: it stays not seekable (the number
++   keys keep changing the channel) and the checks stop after about a minute. */
++#define HDS_SEEKABLE_FAST_MS 250
++#define HDS_SEEKABLE_FAST_CHECKS 40
++#define HDS_SEEKABLE_SLOW_MS 2000
++#define HDS_SEEKABLE_MAX_CHECKS 65
++
++void eServiceApp::hdsCheckSeekable()
++{
++	int length = 0;
++	/* the same rule as isCurrentlySeekable, without its log line at every check */
++	if (player->getLength(length) == 0 && length > 0)
++	{
++		eDebug("eServiceApp::hdsCheckSeekable - length %d ms known after %d checks, seekable now", length, m_hds_seekable_checks + 1);
++		m_event(this, evSeekableStatusChanged);
++		return;
++	}
++	if (++m_hds_seekable_checks < HDS_SEEKABLE_MAX_CHECKS)
++		m_hds_seekable_timer->start(m_hds_seekable_checks < HDS_SEEKABLE_FAST_CHECKS ? HDS_SEEKABLE_FAST_MS : HDS_SEEKABLE_SLOW_MS, true);
++	else
++		eDebug("eServiceApp::hdsCheckSeekable - no length after %d checks, not seekable (live stream)", m_hds_seekable_checks);
++}
++
+ void eServiceApp::urlResolved(int success)
+ {
+ 	eDebug("eServiceApp::urlResolved: %s", success ? "success": "error");
+@@ -607,12 +637,16 @@ void eServiceApp::gotExtPlayerMessage(int message)
+ 		case PlayerMessage::start:
+ 			eDebug("eServiceApp::gotExtPlayerMessage - start");
+ 			m_event_updated_info_timer->start(1000, true);
++			m_hds_seekable_timer->stop();
++			m_hds_seekable_checks = 0;
++			hdsCheckSeekable();
+ #ifdef HAVE_EPG
+ 			updateEpgCacheNowNext();
+ #endif
+ 			break;
+ 		case PlayerMessage::stop:
+ 			eDebug("eServiceApp::gotExtPlayerMessage - stop");
++			m_hds_seekable_timer->stop();
+ 			// evEOF signals that end of file was reached and we
+ 			// could make operations like seek back or play again, 
+ 			// however when player signals stop, process
+@@ -775,6 +809,7 @@ RESULT eServiceApp::stop()
+ {
+ 	eDebug("eServiceApp::stop");
+ 	if (m_resolver) m_resolver->stop();
++	m_hds_seekable_timer->stop();
+ 	player->stop();
+ 	return 0;
+ }
+@@ -823,6 +858,8 @@ RESULT eServiceApp::getLength(pts_t& pts)
+ RESULT eServiceApp::seekTo(pts_t to)
+ {
+ 	eDebug("eServiceApp::seekTo - position = %lld", to);
++	if (!isCurrentlySeekable())
++		return -1;
+ 	pts_t length;
+ 	if (to < 0)
+ 	{
+@@ -881,8 +918,9 @@ RESULT eServiceApp::setTrickmode(int trick)
+ RESULT eServiceApp::isCurrentlySeekable()
+ {
+ 	eDebug("eServiceApp::isCurrentlySeekable");
+-	/* just assume that seeking and fast/slow winding are possible */
+-	return 3;
++	// A live or not-yet-known duration is not evidence of a seekable VOD.
++	int length = 0;
++	return player->getLength(length) == 0 && length > 0 ? 3 : 0;
+ }
+ 
+ 
+diff --git a/src/serviceapp/serviceapp.h b/src/serviceapp/serviceapp.h
+index 2f2b281..c380489 100644
+--- a/src/serviceapp/serviceapp.h
++++ b/src/serviceapp/serviceapp.h
+@@ -83,6 +83,9 @@ class eServiceApp : public sigc::trackable,
+ 	SubtitleManager m_subtitle_manager;
+ 	pts_t m_prev_subtitle_fps;
+ 	ePtr<eTimer> m_event_updated_info_timer;
++	/* HD Satelit: evSeekableStatusChanged once the player knows a positive length (hdsCheckSeekable) */
++	ePtr<eTimer> m_hds_seekable_timer;
++	int m_hds_seekable_checks;
+ 
+ 	pts_t m_prev_decoder_time;
+ 	int m_decoder_time_valid_state;
+@@ -95,6 +98,7 @@ class eServiceApp : public sigc::trackable,
+ 	void pullSubtitles();
+ 	void pushSubtitles();
+ 	void signalEventUpdatedInfo();
++	void hdsCheckSeekable();
+ 	void urlResolved(int success);
+ 
+ #ifdef HAVE_EPG

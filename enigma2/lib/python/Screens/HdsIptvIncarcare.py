@@ -23,9 +23,8 @@ class HdsIptvIncarcare(Screen):
 				(i, d*x//100-d//6, d*y//100-d//6, d//3, d//3, d//3))
 		self.skin = ('<screen position="%d,%d" size="%d,%d" backgroundColor="#30141a30" '
 			'flags="wfNoBorder" zPosition="8">%s</screen>') % (w-w//20-d, h-h//16-d, d, d, "".join(widgets))
-		# RBX2212A: the HDSatelit skin still has the window of before 0.8.2 under the class name (text, microphone, bar): it won over the
-		# drawing above and an empty box stood on the screen while a channel loaded. No skin has this name.
 		Screen.__init__(self, session)
+		# A name of its own: a theme that still has the old box with text (HdsIptvIncarcare) would show it empty instead of the dots.
 		self.skinName = "HdsIptvIncarcarePuncte"
 		self.puncte = [Label("•") for i in range(8)]
 		for i, punct in enumerate(self.puncte):

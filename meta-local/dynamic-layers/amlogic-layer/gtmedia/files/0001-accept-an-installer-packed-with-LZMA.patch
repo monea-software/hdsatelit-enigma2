@@ -1,0 +1,50 @@
+From: Monea Eduard <noreply@hdsatelit.com>
+Date: Tue, 29 Dec 2026 13:20:00 +0200
+Subject: [PATCH] accept an installer packed with LZMA
+
+The installer of the USB image is a zip of the whole system and must fit on
+the boot partition next to the copies of the receiver. An image with more
+in it fits when the zip uses LZMA. Python and the library are already in
+the recovery ramdisk (python-runtime.list).
+
+Upstream-Status: Pending
+Signed-off-by: Monea Eduard <noreply@hdsatelit.com>
+---
+diff --git a/rescueimage.py b/rescueimage.py
+index e034455..134c4cf 100644
+--- a/rescueimage.py
++++ b/rescueimage.py
+@@ -1,5 +1,6 @@
+ from contextlib import contextmanager, nullcontext
+ from hashlib import file_digest, sha256
++from lzma import LZMAError
+ from os import fsync, replace, unlink
+ from os.path import basename, exists, join
+ from shutil import disk_usage
+@@ -8,7 +9,7 @@ from tempfile import NamedTemporaryFile
+ from time import monotonic
+ from urllib.parse import urlsplit
+ from urllib.request import urlopen
+-from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
++from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_LZMA, ZIP_STORED, ZipFile
+ from zlib import error as ZlibError
+ 
+ 
+@@ -51,7 +52,7 @@ def zippedImage(source):
+ 		if len(files) != 1:
+ 			raise ValueError("Choose a ZIP containing one GTX IMG.")
+ 		entry = files[0]
+-		if entry.filename != basename(entry.filename) or not entry.filename.lower().endswith(".img") or entry.flag_bits & 1 or entry.compress_type not in (ZIP_DEFLATED, ZIP_STORED):
++		if entry.filename != basename(entry.filename) or not entry.filename.lower().endswith(".img") or entry.flag_bits & 1 or entry.compress_type not in (ZIP_DEFLATED, ZIP_LZMA, ZIP_STORED):
+ 			raise ValueError("Choose a ZIP containing the matching GTX IMG.")
+ 		with archive.open(entry) as image:
+ 			yield image, entry.file_size
+@@ -108,7 +109,7 @@ def openInstallSource(path, expectedSize):
+ 					if internalSize != expectedSize:
+ 						raise ValueError("Choose the matching GTX internal image.")
+ 					yield internal
+-		except (BadZipFile, ZlibError, EOFError) as error:
++		except (BadZipFile, LZMAError, ZlibError, EOFError) as error:
+ 			raise ValueError("The image ZIP is damaged or incomplete.") from error
+ 
+ 

@@ -20,7 +20,7 @@ protected:
 			if (sizeof(void*) > 4)
 				sprintf(m_ptrStr, "%llx", (unsigned long long)ptr);
 			else
-				sprintf(m_ptrStr, "%lx", (unsigned long)(uintptr_t)ptr);
+				sprintf(m_ptrStr, "%lx", (unsigned long)ptr);
 		}
 		else
 			strcpy(m_ptrStr, "NIL");

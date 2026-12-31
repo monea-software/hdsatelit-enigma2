@@ -18,23 +18,6 @@ def pePC():
 		or os.path.exists(MARCAJ_OS))
 
 
-def versiunePC(cale="/etc/image-version"):
-	"""LNX3112A: the number of HD Satelit Linux and HD Satelit OS between two versions of the receivers ("0.8.2.3"), from imageversion=; "" on a receiver and for a number of
-	three parts. The row version= (0082...) has no place for the fourth: with it the program called itself 0.8.2 on the screen, on the web page and in reports.
-	Only for showing: "Check for updates" goes by the packages, not by this number."""
-	if not pePC():
-		return ""
-	try:
-		with open(cale, "r", encoding="utf-8", errors="replace") as f:
-			for rand in f:
-				if rand.startswith("imageversion="):
-					v = rand.split("=", 1)[1].strip()
-					return v if v.count(".") > 2 and v.replace(".", "").isdigit() else ""
-	except OSError:
-		pass
-	return ""
-
-
 def caleProgram():
 	program = os.environ.get("HDS_PROGRAM", "")
 	if program and program not in ("windows", "linux") and (os.path.isabs(program) or ntpath.isabs(program)):

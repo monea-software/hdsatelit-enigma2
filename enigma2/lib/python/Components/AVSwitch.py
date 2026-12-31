@@ -534,12 +534,7 @@ def InitAVSwitch():
 	SystemInfo["CanChangeOsdAlpha"] = can_osd_alpha
 
 	def setAlpha(config):
-		# LNX3112A: readable and not writable on a computer with a kernel module that makes /proc/stb: the refusal stopped the program at start
-		try:
-			with open("/proc/stb/video/alpha", "w") as f:
-				f.write(str(config.value))
-		except OSError as e:
-			print("[AVSwitch] alpha: %s" % e)
+		open("/proc/stb/video/alpha", "w").write(str(config.value))
 
 	if can_osd_alpha:
 		config.av.osd_alpha = ConfigSlider(default=255, limits=(0,255))

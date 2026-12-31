@@ -34,7 +34,7 @@ namespace hdsentrari
 		case B_Y: return KEY_INFO;
 		case B_BACK: return KEY_EPG;
 		case B_GUIDE: return KEY_HOME;
-		case B_START: return KEY_MENU;   /* WIN1112G: Start = Meniu (ca in comentariul din sdl.cpp si cererea lui Eduard), nu Play/Pauza */
+		case B_START: return KEY_PLAYPAUSE;
 		case B_STICK_ST: return KEY_RED;
 		case B_STICK_DR: return KEY_GREEN;
 		case B_UMAR_ST: return KEY_CHANNELDOWN;

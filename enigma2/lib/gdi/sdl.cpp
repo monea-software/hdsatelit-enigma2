@@ -3,7 +3,6 @@
  * Rewritten for SDL2.
  */
 #include <lib/gdi/sdl.h>
-#include <lib/gdi/hdsrectvideo.h>
 #include <lib/actions/action.h>
 #include <lib/base/init.h>
 #include <lib/base/init_num.h>
@@ -11,20 +10,23 @@
 #include <lib/driver/input_fake.h>
 #include <lib/driver/rcsdl.h>
 #include <lib/driver/hdsentrari.h>
+#include <lib/gdi/fb.h>
+#include <lib/gdi/hdsdrm.h>
 
 #include <SDL.h>
-#include <png.h>
 #include <fcntl.h>
 #include <unistd.h>
-#include <atomic>
-#include <cstring>
-#include <string>
-#include <vector>
-#include <cctype>
+#include <algorithm>
+#include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <cstdio>
 #include <sys/mman.h>
-#include <lib/gdi/hdsfereastrapc.h>
+#ifdef __linux__
+#include <sys/ioctl.h>
+#include <linux/fb.h>
+#include <linux/kd.h>
+#endif
 
 /*
  * Mouse in emulator: right click = EXIT (Back, the most used key), middle click (wheel)
@@ -79,8 +81,6 @@ static void sdlControlerEvent(const SDL_Event &event)
 		break;
 	}
 	case SDL_CONTROLLERBUTTONDOWN:
-		if (getenv("HDS_PROBA_CONTROLER"))
-			eWarning("[gSDLDC] controler: buton SDL %d -> tasta %d", event.cbutton.button, butonTasta(event.cbutton.button));
 		sdlRcKeyFlag(butonTasta(event.cbutton.button), eRCKey::flagMake);
 		break;
 	case SDL_CONTROLLERBUTTONUP:
@@ -97,60 +97,9 @@ static void sdlControlerEvent(const SDL_Event &event)
 	}
 }
 
-#ifdef _WIN32
-/* WIN1112G: proba controlerelor fara aparat: HDS_PROBA_CONTROLER="sus,jos,a,b,start,..." ataseaza un controler VIRTUAL SDL (tip game controller, harta
- * standard) si "apasa" pe rand butoanele (150 ms jos, 700 ms pauza), dupa 1 s. Fiecare apasare ajunge pe acelasi drum ca un controler real
- * (SDL_CONTROLLERBUTTONDOWN -> sdlControlerEvent -> tasta telecomenzii); jurnalul spune butonul si tasta. Fara variabila nu se intampla nimic. */
-static int sdlProbaControler(void *arg)
-{
-	char *lista = (char *)arg;
-	SDL_VirtualJoystickDesc d;
-	SDL_zero(d);
-	d.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
-	d.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
-	d.naxes = 6;
-	d.nbuttons = 15;
-	d.button_mask = (1u << 15) - 1;
-	d.axis_mask = 0x3F;
-	d.name = "HD Satelit proba controler";
-	int idx = SDL_JoystickAttachVirtualEx(&d);
-	SDL_Joystick *joy = idx >= 0 ? SDL_JoystickOpen(idx) : nullptr;
-	eWarning("[gSDLDC] proba controler: virtual idx=%d joy=%p", idx, (void *)joy);
-	if (!joy)
-		return 1;
-	static const struct { const char *nume; int buton; } harta[] = {
-		{"a", SDL_CONTROLLER_BUTTON_A}, {"b", SDL_CONTROLLER_BUTTON_B}, {"x", SDL_CONTROLLER_BUTTON_X}, {"y", SDL_CONTROLLER_BUTTON_Y},
-		{"back", SDL_CONTROLLER_BUTTON_BACK}, {"guide", SDL_CONTROLLER_BUTTON_GUIDE}, {"start", SDL_CONTROLLER_BUTTON_START},
-		{"lb", SDL_CONTROLLER_BUTTON_LEFTSHOULDER}, {"rb", SDL_CONTROLLER_BUTTON_RIGHTSHOULDER},
-		{"sus", SDL_CONTROLLER_BUTTON_DPAD_UP}, {"jos", SDL_CONTROLLER_BUTTON_DPAD_DOWN},
-		{"stanga", SDL_CONTROLLER_BUTTON_DPAD_LEFT}, {"dreapta", SDL_CONTROLLER_BUTTON_DPAD_RIGHT},
-	};
-	SDL_Delay(1000);
-	for (char *tok = strtok(lista, ","); tok; tok = strtok(nullptr, ",")) {
-		if (!strncmp(tok, "pauza", 5)) { SDL_Delay(atoi(tok + 5)); continue; }
-		for (size_t i = 0; i < sizeof(harta) / sizeof(harta[0]); ++i)
-			if (!strcmp(tok, harta[i].nume)) {
-				eWarning("[gSDLDC] proba controler: apas %s (buton SDL %d)", tok, harta[i].buton);
-				SDL_JoystickSetVirtualButton(joy, harta[i].buton, 1);
-				SDL_Delay(150);
-				SDL_JoystickSetVirtualButton(joy, harta[i].buton, 0);
-				SDL_Delay(700);
-				break;
-			}
-	}
-	eWarning("[gSDLDC] proba controler: gata");
-	return 0;
-}
-#endif
-
 static void sdlWriteFifo(const char *linie)
 {
-#ifdef _WIN32
-	/* HD Satelit Windows: fisier obisnuit citit de pluginul EmulatorMouse (nu exista FIFO) */
-	int fd = open("/tmp/e2mouse", O_WRONLY | O_APPEND | O_BINARY);
-#else
 	int fd = open("/tmp/e2mouse", O_WRONLY | O_NONBLOCK);
-#endif
 	if (fd >= 0) {
 		if (write(fd, linie, strlen(linie)) < 0)
 			eDebug("[gSDLDC] mouse write failed");
@@ -174,22 +123,16 @@ static void sdlMouseEvent(const SDL_Event &event)
 			y = -y;
 		/* PCX1112A: with Ctrl held, the wheel controls volume (on the image, when there is nothing to scroll, also with Ctrl) */
 		if (SDL_GetModState() & KMOD_CTRL) {
-#ifdef _WIN32
-			char linie[64];
-			snprintf(linie, sizeof(linie), "mousekey %d\n", y > 0 ? KEY_VOLUMEUP : KEY_VOLUMEDOWN);
-			if (y) sdlWriteFifo(linie);
-#else
-			if (y) sdlSendRcKey(y > 0 ? KEY_VOLUMEUP : KEY_VOLUMEDOWN);
-#endif
+			if (y > 0)
+				sdlSendRcKey(KEY_VOLUMEUP);
+			else if (y < 0)
+				sdlSendRcKey(KEY_VOLUMEDOWN);
 			return;
 		}
-#ifdef _WIN32
-		char linie[64];
-		snprintf(linie, sizeof(linie), "wheel %d %d %d\n", event.wheel.mouseX, event.wheel.mouseY, -y);
-		if (y) sdlWriteFifo(linie);
-#else
-		if (y) sdlSendRcKey(y > 0 ? KEY_UP : KEY_DOWN);
-#endif
+		if (y > 0)
+			sdlSendRcKey(KEY_UP);
+		else if (y < 0)
+			sdlSendRcKey(KEY_DOWN);
 		return;
 	}
 	if (event.type == SDL_MOUSEMOTION) {
@@ -213,26 +156,10 @@ static void sdlMouseEvent(const SDL_Event &event)
 	}
 	switch (event.button.button) {
 	case SDL_BUTTON_RIGHT:
-#ifdef _WIN32
-		{
-			char linie[64];
-			snprintf(linie, sizeof(linie), "dreapta %d %d\n", event.button.x, event.button.y);
-			sdlWriteFifo(linie);
-		}
-#else
 		sdlSendRcKey(KEY_EXIT);
-#endif
 		break;
 	case SDL_BUTTON_MIDDLE:
-#ifdef _WIN32
-		{
-			char linie[64];
-			snprintf(linie, sizeof(linie), "mijloc %d %d\n", event.button.x, event.button.y);
-			sdlWriteFifo(linie);
-		}
-#else
 		sdlSendRcKey(KEY_MENU);
-#endif
 		break;
 	case SDL_BUTTON_LEFT: {
 		s_mouseLeftDown = true;
@@ -299,43 +226,480 @@ static void sdlOsdShm(SDL_Surface *osd)
 	memcpy(mem + 16, &seq, 4);
 }
 
-static void splashPorneste(SDL_Renderer *r);
-static bool hdsArePozaPornire();
-static void hdsMarimeTemaPc(int &w, int &h);
-static void splashOpreste(SDL_Renderer *r = nullptr, int lw = 720, int lh = 576);
-static bool s_splashOn = false;
+/*
+ * RBX2212A: the direct screen (HDS_ECRAN_FB=/dev/fb0, set by enigma2.sh on boxes without a graphics layer of their own: HK1 RBOX R1).
+ * SDL2 has there only its DirectFB driver: every flip went through a software blend of the whole 1080p frame (the drawing thread was
+ * always busy, the requests piled up in the queue, the menu answered late and closing took half a minute), and DirectFB brought its own
+ * arrow, its own signal thread (a crash at every stop) and its own reading of the input devices. Here the menu is written straight to
+ * the frame buffer, only the lines that changed; the video frame, when there is one, is still put under it by the SDL software renderer,
+ * in memory. Where the chip gives more pages (lib/gdi/hdsdrm.h) the changed pieces go to a hidden page and the whole change is seen at once.
+ * No window and no SDL video driver. Until the first screen of this process (/var/run/hds-primul-ecran) the start picture
+ * (HDS_FUNDAL_PORNIRE, 1920x1080 BGRX) lies under the menu, as backdrop.mvi does on the receivers with a video layer.
+ */
+extern int (*hdsSpinnerPasUs)();      /* lib/gdi/grc.cpp */
+extern int hdsSpinnerAsteptareMs;
+
+namespace {
+struct EcranDirect
+{
+	uint8_t *mem = nullptr;
+	size_t lungime = 0;
+	int w = 0, h = 0, pas = 0;
+	std::vector<uint32_t> vazut;    /* the last menu frame written (ARGB) */
+	std::vector<uint32_t> fundal;   /* the start picture, empty when there is none (any more) */
+	SDL_Surface *umbra = nullptr;   /* menu over video, in memory */
+	int intregi = 0;                /* how many of the next frames are written whole */
+
+	/* the pages: 1 and 2, of our own, are shown by turns while something moves; 0, the memory on the screen of /dev/fb0, when nothing does.
+	   `mem` is not that memory, only the copy that the kernel carries to it later: written together with page 0, for the programs that read
+	   it (the screenshot) or draw in it (the browser of the HbbTV pages). For each page the piece of every line that it does not have yet.
+	   `lacat`: the frame is taken by the thread that draws and written by the output thread, `pagina` is changed only by the second one. */
+	static const int PAGINI = eHdsDrm::PAGINI;
+	uint8_t *pag[PAGINI] = {};
+	int pas_pag[PAGINI] = {}, pagina = 0;
+	bool multe = false, intreg = false;
+	const uint8_t *gata = nullptr;  /* a picture made whole somewhere else (video under the menu, another program), instead of the menu frame */
+	int pas_gata = 0;
+	/* another program has the screen (fbClass::lock): the interface shows nothing; what that program draws in /dev/fb0 is looked at some 30
+	   times a second and shown whole, as the menu is, instead of being carried to the screen by the kernel, line after line */
+	std::atomic<bool> cedat{ false };
+	std::vector<uint32_t> al_lui;
+	unsigned trecere = 0;
+	bool rotita = true;             /* only the wheel has turned since the last output */
+	std::mutex lacat;
+	double luat = 0;
+	unsigned cadru = 0;
+	unsigned cereri = 0;            /* the windows for the small picture asked for before the last frame was taken */
+	struct Bucata { int x0, x1; };
+	std::vector<Bucata> lipsa[PAGINI];
+	std::chrono::steady_clock::time_point inceput;   /* of the last frame taken (HDS_ECRAN_MASOARA=1: times and checks in the log) */
+
+	bool activ() const { return mem != nullptr; }
+	/* how long the output thread waits for something to do, ms; 0 = as long as it takes. Page 0 has to come back when nothing moves. */
+	int asteapta() const { return cedat ? 30 : pagina ? 200 : 0; }
+
+	bool deschide()
+	{
+#ifdef __linux__
+		const char *cale = getenv("HDS_ECRAN_FB");
+		if (!cale || !*cale)
+			return false;
+		int fd = open(cale, O_RDWR | O_CLOEXEC);
+		if (fd < 0) {
+			eWarning("[gSDLDC] %s: %m", cale);
+			return false;
+		}
+		struct fb_var_screeninfo v;
+		struct fb_fix_screeninfo f;
+		size_t total = 0;
+		if (!ioctl(fd, FBIOGET_VSCREENINFO, &v) && !ioctl(fd, FBIOGET_FSCREENINFO, &f)) {
+			if (v.bits_per_pixel == 32 && v.red.offset == 16 && v.green.offset == 8 && v.blue.offset == 0) {
+				w = v.xres;
+				h = v.yres;
+				pas = f.line_length;
+				total = (size_t)pas * h;
+			}
+		} else {
+			/* tests on a PC: a plain file, with its size in HDS_ECRAN_FB_MOD (1920x1080) */
+			const char *mod = getenv("HDS_ECRAN_FB_MOD");
+			if (mod && sscanf(mod, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) {
+				pas = w * 4;
+				total = (size_t)pas * h;
+				if (ftruncate(fd, total))
+					total = 0;
+			}
+		}
+		if (total) {
+			void *m = mmap(NULL, total, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+			if (m != MAP_FAILED) {
+				mem = (uint8_t *)m;
+				lungime = total;
+			}
+		}
+		close(fd);
+		if (!mem) {
+			eWarning("[gSDLDC] %s: not a 32 bit BGRX screen, SDL window instead", cale);
+			return false;
+		}
+		/* the text console must not draw its cursor or a kernel message over the menu; it stays so after the exit, with the last picture */
+		int tty = open("/dev/tty0", O_RDWR | O_CLOEXEC | O_NOCTTY);
+		if (tty >= 0) {
+			ioctl(tty, KDSETMODE, KD_GRAPHICS);
+			close(tty);
+		}
+		incarcaFundalul();
+		/* the same memory, put above a layer for the picture of the channel (lib/gdi/hdsdrm.h); HDS_ECRAN_DRM=0 leaves it out */
+		const char *strat = getenv("HDS_ECRAN_DRM");
+		if (!strat || *strat != '0')
+			multe = eHdsDrm::ecran().deschide(w, h, pas) && eHdsDrm::ecran().pagini(pag, pas_pag);
+		if (multe) {
+			/* our pages are written whole the first time, page 0 shows the start picture until the first menu */
+			for (int p = 0; p < PAGINI; ++p)
+				lipsa[p].assign(h, p ? Bucata{ 0, w } : Bucata{ w, 0 });
+			hdsSpinnerPasUs = [] { return eHdsDrm::ecran().panaLaStingere(); };
+			if (!fundal.empty())
+				hdsSpinnerAsteptareMs = 300; /* nothing else moves on the start picture */
+		}
+		eDebug("[gSDLDC] direct screen %s %dx%d%s", cale, w, h, fundal.empty() ? "" : ", start picture");
+		return true;
+#else
+		return false;
+#endif
+	}
+
+	void incarcaFundalul()
+	{
+		const char *cale = getenv("HDS_FUNDAL_PORNIRE");
+		if (!cale || !*cale || w != 1920 || h != 1080)
+			return;
+		FILE *f = fopen(cale, "rb");
+		if (!f)
+			return;
+		fundal.resize((size_t)w * h);
+		if (fread(fundal.data(), 4, fundal.size(), f) != fundal.size())
+			fundal.clear();
+		fclose(f);
+	}
+
+	/* the sign written by HdsBaraPornire.inainteaPrimuluiEcran with the pid of this process */
+	void vedePrimulEcran()
+	{
+		if (fundal.empty())
+			return;
+		FILE *f = fopen("/var/run/hds-primul-ecran", "r");
+		if (!f)
+			return;
+		int pid = 0;
+		bool al_nostru = fscanf(f, "%d", &pid) == 1 && pid == (int)getpid();
+		fclose(f);
+		if (al_nostru) {
+			std::lock_guard<std::mutex> l(lacat);
+			std::vector<uint32_t>().swap(fundal);
+			hdsSpinnerAsteptareMs = 2000;
+			intregi = 5; /* the start-up helpers clear the screen at about the same time */
+		}
+	}
+
+	/* n menu pixels (ARGB, not premultiplied) over black or over the start picture; the top byte is the transparency over the picture of the
+	   channel (premultiplied), read only when the frame buffer is a layer above it */
+#if defined(__GNUC__) && !defined(__clang__)
+	__attribute__((optimize("O3"))) /* several points at a time: a whole screen is two million of them */
+#endif
+	static void rand(uint32_t *__restrict d, const uint32_t *__restrict s, const uint32_t *__restrict sub, int n)
+	{
+		if (!sub) {
+			for (int i = 0; i < n; ++i) {
+				uint32_t p = s[i], a = p >> 24;
+				uint32_t t = p & 0xff000000;
+				a += a >> 7;
+				d[i] = t | (((p & 0xff00ff) * a >> 8) & 0xff00ff) | (((p & 0x00ff00) * a >> 8) & 0x00ff00);
+			}
+			return;
+		}
+		for (int i = 0; i < n; ++i) {
+			uint32_t p = s[i], b = sub[i], a = p >> 24;
+			a += a >> 7;
+			uint32_t c = 256 - a;
+			d[i] = 0xff000000 | (((p & 0xff00ff) * a + (b & 0xff00ff) * c) >> 8 & 0xff00ff) | (((p & 0x00ff00) * a + (b & 0x00ff00) * c) >> 8 & 0x00ff00);
+		}
+	}
+
+	/* The menu, at the size of the screen: what differs from the last frame, in pieces of 64 pixels. With two pages it is only taken here, by the
+	   thread that draws, when a drawing is finished (gOpcode::flush): read while the next one was clearing its place, a menu was seen to
+	   vanish for a moment. */
+	void scrieMeniul(const uint8_t *pixeli, int pas_meniu, int y0 = 0, int y1 = 1 << 30, bool doar_rotita = false)
+	{
+		std::lock_guard<std::mutex> l(lacat);
+		inceput = std::chrono::steady_clock::now();
+		cereri = eHdsDrm::ecran().cereri();
+		bool tot = intregi > 0 || vazut.size() != (size_t)w * h;
+		if (tot)
+			vazut.resize((size_t)w * h);
+		if (intregi > 0)
+			--intregi;
+		rotita &= doar_rotita && !tot;
+		if (tot) {
+			y0 = 0;
+			y1 = h;
+		}
+		for (int y = std::max(y0, 0); y < std::min(y1, h); ++y) {
+			const uint32_t *s = (const uint32_t *)(pixeli + (size_t)y * pas_meniu);
+			uint32_t *u = vazut.data() + (size_t)y * w;
+			int x0 = 0, x1 = w;
+			if (!tot) {
+				if (!memcmp(s, u, (size_t)w * 4))
+					continue;
+				while (x0 + 64 < w && !memcmp(s + x0, u + x0, 64 * 4))
+					x0 += 64;
+				while (x1 - 64 > x0 && !memcmp(s + x1 - 64, u + x1 - 64, 64 * 4))
+					x1 -= 64;
+			}
+			memcpy(u + x0, s + x0, (size_t)(x1 - x0) * 4);
+			if (multe)
+				lipseste(y, x0, x1);
+			else
+				rand((uint32_t *)(mem + (size_t)y * pas) + x0, u + x0, fundal.empty() ? NULL : fundal.data() + (size_t)y * w + x0, x1 - x0);
+		}
+		intreg |= tot;
+		++cadru;
+		luat = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - inceput).count();
+	}
+
+	/* how many lines of the menu are not as they were taken (tests) */
+	int uitate(const uint8_t *pixeli, int pas_meniu)
+	{
+		std::lock_guard<std::mutex> l(lacat);
+		int n = 0;
+		for (int y = 0; y < h && vazut.size() == (size_t)w * h; ++y)
+			n += memcmp(pixeli + (size_t)y * pas_meniu, vazut.data() + (size_t)y * w, (size_t)w * 4) != 0;
+		return n;
+	}
+
+	void lipseste(int y, int x0, int x1)
+	{
+		for (int p = 0; p < PAGINI; ++p) {
+			lipsa[p][y].x0 = std::min(lipsa[p][y].x0, x0);
+			lipsa[p][y].x1 = std::max(lipsa[p][y].x1, x1);
+		}
+	}
+
+	/* n points of the screen as they have to be, from the last frame taken */
+	void puncte(uint32_t *d, int y, int x, int n) const
+	{
+		if (gata)
+			memcpy(d, gata + (size_t)y * pas_gata + x * 4, (size_t)n * 4);
+		else
+			rand(d, vazut.data() + (size_t)y * w + x, fundal.empty() ? NULL : fundal.data() + (size_t)y * w + x, n);
+	}
+
+	/* what a page does not have yet is written into it */
+	bool umplePagina(int p)
+	{
+		bool ceva = false;
+		for (int y = 0; y < h; ++y) {
+			const Bucata b = lipsa[p][y];
+			if (b.x1 <= b.x0)
+				continue;
+			puncte((uint32_t *)((p ? pag[p] : mem) + (size_t)y * (p ? pas_pag[p] : pas)) + b.x0, y, b.x0, b.x1 - b.x0);
+			ceva = true;
+		}
+		for (int y = 0; y < h; ++y) { /* page 0: the copy first and whole, then the memory on the screen, so the kernel can only carry the same thing */
+			Bucata &b = lipsa[p][y];
+			if (!p && b.x1 > b.x0)
+				memcpy((uint32_t *)(pag[0] + (size_t)y * pas_pag[0]) + b.x0, (uint32_t *)(mem + (size_t)y * pas) + b.x0, (size_t)(b.x1 - b.x0) * 4);
+			b = Bucata{ w, 0 };
+		}
+		/* tests: the number of the frame in the last point of the page, so a witness outside can tell that no old page ever comes back */
+		static const bool masoara = getenv("HDS_ECRAN_MASOARA") != nullptr;
+		if (masoara)
+			*((volatile uint32_t *)(pag[p] + (size_t)(h - 1) * pas_pag[p]) + w - 1) = 0xff000000 | (cadru & 0xffffff);
+		return ceva;
+	}
+
+	/* tests: how many of some two thousand points of a page are not what they have to be; `pline` = how many are not transparent */
+	int gresite(int p, int &pline) const
+	{
+		int n = 0;
+		for (int y = h / 72; y < h; y += h / 36) {
+			const uint32_t *f = (const uint32_t *)(pag[p] + (size_t)y * pas_pag[p]);
+			for (int x = w / 128; x < w; x += w / 64) {
+				uint32_t v = f[x], c;
+				pline += v >> 24 != 0;
+				puncte(&c, y, x, 1);
+				n += v != c && (x < lipsa[p][y].x0 || x >= lipsa[p][y].x1);
+			}
+		}
+		return n;
+	}
+
+	/* shows the last frame taken; called by the output thread */
+	void arata()
+	{
+		if (cedat && !gata)
+			return;
+		int noua;
+		unsigned cer;
+		double scris;
+		bool tot;
+		{
+			/* until the first menu, and for the wheel, small pieces: written in the page on the screen, right after a vertical blanking, before
+			   the screen gets to them */
+			std::unique_lock<std::mutex> l(lacat);
+			if (!vazut.empty() && !gata && (rotita || (!pagina && !fundal.empty()))) {
+				l.unlock();
+				eHdsDrm::ecran().asteaptaStingerea();
+				l.lock();
+				if (rotita || !fundal.empty()) {
+					rotita = true;
+					intreg = false;
+					umplePagina(pagina);
+					return;
+				}
+			}
+			rotita = true;
+		}
+		{
+			std::lock_guard<std::mutex> l(lacat);
+			tot = intreg;
+			intreg = false;
+			if (vazut.empty() && !gata)
+				return;
+			auto t = std::chrono::steady_clock::now();
+			noua = pagina == 1 ? 2 : 1;
+			cer = cereri;
+			if (!umplePagina(noua))
+				return;
+			scris = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+		}
+		schimba(noua, cer, tot ? "whole" : "", scris);
+	}
+
+	/* nothing has moved for a while: page 0, the one of /dev/fb0, is shown again, with the same picture */
+	void repaus()
+	{
+		if (cedat) {
+			oglindeste();
+			return;
+		}
+		if (!pagina)
+			return;
+		unsigned cer;
+		{
+			std::lock_guard<std::mutex> l(lacat);
+			umplePagina(0);
+			cer = cereri;
+		}
+		schimba(0, cer, "rest", 0);
+	}
+
+	void schimba(int noua, unsigned cer, const char *fel, double scris)
+	{
+		static const bool masoara = getenv("HDS_ECRAN_MASOARA") != nullptr;
+		int rele = 0, pline = 0;
+		double de_la = 0;
+		if (masoara) {
+			std::lock_guard<std::mutex> l(lacat);
+			rele = gresite(noua, pline);
+			de_la = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - inceput).count();
+		}
+		auto t = std::chrono::steady_clock::now();
+		if (eHdsDrm::ecran().arataPagina(noua, cer))
+			pagina = noua;
+		else {
+			/* the change of page was refused: written where it is seen */
+			std::lock_guard<std::mutex> l(lacat);
+			umplePagina(pagina);
+		}
+		if (masoara)
+			eDebug("[gSDLDC] page %d %s: taken in %.1f, written in %.1f, %.1f ms from taking to the change, change %.1f ms; filled %d, wrong %d", noua, fel,
+				luat, scris, de_la, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(), pline, rele);
+	}
+
+	/* fbClass::lock and unlock, in the thread that asked */
+	void preda(bool da)
+	{
+		std::lock_guard<std::mutex> l(lacat);
+		if (da) {
+			umplePagina(0); /* the program finds in /dev/fb0 what is on the screen */
+			std::vector<uint32_t>().swap(al_lui);
+			trecere = 0;
+			fbClass::cadreStrain = 0;
+			cedat = true;
+			return;
+		}
+		cedat = false;
+		if (intregi < 2)
+			intregi = 2; /* whatever it left behind is written over */
+	}
+
+	/* the program that has the screen: every eighth line of what it drew, others each time; when one has changed, all of them */
+	void oglindeste()
+	{
+		bool primul = al_lui.empty(), schimbat = primul;
+		if (primul)
+			al_lui.resize((size_t)w * h);
+		const uint32_t *lui = (const uint32_t *)mem;
+		for (int y = trecere++ & 7; y < h && !schimbat; y += 8)
+			schimbat = memcmp((const uint8_t *)lui + (size_t)y * pas, al_lui.data() + (size_t)y * w, (size_t)w * 4) != 0;
+		if (!schimbat)
+			return;
+		if (!primul)
+			++fbClass::cadreStrain;
+		{
+			std::lock_guard<std::mutex> l(lacat);
+			if (!cedat)
+				return;
+			for (int y = 0; y < h; ++y) {
+				const uint32_t *s = (const uint32_t *)(mem + (size_t)y * pas);
+				uint32_t *u = al_lui.data() + (size_t)y * w;
+				if (!primul && !memcmp(s, u, (size_t)w * 4))
+					continue;
+				memcpy(u, s, (size_t)w * 4);
+				lipseste(y, 0, w);
+			}
+			inceput = std::chrono::steady_clock::now();
+			gata = (const uint8_t *)al_lui.data();
+			pas_gata = w * 4;
+			++cadru;
+			rotita = false;
+		}
+		arata();
+		std::lock_guard<std::mutex> l(lacat);
+		gata = nullptr;
+	}
+
+	/* a whole frame composed in memory (video under the menu, or a menu of another size) */
+	void scrieUmbra()
+	{
+		if (multe) {
+			{
+				std::lock_guard<std::mutex> l(lacat);
+				intreg = true;
+				gata = (const uint8_t *)umbra->pixels;
+				pas_gata = umbra->pitch;
+				for (int y = 0; y < h; ++y)
+					lipseste(y, 0, w);
+			}
+			arata();
+			std::lock_guard<std::mutex> l(lacat);
+			for (int p = 0; p < PAGINI; ++p)
+				umplePagina(p);
+			gata = nullptr;
+			if (!intregi)
+				intregi = 1;
+			return;
+		}
+		for (int y = 0; y < h; ++y)
+			memcpy(mem + (size_t)y * pas, (const uint8_t *)umbra->pixels + (size_t)y * umbra->pitch, (size_t)w * 4);
+		if (!intregi)
+			intregi = 1; /* the next frame without video is written whole */
+	}
+};
+static EcranDirect s_direct;
+}
+
 gSDLDC *gSDLDC::s_instance = nullptr;
 
 gSDLDC::gSDLDC() : m_window(0), m_renderer(0), m_texture(0), m_screen(0), m_old_screen(0), m_texture_w(0), m_texture_h(0), m_pump(eApp, 1),
-	m_video_texture(0), m_video_w(0), m_video_h(0), m_video_new(false), m_flip_cerut(false)
+	m_video_texture(0), m_video_w(0), m_video_h(0), m_video_new(false), m_desenat_tot(true), m_doar_rotita(false), m_flip_cerut(false)
 {
 	s_instance = this;
-	hdsfereastra::incarca();
-#ifdef _WIN32
-	/* Windows: DPI per monitor (v2), ca sistemul sa nu mareasca fereastra incetosat pe monitoarele 4K / cu scalare */
-	SDL_SetHint("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
-	/* WIN1112G: primul clic pe o fereastra neactiva actioneaza imediat (altfel SDL il inghite si omul trebuie sa dea clic de doua ori) */
-	SDL_SetHint("SDL_MOUSE_FOCUS_CLICKTHROUGH", "1");
-#ifdef _WIN32
-	// Alt+F4 revine in interfata; numai butonul ferestrei cere iesirea din program.
-	SDL_SetHint("SDL_WINDOWS_NO_CLOSE_ON_ALT_F4", "1");
-#endif
-#endif
-	if (SDL_Init(SDL_INIT_VIDEO) < 0) {
+	/* on the direct screen SDL has only its event queue: gamepads, keyboards and mice are read by the receiver code (rcinput, HdsControlere,
+	   HdsMouseUsb) */
+	bool direct = s_direct.deschide();
+	if (direct && s_direct.multe) {
+		int fd = open(getenv("HDS_ECRAN_FB"), O_RDWR | O_CLOEXEC);
+		new fbClass(fd, s_direct.w, s_direct.h, s_direct.pas);
+		fbClass::laPredare = laPredare;
+	}
+	if (SDL_Init(direct ? SDL_INIT_EVENTS : SDL_INIT_VIDEO) < 0) {
 		eWarning("Could not initialize SDL: %s", SDL_GetError());
 		return;
 	}
 
 	/* PCX1112A: controllers (SDL GameController); lack of subsystem stops nothing */
-	if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) < 0)
+	if (!direct && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) < 0)
 		eWarning("[gSDLDC] fara controlere: %s", SDL_GetError());
-#ifdef _WIN32
-	if (const char *pc = getenv("HDS_PROBA_CONTROLER")) {
-		SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");   /* proba fara fereastra activa */
-		SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
-		SDL_CreateThread(sdlProbaControler, "hds-proba-controler", strdup(pc));
-	}
-#endif
 	CONNECT(m_pump.recv_msg, gSDLDC::pumpEvent);
 
 	m_surface.type = 0;
@@ -343,7 +707,10 @@ gSDLDC::gSDLDC() : m_window(0), m_renderer(0), m_texture(0), m_screen(0), m_old_
 	m_surface.clut.data = new gRGB[m_surface.clut.colors]; /* gRGB() zeroes every entry */
 
 	/* the drawing surface exists before anything can draw: created here, not in the SDL thread */
-	setResolution(720, 576);
+	if (direct)
+		setResolution(s_direct.w, s_direct.h); /* and stays so (main/enigma.cpp): nothing is stretched by the processor before the skin is read */
+	else
+		setResolution(720, 576);
 
 	m_pixmap = new gPixmap(&m_surface);
 
@@ -355,18 +722,6 @@ gSDLDC::~gSDLDC()
 	s_instance = nullptr;
 	pushEvent(EV_QUIT);
 	kill();
-#ifdef __linux__
-	// The hdspc DirectFB backend crashes when SDL destroys the renderer
-	// at final shutdown. The display thread has already stopped. Release
-	// our window hooks and let process exit reclaim the backend resources.
-	// Keep normal cleanup for mode changes and for all other video drivers.
-	const char *driver = SDL_GetCurrentVideoDriver();
-	if (driver && !SDL_strcasecmp(driver, "directfb") && !access("/etc/hdsatelit-os", F_OK))
-	{
-		hdsfereastra::curata();
-		return;
-	}
-#endif
 	destroyVideo();
 	SDL_Quit();
 }
@@ -382,20 +737,6 @@ void gSDLDC::keyEvent(const SDL_Event &event)
 		driver->textInput(event.text.text);
 	else
 		driver->keyPressed(&event.key);
-}
-
-/*
- * Controlere (SDL GameController): crucea = sus/jos/stanga/dreapta, A = OK, B = Inapoi (EXIT), X = Meniu, Y = Info,
- * Start = Meniu, Back/Select = EPG, Guide = Meniu, umerii = canal +/- , maneta stanga = ca si crucea,
- * declansatoarele = volum +/-. Taste cu apasare si ridicare, ca la o telecomanda.
- */
-[[maybe_unused]] static void sdlRcKey(int code, bool jos) /* PLO1312A: dublura veche a lui sdlRcKeyFlag, fara apel */
-{
-	eRCInput *input = eRCInput::getInstance();
-	eRCDevice *device = input ? input->getDevice("SDL") : nullptr;
-	if (!device || input->islocked())
-		return;
-	input->keyPressed(eRCKey(device, code, jos ? eRCKey::flagMake : eRCKey::flagBreak));
 }
 
 void gSDLDC::pumpEvent(const SDL_Event &event)
@@ -444,12 +785,87 @@ void gSDLDC::exec(const gOpcode *o)
 {
 	switch (o->opcode) {
 	case gOpcode::flush:
-		pushEvent(EV_FLIP);
+		if (s_direct.multe) {
+			std::lock_guard<std::mutex> lock(m_lock);
+			if (m_screen && m_screen->w == s_direct.w && m_screen->h == s_direct.h) {
+				s_direct.vedePrimulEcran();
+				if (m_desenat_tot)
+					s_direct.scrieMeniul((const uint8_t *)m_screen->pixels, m_screen->pitch);
+				else if (!m_desenat.empty())
+					s_direct.scrieMeniul((const uint8_t *)m_screen->pixels, m_screen->pitch, m_desenat.top(), m_desenat.bottom(), m_doar_rotita);
+				static const char *masoara = getenv("HDS_ECRAN_MASOARA"); /* 2 = compares the whole screen each time: slow */
+				if (masoara && *masoara == '2' && s_direct.uitate((const uint8_t *)m_screen->pixels, m_screen->pitch))
+					eDebug("[gSDLDC] DRAWN OUTSIDE THE KNOWN PLACE: %d,%d %dx%d", m_desenat.left(), m_desenat.top(), m_desenat.width(), m_desenat.height());
+				m_desenat = eRect();
+				m_desenat_tot = false;
+				m_doar_rotita = true;
+			}
+		}
+		/* RBX2212A: one waiting flip shows everything drawn until it is taken (m_flip_cerut is cleared before the frame is read) */
+		if (!m_flip_cerut.exchange(true))
+			pushEvent(EV_FLIP);
 		break;
 	default:
 		gDC::exec(o);
+		if (s_direct.multe)
+			noteazaDesenul(o->opcode);
 		break;
 	}
+}
+
+/* only the lines drawn in are looked at when the frame is taken: a whole screen is eight million bytes to compare */
+void gSDLDC::noteazaDesenul(gOpcode::Opcode op)
+{
+	eRect r;
+	switch (op) {
+	case gOpcode::setFont:
+	case gOpcode::setBackgroundColor:
+	case gOpcode::setForegroundColor:
+	case gOpcode::setBackgroundColorRGB:
+	case gOpcode::setForegroundColorRGB:
+	case gOpcode::setOffset:
+	case gOpcode::setClip:
+	case gOpcode::addClip:
+	case gOpcode::popClip:
+	case gOpcode::waitVSync:
+	case gOpcode::flip:
+	case gOpcode::notify:
+		return;
+	case gOpcode::renderText:
+	case gOpcode::renderPara:
+	case gOpcode::fill:
+	case gOpcode::fillRegion:
+	case gOpcode::clear:
+	case gOpcode::blit:
+	case gOpcode::line:
+	case gOpcode::desenNetezit:
+		m_doar_rotita = false;
+		r = m_current_clip.extends;
+		break;
+	case gOpcode::enableSpinner:
+	case gOpcode::disableSpinner:
+	case gOpcode::incrementSpinner:
+		r = m_spinner_pos;
+		break;
+	default:
+		m_doar_rotita = false;
+		m_desenat_tot = true;
+		return;
+	}
+	if (!r.empty())
+		m_desenat = m_desenat.empty() ? r : m_desenat | r;
+}
+
+int gSDLDC::islocked()
+{
+	return s_direct.cedat;
+}
+
+void gSDLDC::laPredare(bool cedat)
+{
+	s_direct.preda(cedat);
+	if (s_instance)
+		s_instance->pushEvent(EV_PREDARE);
 }
 
 void gSDLDC::setResolution(int xres, int yres)
@@ -486,7 +902,6 @@ void gSDLDC::setResolution(int xres, int yres)
 
 void gSDLDC::destroyVideo()
 {
-	hdsfereastra::curata();
 	if (m_video_texture)
 		SDL_DestroyTexture(m_video_texture);
 	m_video_texture = 0;
@@ -500,6 +915,9 @@ void gSDLDC::destroyVideo()
 		SDL_FreeSurface(m_screen);
 	if (m_old_screen)
 		SDL_FreeSurface(m_old_screen);
+	if (s_direct.umbra)
+		SDL_FreeSurface(s_direct.umbra);
+	s_direct.umbra = 0;
 	m_texture = 0;
 	m_renderer = 0;
 	m_window = 0;
@@ -516,7 +934,8 @@ static void hdsPotrivesteFereastra(int xres, int yres, int &w, int &h, Uint32 &f
 	w = xres;
 	h = yres;
 	flags = 0;
-	if (hdsfereastra::intreg)
+	const char *intreg = getenv("HDS_ECRAN_INTREG");
+	if (intreg && *intreg == '1')
 	{
 		flags = SDL_WINDOW_FULLSCREEN_DESKTOP;
 		return;
@@ -541,159 +960,49 @@ static void hdsPotrivesteFereastra(int xres, int yres, int &w, int &h, Uint32 &f
 		w = (int)(xres * sc);
 		h = (int)(yres * sc);
 	}
-	w = w * hdsfereastra::scara / 100;
-	h = h * hdsfereastra::scara / 100;
-}
-
-/*
- * PUB2112A 23.12.2026: the renderer of the window is chosen here, never by SDL alone. Seen on a PC: the graphics card was full
- * (48 Windows Firewall prompts of another program kept their contexts on it), D3D11CreateDevice answered E_OUTOFMEMORY to every new
- * program, and SDL, left to choose, went on to OpenGL, where the NVIDIA driver crashes (nvoglv64.dll) instead of refusing: the program
- * did not start at all. So on Windows: Direct3D 11, Direct3D 9, then "software", which needs no card; OpenGL only when the user asks for it
- * with SDL_RENDER_DRIVER. On Linux SDL's own choice remains first ("" below), then "software".
- * The state goes to /tmp/hds-desenator ("incerc X", "merge X", "esec X", "interfata X"): from it the Windows launcher
- * (win/launcher/hdsatelit.c) knows which renderer took the program down, and starts it again without that one, HDS_DESENATOR_FARA
- * (names separated by spaces; "tot" = only software).
- */
-static std::string s_desenator;
-
-static void hdsDesenatorStare(const char *stare)
-{
-#ifdef _WIN32
-	if (FILE *f = fopen("/tmp/hds-desenator", "w")) {
-		fprintf(f, "%s %s\n", stare, s_desenator.c_str());
-		fclose(f);
-	}
-#endif
-	eDebug("[gSDLDC] desenator: %s %s", stare, s_desenator.c_str());
-}
-
-/* Without a window there is no program. On Windows eFatal writes its log and comes back (raise(SIGKILL) does nothing there): the program went on for
-   ever, unseen. Code 3 = start again; the launcher leaves out the renderer named in "esec". */
-static void hdsFaraFereastra()
-{
-#ifdef _WIN32
-	TerminateProcess(GetCurrentProcess(), 3);
-#endif
-}
-
-static bool hdsInLista(const char *lista, const std::string &nume)
-{
-	return lista && (" " + std::string(lista) + " ").find(" " + nume + " ") != std::string::npos;
-}
-
-static SDL_Renderer *hdsFaDesenator(SDL_Window *fereastra, int lw, int lh)
-{
-	std::vector<std::string> ordine;
-	const char *fara = getenv("HDS_DESENATOR_FARA");
-	const char *proba = getenv("HDS_PROBA_DESENATOR");   /* tests only: "cade:X" crashes, "nu:X" refuses, "textura:X" fails later */
-#ifdef _WIN32
-	if (const char *om = getenv("SDL_RENDER_DRIVER"))
-		if (*om) ordine.push_back(om);
-	ordine.push_back("direct3d11");
-	ordine.push_back("direct3d");
-#else
-#ifdef __linux__
-	// DirectFB accepts the IYUV texture but displays solid green on hdspc.
-	// Keep an explicit renderer override and all other video drivers intact.
-	const char *driver = SDL_GetCurrentVideoDriver();
-	if (driver && !SDL_strcasecmp(driver, "directfb") && !access("/etc/hdsatelit-os", F_OK))
-		SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
-#endif
-	ordine.push_back("");
-#endif
-	const bool numaiSoftware = hdsInLista(fara, "tot");
-	if (numaiSoftware)
-		ordine.clear();
-	ordine.push_back("software");
-	for (size_t i = 0; i < ordine.size(); i++) {
-		const std::string &nume = ordine[i];
-		if (nume != "software" && hdsInLista(fara, nume))
-			continue;
-		int index = -1;
-		for (int k = 0; !nume.empty() && k < SDL_GetNumRenderDrivers(); k++) {
-			SDL_RendererInfo info;
-			if (SDL_GetRenderDriverInfo(k, &info) == 0 && nume == info.name)
-				index = k;
-		}
-		if (index < 0 && !nume.empty()) {
-			eWarning("[gSDLDC] desenatorul %s nu exista aici", nume.c_str());
-			continue;
-		}
-		s_desenator = nume.empty() ? "implicit" : nume;
-		hdsDesenatorStare("incerc");
-		if (hdsInLista(proba, "cade:" + s_desenator))
-			*(volatile int *)0 = 1;
-		SDL_Renderer *r = hdsInLista(proba, "nu:" + s_desenator) ? nullptr : SDL_CreateRenderer(fereastra, index, 0);
-		/* a renderer that cannot hold the first texture is of no use either */
-		SDL_Texture *t = r ? SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, lw, lh) : nullptr;
-		if (t) {
-			SDL_RendererInfo info;
-			SDL_DestroyTexture(t);
-			if (SDL_GetRendererInfo(r, &info) == 0 && info.name)
-				s_desenator = info.name;
-			hdsDesenatorStare("merge");
-			return r;
-		}
-		eWarning("[gSDLDC] desenatorul %s nu porneste: %s", s_desenator.c_str(), SDL_GetError());
-		if (r)
-			SDL_DestroyRenderer(r);
-	}
-	return nullptr;
 }
 
 void gSDLDC::evSetVideoMode(int xres, int yres)
 {
 	std::lock_guard<std::mutex> lock(m_lock);
 
-	if (m_window && m_texture && m_texture_w == xres && m_texture_h == yres)
+	if ((m_window || s_direct.activ()) && m_texture && m_texture_w == xres && m_texture_h == yres)
 		return;
-	/* prima schimbare de marime dupa cea de pornire = interfata (skinul) s-a incarcat: ecranul de pornire se opreste */
-	{
-		static int primaL = 0;
-		if (!primaL)
-			primaL = xres;
-		else if (xres != primaL)
-			splashOpreste(m_renderer, m_texture_w ? m_texture_w : 720, m_texture_h ? m_texture_h : 576);
-	}
 
+	if (s_direct.activ()) {
+		if (!s_direct.umbra)
+			s_direct.umbra = SDL_CreateRGBSurfaceWithFormat(0, s_direct.w, s_direct.h, 32, SDL_PIXELFORMAT_RGB888);
+		if (!m_renderer && s_direct.umbra) {
+			SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+			m_renderer = SDL_CreateSoftwareRenderer(s_direct.umbra);
+		}
+		if (!m_renderer) {
+			eFatal("Could not create the drawing surface: %s", SDL_GetError());
+			return;
+		}
+	} else {
 	int fw, fh;
 	Uint32 fflags;
-	/* PCP1312A (Eduard 18:22): la pornire cadrul e 720x576 (4:3) pana se incarca tema; fereastra PC se face de la inceput
-	   16:9, la marimea pe care o va avea tema (autoPC: 1080p/2K/4K dupa ecran), ca poza de pornire sa umple o fereastra
-	   adevarata, nu una mica 4:3. Modul logic ramane xres x yres (splashOpreste se leaga de schimbarea lui). */
-	int cx = xres, cy = yres;
-	if (!m_window && hdsArePozaPornire())
-		hdsMarimeTemaPc(cx, cy);
-	hdsPotrivesteFereastra(cx, cy, fw, fh, fflags);
+	hdsPotrivesteFereastra(xres, yres, fw, fh, fflags);
 	if (m_window) {
 		SDL_SetWindowSize(m_window, fw, fh);
 		/* a resize keeps the old corner: center again, or a 1920x1080 skin starts at 600,252 */
-		if (!getenv("HDS_FEREASTRA_POZITIE"))
-			SDL_SetWindowPosition(m_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+		SDL_SetWindowPosition(m_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 	} else {
-		/* probe automate: HDS_FEREASTRA_POZITIE="x,y" tine fereastra in afara ecranului (ex. -30000,-30000), ca sa nu incurce omul */
-		int fx = SDL_WINDOWPOS_UNDEFINED, fy = SDL_WINDOWPOS_UNDEFINED;
-		if (const char *fp = getenv("HDS_FEREASTRA_POZITIE"))
-			sscanf(fp, "%d,%d", &fx, &fy);
-		m_window = SDL_CreateWindow("HD Satelit", fx, fy,
+		m_window = SDL_CreateWindow("HD Satelit", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
 			fw, fh, SDL_WINDOW_RESIZABLE | fflags);
 		if (!m_window) {
 			eFatal("Could not create SDL window: %s", SDL_GetError());
-			hdsFaraFereastra();
 			return;
 		}
-		hdsfereastra::instaleaza(m_window);
-		hdsfereastra::salveaza();
-		m_renderer = hdsFaDesenator(m_window, xres, yres);
+		m_renderer = SDL_CreateRenderer(m_window, -1, 0);
 		if (!m_renderer) {
 			eFatal("Could not create SDL renderer: %s", SDL_GetError());
-			hdsFaraFereastra();
 			return;
 		}
 		SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
 		SDL_StartTextInput();
-		splashPorneste(m_renderer);
+	}
 	}
 
 	if (m_texture)
@@ -701,14 +1010,8 @@ void gSDLDC::evSetVideoMode(int xres, int yres)
 	m_texture_w = m_texture_h = 0;
 	SDL_RenderSetLogicalSize(m_renderer, xres, yres);
 	m_texture = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, xres, yres);
-	if (m_texture && xres > 720 && hdsInLista(getenv("HDS_PROBA_DESENATOR"), "textura:" + s_desenator)) {
-		SDL_DestroyTexture(m_texture);
-		m_texture = 0;
-	}
 	if (!m_texture) {
-		hdsDesenatorStare("esec");   /* the launcher starts the program again without this renderer */
 		eFatal("Could not create SDL texture: %s", SDL_GetError());
-		hdsFaraFereastra();
 		return;
 	}
 	/* transparent menu areas (alpha 0) appear black, like a screen without video */
@@ -717,297 +1020,31 @@ void gSDLDC::evSetVideoMode(int xres, int yres)
 	m_texture_h = yres;
 }
 
-/*
- * Ecranul de pornire in fereastra (HD Satelit Windows): cat timp interfata nu a desenat nimic (Python incarca, 5-12 s),
- * fereastra arata poza de pornire (HDS_PORNIRE_BMP, BMP) si o bara de incarcare jos. Bara merge dupa durata pornirii
- * trecute (fisierul /etc/enigma2/hds-pornire-durata, scris la sfarsit), fara sa treaca de 97% pana apare interfata.
- * Se opreste la primul desen real al interfetei (EV_FLIP). Poza: PNG-ul de PC (hdsTexturaPc); fara ea nu face nimic (emulator, receptor).
- */
-static SDL_Texture *s_splashTex = nullptr, *s_splashTex4k = nullptr;
-static bool s_splashTried = false;
-static Uint32 s_splashStart = 0;
-static Uint32 s_splashDur = 8000;
-#define HDS_PORNIRE_DURATA "/etc/enigma2/hds-pornire-durata"
-
-/*
- * PCP1312A (Eduard 13.12.2026 18:22): pe PC poza de pornire si fundalul sunt PNG facute din SURSA siglei
- * (receptor/imagine-hdsatelit/ecran-pornire/compune-pc.py), nu din mvi: /usr/share/enigma2/pornire-pc.png (1920x1080) si
- * pornire-pc-4k.png (3840x2160); cea 4K se incarca numai pe ecranele mai mari de 2400x1350 si se deseneaza numai cand
- * fereastra (pixelii ei reali) trece de 2400x1350, altfel cea 1080p (fara micsorari mari, care fac zimti). Pozele UMPLU fereastra la orice marime
- * (se taie marginile in plus, fara benzi negre), desenate in pixelii reali ai ferestrei, cu scalare liniara, nu in cadrul
- * logic al interfetei. BMP-urile vechi (HDS_PORNIRE_BMP / HDS_FUNDAL_BMP, pornire-pc.bmp) raman numai ca rezerva.
- * Pe receptoare si in emulator fisierele nu exista: nu se deseneaza nimic.
- */
-static bool hdsTerminaCu(const char *s, const char *coada)
-{
-	size_t n = strlen(s), m = strlen(coada);
-	if (n < m) return false;
-	for (size_t i = 0; i < m; i++)
-		if (tolower((unsigned char)s[n - m + i]) != coada[i]) return false;
-	return true;
-}
-
-static SDL_Surface *hdsIncarcaPoza(const char *cale)
-{
-	if (!cale || !*cale || access(cale, R_OK) != 0)
-		return nullptr;
-	if (hdsTerminaCu(cale, ".bmp"))
-		return SDL_LoadBMP(cale);
-	png_image img;
-	memset(&img, 0, sizeof img);
-	img.version = PNG_IMAGE_VERSION;
-	if (!png_image_begin_read_from_file(&img, cale))
-		return nullptr;
-	img.format = PNG_FORMAT_BGRA;   /* octetii B,G,R,A = SDL_PIXELFORMAT_BGRA32 */
-	SDL_Surface *su = SDL_CreateRGBSurfaceWithFormat(0, img.width, img.height, 32, SDL_PIXELFORMAT_BGRA32);
-	if (!su) {
-		png_image_free(&img);
-		return nullptr;
-	}
-	if (!png_image_finish_read(&img, NULL, su->pixels, su->pitch, NULL)) {
-		png_image_free(&img);
-		SDL_FreeSurface(su);
-		return nullptr;
-	}
-	return su;
-}
-
-static bool hdsEcranMare()
-{
-	SDL_DisplayMode dm;
-	return SDL_GetDesktopDisplayMode(0, &dm) == 0 && (dm.w > 2400 || dm.h > 1350);
-}
-
-/* marimea temei pe PC, ca Components/HdsRezolutieTv.autoPC: 4K pe ecran 4K, 2K pe 2K, altfel 1080p */
-static void hdsMarimeTemaPc(int &w, int &h)
-{
-	SDL_DisplayMode dm;
-	w = 1920; h = 1080;
-	if (SDL_GetDesktopDisplayMode(0, &dm) != 0)
-		return;
-	if (dm.w >= 3840 && dm.h >= 2160) { w = 3840; h = 2160; }
-	else if (dm.w >= 2560 && dm.h >= 1440) { w = 2560; h = 1440; }
-}
-
-/* poza PC: k4 = numai <nume>-4k.png; altfel PNG-ul 1080p din sursa, apoi BMP-ul dat prin mediu, apoi BMP-ul vechi */
-static SDL_Texture *hdsTexturaPc(SDL_Renderer *r, const char *nume, const char *env, const char *bmpVechi, bool k4 = false)
-{
-	char cale[200];
-	SDL_Surface *su = nullptr;
-	if (k4) {
-		snprintf(cale, sizeof cale, "/usr/share/enigma2/%s-4k.png", nume);
-		su = hdsIncarcaPoza(cale);
-		env = nullptr;
-		bmpVechi = nullptr;
-	}
-	else {
-		snprintf(cale, sizeof cale, "/usr/share/enigma2/%s.png", nume);
-		su = hdsIncarcaPoza(cale);
-	}
-	if (!su && env) {
-		const char *e = getenv(env);
-		if (e && *e) su = hdsIncarcaPoza(e);
-	}
-	if (!su && bmpVechi)
-		su = hdsIncarcaPoza(bmpVechi);
-	if (!su || !r) {
-		if (su) SDL_FreeSurface(su);
-		return nullptr;
-	}
-	SDL_Texture *t = SDL_CreateTextureFromSurface(r, su);
-	SDL_FreeSurface(su);
-	if (t)
-		SDL_SetTextureScaleMode(t, SDL_ScaleModeBest);   /* liniar/anizotrop: fara pixeli vizibili la marire */
-	return t;
-}
-
-static bool hdsArePozaPornire()
-{
-	const char *e = getenv("HDS_PORNIRE_BMP");
-	return access("/usr/share/enigma2/pornire-pc.png", R_OK) == 0 || access("/usr/share/enigma2/pornire-pc.bmp", R_OK) == 0
-		|| (e && *e && access(e, R_OK) == 0);
-}
-
-/* poza umple tot ce se vede (marginile in plus se taie), in pixelii reali ai iesirii (fereastra sau textura-tinta).
-   t4k (poate lipsi) se ia cand iesirea trece de 2400x1350. Scoate cadrul logic; cel care cheama il pune la loc. */
-static void hdsUmple(SDL_Renderer *r, SDL_Texture *t, SDL_Texture *t4k, int &ow, int &oh)
-{
-	SDL_RenderSetLogicalSize(r, 0, 0);
-	ow = oh = 0;
-	SDL_GetRendererOutputSize(r, &ow, &oh);
-	if (t4k && (!t || ow > 2400 || oh > 1350))
-		t = t4k;
-	int tw = 0, th = 0;
-	if (t)
-		SDL_QueryTexture(t, NULL, NULL, &tw, &th);
-	if (ow <= 0 || oh <= 0 || tw <= 0 || th <= 0)
-		return;
-	SDL_Rect s = { 0, 0, tw, th };
-	if ((long long)tw * oh > (long long)th * ow) { s.w = (int)((long long)th * ow / oh); s.x = (tw - s.w) / 2; }
-	else { s.h = (int)((long long)tw * oh / ow); s.y = (th - s.h) / 2; }
-	SDL_RenderCopy(r, t, &s, NULL);
-}
-
-static void splashPorneste(SDL_Renderer *r)
-{
-	if (s_splashTried)
-		return;
-	s_splashTried = true;
-	if (!r)
-		return;
-	s_splashTex = hdsTexturaPc(r, "pornire-pc", "HDS_PORNIRE_BMP", "/usr/share/enigma2/pornire-pc.bmp");
-	if (hdsEcranMare())
-		s_splashTex4k = hdsTexturaPc(r, "pornire-pc", nullptr, nullptr, true);
-	if (!s_splashTex) {
-		s_splashTex = s_splashTex4k;
-		s_splashTex4k = nullptr;
-	}
-	if (!s_splashTex)
-		return;
-	if (FILE *f = fopen(HDS_PORNIRE_DURATA, "r")) {
-		unsigned d = 0;
-		if (fscanf(f, "%u", &d) == 1 && d >= 1000 && d <= 120000)
-			s_splashDur = d;
-		fclose(f);
-	}
-	s_splashStart = SDL_GetTicks();
-	s_splashOn = true;
-}
-
-static void splashDeseneaza(SDL_Renderer *r, int lw, int lh)
-{
-	SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
-	SDL_RenderClear(r);
-	int ow = 0, oh = 0;
-	hdsUmple(r, s_splashTex, s_splashTex4k, ow, oh);   /* toata fereastra, in pixelii ei */
-	double p = (double)(SDL_GetTicks() - s_splashStart) / (double)s_splashDur;
-	if (p > 0.97) p = 0.97;
-	/* bara se aseaza dupa cadrul logic al interfetei vazut in fereastra (unde scrie si semnatura „moneasoftware.com &
-	   hdsatelit.com”, jos, ~91-96%), deasupra semnaturii, la 86%; poza de dedesubt umple oricum toata fereastra */
-	double sc = (lw > 0 && lh > 0) ? ((double)ow / lw < (double)oh / lh ? (double)ow / lw : (double)oh / lh) : 1.0;
-	int fw = lw > 0 ? (int)(lw * sc) : ow, fh = lh > 0 ? (int)(lh * sc) : oh;
-	int fx = (ow - fw) / 2, fy = (oh - fh) / 2;
-	int bl = fw * 6 / 10, bh = fh / 90 > 4 ? fh / 90 : 4;
-	SDL_Rect fond = { fx + (fw - bl) / 2, fy + fh * 86 / 100, bl, bh };
-	SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-	SDL_SetRenderDrawColor(r, 255, 255, 255, 60);
-	SDL_RenderFillRect(r, &fond);
-	SDL_Rect plin = fond; plin.w = (int)(bl * p);
-	SDL_SetRenderDrawColor(r, 255, 255, 255, 230);
-	SDL_RenderFillRect(r, &plin);
-	SDL_RenderSetLogicalSize(r, lw, lh);   /* meniul/semnatura de peste poza raman in cadrul logic */
-}
-
-/*
- * PCP1312A (Eduard 13.12.2026 15:49): cand nu ruleaza video (radio, meniuri fara canal, dupa oprirea unui canal), fereastra
- * PC arata acelasi fundal ca receptoarele (sigla HD Satelit pe grila albastra), nu negru. Poza: PNG-ul de PC (hdsTexturaPc,
- * vezi mai sus), rezerva HDS_FUNDAL_BMP / fundal-pc.bmp; HDS_FUNDAL=0 il opreste. Fara fisier nu face nimic.
- * „Fara video” = niciun cadru in stratul video (m_video_w 0): DVB si IPTV trec amandoua prin setVideoFrame/clearVideoFrame.
- */
-static SDL_Texture *s_fundalTex = nullptr, *s_fundalTex4k = nullptr;
-static bool s_fundalTried = false;
-
-static SDL_Texture *fundalTextura(SDL_Renderer *r)
-{
-	if (s_fundalTried || !r)
-		return s_fundalTex;
-	s_fundalTried = true;
-	const char *opreste = getenv("HDS_FUNDAL");
-	if (opreste && !strcmp(opreste, "0"))
-		return nullptr;
-	/* fundal-pc*.png daca exista, altfel aceeasi poza ca la pornire (pornire-pc*.png), altfel BMP-urile vechi */
-	const char *nume = "fundal-pc";
-	s_fundalTex = hdsTexturaPc(r, nume, "HDS_FUNDAL_BMP", nullptr);
-	if (!s_fundalTex) {
-		nume = "pornire-pc";
-		s_fundalTex = hdsTexturaPc(r, nume, nullptr, "/usr/share/enigma2/fundal-pc.bmp");
-	}
-	if (s_fundalTex && hdsEcranMare())
-		s_fundalTex4k = hdsTexturaPc(r, nume, nullptr, nullptr, true);
-	return s_fundalTex;
-}
-
-static void fundalDeseneaza(SDL_Renderer *r, int lw, int lh)
-{
-	SDL_Texture *t = fundalTextura(r);
-	if (!t)
-		return;
-	if (SDL_GetRenderTarget(r)) {
-		/* captura logica (/tmp/hds-captura-cere): tinta are chiar marimea cadrului logic; nu se atinge cadrul logic al
-		   desenatorului (sdl2-compat/SDL3 il tine pe fereastra), poza umple tinta ca inainte */
-		int tw = 0, th = 0;
-		SDL_QueryTexture(t, NULL, NULL, &tw, &th);
-		if (tw <= 0 || th <= 0 || lw <= 0 || lh <= 0)
-			return;
-		SDL_Rect s = { 0, 0, tw, th }, d = { 0, 0, lw, lh };
-		if ((long long)tw * lh > (long long)th * lw) { s.w = (int)((long long)th * lw / lh); s.x = (tw - s.w) / 2; }
-		else { s.h = (int)((long long)tw * lh / lw); s.y = (th - s.h) / 2; }
-		SDL_RenderCopy(r, t, &s, &d);
-		return;
-	}
-	int ow = 0, oh = 0;
-	hdsUmple(r, t, s_fundalTex4k, ow, oh);   /* toata fereastra (si benzile din jurul cadrului logic), fara benzi negre */
-	SDL_RenderSetLogicalSize(r, lw, lh);
-}
-
-static void splashDeseneaza(SDL_Renderer *r, int lw, int lh);
-static void splashOpreste(SDL_Renderer *r, int lw, int lh)
-{
-	if (!s_splashOn)
-		return;
-	/* probe: HDS_PORNIRE_PAUSA_MS tine ecranul de pornire cel putin atat (pentru capturi) */
-	if (const char *pz = getenv("HDS_PORNIRE_PAUSA_MS")) {
-		int ms = atoi(pz);
-		while (ms > 0 && (int)(SDL_GetTicks() - s_splashStart) < ms) {
-			if (r && s_splashTex) { splashDeseneaza(r, lw, lh); SDL_RenderPresent(r); }
-			SDL_Delay(50);
-		}
-	}
-	s_splashOn = false;
-	if (FILE *f = fopen(HDS_PORNIRE_DURATA, "w")) {
-		fprintf(f, "%u\n", (unsigned)(SDL_GetTicks() - s_splashStart));
-		fclose(f);
-	}
-}
-
-/* tests only: with HDS_PROBA_CADRE=1, once a second the video frames received and drawn so far go to /tmp/hds-cadre ("ms received drawn") */
-static std::atomic<unsigned> s_cadreVenite(0);
-static void hdsNumaraCadru()
-{
-	static const bool cere = getenv("HDS_PROBA_CADRE") != nullptr;
-	static unsigned desenate = 0;
-	static Uint32 scris = 0;
-	if (!cere)
-		return;
-	desenate++;
-	if (SDL_GetTicks() - scris < 1000)
-		return;
-	scris = SDL_GetTicks();
-	if (FILE *f = fopen("/tmp/hds-cadre", "w")) {
-		fprintf(f, "%u %u %u\n", (unsigned)scris, s_cadreVenite.load(), desenate);
-		fclose(f);
-	}
-}
-
 void gSDLDC::evFlip()
 {
 	m_flip_cerut = false; /* before any output: the next video frame may request a different EV_FLIP */
-	std::lock_guard<std::mutex> lock(m_lock);
-
-	if (s_splashOn && m_renderer && s_splashTex) {
-		splashDeseneaza(m_renderer, m_texture_w ? m_texture_w : 720, m_texture_h ? m_texture_h : 576);
-		/* peste poza: meniul/semnatura de pe OSD (alfa), ca pe receptor */
-		if (m_texture && m_screen && m_screen->w == m_texture_w && m_screen->h == m_texture_h) {
-			SDL_UpdateTexture(m_texture, NULL, m_screen->pixels, m_screen->pitch);
-			SDL_RenderCopy(m_renderer, m_texture, NULL, NULL);
-		}
-		SDL_RenderPresent(m_renderer);
-		return;
-	}
+	std::unique_lock<std::mutex> lock(m_lock);
 
 	/* between a resolution change and its EV_SET_VIDEO_MODE the sizes differ: skip that frame */
 	if (!m_texture || !m_screen || m_screen->w != m_texture_w || m_screen->h != m_texture_h)
 		return;
+	if (s_direct.activ()) {
+		if (!s_direct.multe)
+			s_direct.vedePrimulEcran();
+		bool video;
+		{
+			std::lock_guard<std::mutex> lv(m_video_lock);
+			video = m_video_w > 0 && m_video_h > 0;
+		}
+		if (!video && m_screen->w == s_direct.w && m_screen->h == s_direct.h) {
+			if (s_direct.multe) {
+				lock.unlock(); /* the next drawing does not wait for the screen */
+				s_direct.arata();
+			} else
+				s_direct.scrieMeniul((const uint8_t *)m_screen->pixels, m_screen->pitch);
+			return;
+		}
+	}
 	SDL_UpdateTexture(m_texture, NULL, m_screen->pixels, m_screen->pitch);
 	SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, 255);
 	SDL_RenderClear(m_renderer);
@@ -1015,11 +1052,9 @@ void gSDLDC::evFlip()
 	   its own lock, briefly: the decoder thread never waits for drawing (on a software renderer, one takes tens of ms) */
 	std::vector<uint8_t> cadru;
 	int vw = 0, vh = 0;
-	int rect[4];
 	bool cadru_nou = false;
 	{
 		std::lock_guard<std::mutex> lv(m_video_lock);
-		memcpy(rect, m_video_rect, sizeof(rect));
 		vw = m_video_w;
 		vh = m_video_h;
 		if (m_video_new) {
@@ -1028,149 +1063,43 @@ void gSDLDC::evFlip()
 			cadru_nou = true;
 		}
 	}
-	auto deseneaza = [&]() {
-		if (vw > 0 && vh > 0) {
-			if (m_video_texture) {
-				int tw = 0, th = 0;
-				SDL_QueryTexture(m_video_texture, NULL, NULL, &tw, &th);
-				if (tw != vw || th != vh) {
-					SDL_DestroyTexture(m_video_texture);
-					m_video_texture = 0;
-				}
-			}
-			if (!m_video_texture)
-				m_video_texture = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_IYUV, SDL_TEXTUREACCESS_STREAMING, vw, vh);
-			if (m_video_texture) {
-				if (cadru_nou && cadru.size() >= (size_t)vw * vh * 3 / 2) {
-					const uint8_t *y = cadru.data();
-					const uint8_t *u = y + (size_t)vw * vh;
-					const uint8_t *v = u + (size_t)(vw / 2) * (vh / 2);
-					SDL_UpdateYUVTexture(m_video_texture, NULL, y, vw, u, vw / 2, v, vw / 2);
-				}
-				hdsVideo::Rect fit = hdsVideo::fit(rect[0], rect[1], rect[2], rect[3], m_texture_w, m_texture_h, vw, vh);
-				SDL_Rect r = {fit.x, fit.y, fit.w, fit.h};
-				SDL_RenderCopy(m_renderer, m_video_texture, NULL, &r);
+	if (vw > 0 && vh > 0) {
+		if (m_video_texture) {
+			int tw = 0, th = 0;
+			SDL_QueryTexture(m_video_texture, NULL, NULL, &tw, &th);
+			if (tw != vw || th != vh) {
+				SDL_DestroyTexture(m_video_texture);
+				m_video_texture = 0;
 			}
 		}
-		else
-			fundalDeseneaza(m_renderer, m_texture_w, m_texture_h);   /* PCP1312A: fara video, fundalul receptoarelor */
-		SDL_RenderCopy(m_renderer, m_texture, NULL, NULL);
-	};
-	deseneaza();
-	/* WIN1112C: captura la rezolutia LOGICA a interfetei (ex. 3840x2160), nu cea a ferestrei de pe ecran. Se cere cu fisierul
-	   /tmp/hds-captura-cere (continutul = calea BMP-ului); cadrul (video + meniu) se deseneaza intr-o textura-tinta de marimea logica. */
-	if (FILE *fc = fopen("/tmp/hds-captura-cere", "rb")) {
-		char cale[512] = { 0 };
-		size_t n = fread(cale, 1, sizeof(cale) - 1, fc);
-		fclose(fc);
-		while (n && (cale[n - 1] == '\n' || cale[n - 1] == '\r' || cale[n - 1] == ' ')) cale[--n] = 0;
-		/* fisierul gol = cererea inca se scrie (cel care o face il creeaza si abia apoi scrie calea): nu se sterge, se reia la urmatorul cadru */
-		if (n) remove("/tmp/hds-captura-cere");
-		int lw = m_texture_w, lh = m_texture_h;
-		SDL_Texture *tinta = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, lw, lh);
-		if (!tinta && n) {
-			/* desenatorul nu face textura-tinta de marimea logica: se salveaza macar interfata (OSD) la rezolutia ei nativa */
-			eWarning("[gSDLDC] captura logica: %s; salvez numai interfata", SDL_GetError());
-			SDL_SaveBMP(m_screen, cale);
-		}
-		if (tinta && n) {
-			SDL_SetRenderTarget(m_renderer, tinta);
-			SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, 255);
-			SDL_RenderClear(m_renderer);
-			deseneaza();
-			SDL_Surface *su = SDL_CreateRGBSurfaceWithFormat(0, lw, lh, 32, SDL_PIXELFORMAT_ARGB8888);
-			if (su) {
-				if (SDL_RenderReadPixels(m_renderer, NULL, SDL_PIXELFORMAT_ARGB8888, su->pixels, su->pitch) == 0)
-					SDL_SaveBMP(su, cale);
-				else {
-					eWarning("[gSDLDC] captura logica: citirea pixelilor: %s; salvez numai interfata", SDL_GetError());
-					SDL_SaveBMP(m_screen, cale);
-				}
-				SDL_FreeSurface(su);
+		if (!m_video_texture)
+			m_video_texture = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_IYUV, SDL_TEXTUREACCESS_STREAMING, vw, vh);
+		if (m_video_texture) {
+			if (cadru_nou && cadru.size() >= (size_t)vw * vh * 3 / 2) {
+				const uint8_t *y = cadru.data();
+				const uint8_t *u = y + (size_t)vw * vh;
+				const uint8_t *v = u + (size_t)(vw / 2) * (vh / 2);
+				SDL_UpdateYUVTexture(m_video_texture, NULL, y, vw, u, vw / 2, v, vw / 2);
 			}
-			SDL_SetRenderTarget(m_renderer, NULL);
+			int lw = m_texture_w, lh = m_texture_h;
+			SDL_Rect r = { 0, 0, lw, lh };
+			if ((long)vw * lh > (long)vh * lw) { /* wider than the screen: bars top and bottom */
+				r.h = (int)((long)vh * lw / vw);
+				r.y = (lh - r.h) / 2;
+			} else {
+				r.w = (int)((long)vw * lh / vh);
+				r.x = (lw - r.w) / 2;
+			}
+			SDL_RenderCopy(m_renderer, m_video_texture, NULL, &r);
 		}
-		if (tinta) SDL_DestroyTexture(tinta);
 	}
-	hdsfereastra::deseneazaPeste(m_renderer, m_texture_w, m_texture_h);
-	SDL_RenderPresent(m_renderer);
-	if (cadru_nou)
-		hdsNumaraCadru();
-	/* the first real frame of the interface is on the screen: this renderer is good */
-	static bool aparut = false;
-	if (!aparut && !s_splashOn) {
-		aparut = true;
-		hdsDesenatorStare("interfata");
-	}
-}
-
-void gSDLDC::ecranIntreg(bool da)
-{
-	if (!m_window || da == hdsfereastra::intreg) return;
-	bool precedent = hdsfereastra::intreg;
-	hdsfereastra::intreg = da;
-	if (SDL_SetWindowFullscreen(m_window, da ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) {
-		hdsfereastra::intreg = precedent;
-		eWarning("[gSDLDC] ecran intreg: %s", SDL_GetError());
+	SDL_RenderCopy(m_renderer, m_texture, NULL, NULL);
+	if (s_direct.activ()) {
+		SDL_RenderFlush(m_renderer);
+		s_direct.scrieUmbra();
 		return;
 	}
-	SDL_RenderSetLogicalSize(m_renderer, m_texture_w, m_texture_h);
-	hdsfereastra::cadruSchimbat();
-	if (!da && hdsfereastra::scaraAsteapta) {
-		int w, h; Uint32 flags;
-		hdsPotrivesteFereastra(m_texture_w, m_texture_h, w, h, flags);
-		SDL_RestoreWindow(m_window); SDL_SetWindowSize(m_window, w, h);
-		if (!getenv("HDS_FEREASTRA_POZITIE"))
-			SDL_SetWindowPosition(m_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-		hdsfereastra::scaraAsteapta = false;
-	}
-	hdsfereastra::salveaza();
-	evFlip();
-}
-
-void gSDLDC::comenziFereastra()
-{
-	if (!m_window || SDL_GetTicks() - hdsfereastra::ultimaCitire < 250) return;
-	hdsfereastra::ultimaCitire = SDL_GetTicks();
-#ifdef _WIN32
-	hdsfereastra::texte();
-	if (hdsfereastra::redeseneaza) hdsfereastra::picteaza();
-#endif
-	/* Preia atomic lotul. O comanda noua publicata intre citire si stergere ramane pentru ticul urmator. */
-	if (rename("/tmp/hds-aplicatie-comanda", "/tmp/hds-aplicatie-procesare") != 0) return;
-	std::ifstream f("/tmp/hds-aplicatie-procesare");
-	if (!f) { remove("/tmp/hds-aplicatie-procesare"); return; }
-	std::string comenzi((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-	f.close();
-	remove("/tmp/hds-aplicatie-procesare");
-	if (comenzi.empty()) return;
-	size_t pos = 0;
-	while (pos < comenzi.size()) {
-		size_t end = comenzi.find('\n', pos);
-		std::string linie = comenzi.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
-		if (linie == "arata") {   /* WIN3012A: the icon was clicked again (receptor/linux-desktop/pachet/hdsatelit): the window comes to the front instead of a second program */
-			if (SDL_GetWindowFlags(m_window) & SDL_WINDOW_MINIMIZED) SDL_RestoreWindow(m_window);
-			SDL_ShowWindow(m_window); SDL_RaiseWindow(m_window);
-		} else if (linie == "fullscreen=1") ecranIntreg(true);
-		else if (linie == "fullscreen=0") ecranIntreg(false);
-		else if (linie.compare(0, 6, "scara=") == 0) {
-			hdsfereastra::scara = std::max(40, std::min(150, atoi(linie.c_str() + 6)));
-			hdsfereastra::scaraAsteapta = hdsfereastra::intreg;
-			if (!hdsfereastra::intreg) {
-				int w, h; Uint32 flags;
-				hdsPotrivesteFereastra(m_texture_w, m_texture_h, w, h, flags);
-				SDL_RestoreWindow(m_window); SDL_SetWindowSize(m_window, w, h);
-			}
-		} else if (linie.compare(0, 6, "limba=") == 0) {
-			hdsfereastra::limba = linie.substr(6);
-#ifdef _WIN32
-			hdsfereastra::redeseneaza = true; hdsfereastra::picteaza();
-#endif
-		}
-		if (end == std::string::npos) break;
-		pos = end + 1;
-	}
-	evFlip();
+	SDL_RenderPresent(m_renderer);
 }
 
 void gSDLDC::setVideoFrame(const uint8_t *i420, int w, int h)
@@ -1185,7 +1114,6 @@ void gSDLDC::setVideoFrame(const uint8_t *i420, int w, int h)
 		d->m_video_h = h;
 		d->m_video_new = true;
 	}
-	s_cadreVenite++;
 	if (!d->m_flip_cerut.exchange(true))
 		d->pushEvent(EV_FLIP);
 }
@@ -1212,30 +1140,11 @@ void gSDLDC::thread()
 	bool stop = false;
 	while (!stop) {
 		SDL_Event event;
-		int are = SDL_WaitEventTimeout(&event, s_splashOn ? 50 : 250);
-		comenziFereastra();
-		if (are && (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP)) {
-			static bool altEnter = false;
-			bool enter = event.key.keysym.sym == SDLK_RETURN || event.key.keysym.sym == SDLK_KP_ENTER;
-			bool full = event.key.keysym.sym == SDLK_F11 || (enter && ((event.key.keysym.mod & KMOD_ALT) || altEnter));
-			if (full) {
-				if (enter) altEnter = event.type == SDL_KEYDOWN;
-				if (event.type == SDL_KEYDOWN && !event.key.repeat) ecranIntreg(!hdsfereastra::intreg);
-				continue;
-			}
-		}
-		if (are && (event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP)) {
-			bool baraInainte = hdsfereastra::bara;
-			if (hdsfereastra::mouse(event)) { evFlip(); continue; }
-			if (baraInainte != hdsfereastra::bara) evFlip();
-			if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT && event.button.clicks == 2) {
-				ecranIntreg(!hdsfereastra::intreg); continue;
-			}
-		}
-		if (!are && s_splashOn) {
-			if (SDL_GetTicks() - s_splashStart > 60000) splashOpreste();
-			evFlip(); /* bara de incarcare merge si fara evenimente */
-		} else if (are) {
+		const int rabdare = s_direct.asteapta();
+		if (rabdare && !SDL_WaitEventTimeout(&event, rabdare)) {
+			s_direct.repaus();
+			continue;
+		} else if (rabdare || SDL_WaitEvent(&event)) {
 			switch (event.type) {
 			case SDL_KEYDOWN:
 			case SDL_KEYUP:
@@ -1253,14 +1162,10 @@ void gSDLDC::thread()
 				m_pump.send(event);
 				break;
 			case SDL_WINDOWEVENT:
-				if (event.window.event == SDL_WINDOWEVENT_LEAVE && hdsfereastra::bara && !hdsfereastra::cursorPeBara()) {
-					hdsfereastra::bara = false; evFlip();
-				}
 				if (event.window.event == SDL_WINDOWEVENT_EXPOSED || event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
 					evFlip();
 				break;
 			case SDL_USEREVENT:
-				if (event.user.code == hdsfereastra::comutaEvent) { ecranIntreg(!hdsfereastra::intreg); break; }
 				switch (event.user.code) {
 				case EV_SET_VIDEO_MODE:
 					evSetVideoMode((int)(intptr_t)event.user.data1, (int)(intptr_t)event.user.data2);
@@ -1268,6 +1173,9 @@ void gSDLDC::thread()
 				case EV_FLIP:
 					sdlOsdShm(m_screen);
 					evFlip();
+					break;
+				case EV_PREDARE:
+					s_direct.repaus();
 					break;
 				case EV_QUIT:
 					stop = true;
@@ -1280,16 +1188,3 @@ void gSDLDC::thread()
 }
 
 eAutoInitPtr<gSDLDC> init_gSDLDC(eAutoInitNumbers::graphic-1, "gSDLDC");
-
-bool gSDLDC::setVideoPosition(int decoder, int left, int top, int width, int height)
-{
- gSDLDC *d = s_instance;
- if (!d || decoder < 0 || decoder > 1) return false;
- {
-  std::lock_guard<std::mutex> lock(d->m_video_lock);
-  d->m_video_rect[0] = left; d->m_video_rect[1] = top;
-  d->m_video_rect[2] = width; d->m_video_rect[3] = height;
- }
- d->pushEvent(EV_FLIP);
- return true;
-}
