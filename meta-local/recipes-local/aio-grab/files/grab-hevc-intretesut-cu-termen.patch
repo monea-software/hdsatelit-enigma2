@@ -1,0 +1,204 @@
+Captura HEVC 1080i pe DM900/DM920 prin fluxul curent, cu termen pentru copil.
+
+Campurile din decodor nu sunt tratate ca un cadru progresiv. Calea nativa
+ramane pentru H264, HEVC progresiv si UHD. Doua fire de decodare, maximum
+4 secunde pe incercare; procesul este oprit si cules inclusiv la intrare muta.
+
+Upstream-Status: Inappropriate [cale de rezerva a imaginii pentru HEVC 1080i]
+Signed-off-by: Monea Software pentru HD Satelit <contact@moneasoftware.com>
+
+--- a/main.c
++++ b/main.c
+@@ -51,6 +51,10 @@
+ #include <errno.h>
+ #include <elf.h>
+ #include <syslog.h>
++#include <signal.h>
++#include <time.h>
++#include <poll.h>
++#include <sys/prctl.h>
+ #include <endian.h>
+ 
+ #if defined(__sh__)
+@@ -1057,6 +1061,14 @@
+ 	return stb_type == DMNEW && h == 576 && w >= 352 && w <= 1024;
+ }
+ 
++/* Decoder memory contains fields rather than a complete HEVC 1080i frame.
++ * Decode one image from the existing local stream instead of guessing offsets. */
++static int hds_grab_interlaced_hevc(int width, int height, int hevc, int progressive)
++{
++    return stb_type == BRCM7439 && hevc && width > 0 && width <= 1920 &&
++        height == 1080 && progressive == 0;
++}
++
+ static int grab_ffmpeg_backend_should_autouse(int *src_w, int *src_h)
+ {
+ 	int w = 0, h = 0;
+@@ -1067,6 +1079,13 @@
+ 	dmnew_sd576 = grab_current_video_is_dmnew_sd576(w, h);
+ 	if (src_w) *src_w = w;
+ 	if (src_h) *src_h = h;
++    if (stb_type == BRCM7439 && hevc && h == 1080)
++    {
++        int progressive = -1;
++        readIntFromFile("/proc/stb/vmpeg/0/progressive", 16, &progressive);
++        if (hds_grab_interlaced_hevc(w, h, hevc, progressive))
++            return 1;
++    }
+ 
+ 	/* DreamOne/DreamTwo only: ffmpeg is the fallback for UHD, HEVC/H.265 and
+ 	 * PAL SD 720x576-like services when amlvideo2 cannot deliver the picture,
+@@ -1102,79 +1121,72 @@
+ 		snprintf(dst, dst_len, "scale=%d:%d:flags=fast_bilinear,format=bgr24", out_w, out_h);
+ }
+ 
++/* Every child is reaped; a stalled input cannot keep a capture alive. */
++static long long hds_grab_ms(void)
++{
++    struct timespec now;
++    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
++        return -1;
++    return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
++}
++
+ static int grab_run_argv_capture_stdout(char *const argv[], unsigned char *buf, size_t need)
+ {
+-	int pipefd[2];
+-	pid_t pid;
+-	int status = 0;
+-	size_t got = 0;
+-
+-	if (!argv || !buf || need == 0)
+-		return -1;
+-
+-	if (!quiet)
+-	{
+-		int i;
+-		fprintf(stderr, "ffmpeg backend:");
+-		for (i = 0; argv[i]; ++i)
+-		{
+-			if (i > 0 && !strcmp(argv[i - 1], "-headers"))
+-				fprintf(stderr, " <headers>");
+-			else if (!strncmp(argv[i], "http://", 7) || !strncmp(argv[i], "https://", 8))
+-				fprintf(stderr, " <stream-url>");
+-			else
+-				fprintf(stderr, " %s", argv[i]);
+-		}
+-		fprintf(stderr, "\n");
+-	}
+-
+-	if (pipe(pipefd) < 0)
+-		return -1;
+-
+-	pid = fork();
+-	if (pid < 0)
+-	{
+-		close(pipefd[0]);
+-		close(pipefd[1]);
+-		return -1;
+-	}
+-
+-	if (pid == 0)
+-	{
+-		close(pipefd[0]);
+-		dup2(pipefd[1], STDOUT_FILENO);
+-		close(pipefd[1]);
+-		execvp(argv[0], argv);
+-		_exit(127);
+-	}
+-
+-	close(pipefd[1]);
+-	while (got < need)
+-	{
+-		ssize_t r = read(pipefd[0], buf + got, need - got);
+-		if (r < 0)
+-		{
+-			if (errno == EINTR)
+-				continue;
+-			break;
+-		}
+-		if (r == 0)
+-			break;
+-		got += (size_t)r;
+-	}
+-	close(pipefd[0]);
+-
+-	if (waitpid(pid, &status, 0) < 0)
+-		return -1;
+-
+-	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0 || got != need)
+-	{
+-		if (!quiet)
+-			fprintf(stderr, "ffmpeg backend: raw stdout frame incomplete got=%zu expected=%zu\n", got, need);
+-		return -1;
+-	}
+-
+-	return 0;
++    int fds[2], status = 0, ended = 0;
++    size_t count = 0;
++    pid_t child, parent = getpid();
++    long long now = hds_grab_ms(), end = now + 4000;
++    if (!argv || !buf || !need || now < 0 || pipe(fds) != 0)
++        return -1;
++    child = fork();
++    if (child == 0)
++    {
++        prctl(PR_SET_PDEATHSIG, SIGKILL);
++        if (getppid() != parent)
++            _exit(127);
++        close(fds[0]);
++        if (dup2(fds[1], STDOUT_FILENO) < 0)
++            _exit(127);
++        close(fds[1]);
++        execvp(argv[0], argv);
++        _exit(127);
++    }
++    close(fds[1]);
++    if (child < 0)
++    {
++        close(fds[0]);
++        return -1;
++    }
++    while (count < need && (now = hds_grab_ms()) >= 0 && now < end)
++    {
++        struct pollfd p = {fds[0], POLLIN, 0};
++        int ready = poll(&p, 1, (int)(end - now));
++        if (ready < 0 && errno == EINTR)
++            continue;
++        if (ready <= 0 || !(p.revents & (POLLIN | POLLHUP)))
++            break;
++        ssize_t got = read(fds[0], buf + count, need - count);
++        if (got < 0 && errno == EINTR)
++            continue;
++        if (got <= 0)
++            break;
++        count += (size_t)got;
++    }
++    close(fds[0]);
++    while ((now = hds_grab_ms()) >= 0 && now < end)
++    {
++        pid_t r = waitpid(child, &status, WNOHANG);
++        if (r == child) { ended = 1; break; }
++        if (r < 0 && errno != EINTR) break;
++        usleep(10000);
++    }
++    if (!ended)
++    {
++        kill(child, SIGKILL);
++        while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
++        return -1;
++    }
++    return count == need && WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : -1;
+ }
+ 
+ static int grab_ffmpeg_decode_bgr24_to_buffer(const char *input, unsigned char *video, int out_w, int out_h, int frame_mode)
+@@ -1204,6 +1216,8 @@
+ 		argv[n++] = "-headers";
+ 		argv[n++] = grab_ffmpeg_http_headers;
+ 	}
++	argv[n++] = "-threads";
++	argv[n++] = "2";
+ 	argv[n++] = "-an";
+ 	argv[n++] = "-sn";
+ 	argv[n++] = "-dn";

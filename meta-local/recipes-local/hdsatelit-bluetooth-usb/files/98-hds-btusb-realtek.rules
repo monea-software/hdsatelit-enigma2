@@ -1,0 +1,5 @@
+# Orice interfata Bluetooth USB (clasa e0/01/01) ramasa fara driver: btusb o primeste printr-un ID dinamic.
+# Nucleele vechi (3.x, 4.x) n-au in btusb potrivirea pe clasa interfetei (USB_INTERFACE_INFO), deci stickurile combinate
+# Wi-Fi + Bluetooth (RTL8821CU 0bda:c820/c821, RTL8822BU 0bda:b82c...) si stickurile noi cu ID-ul fabricantului lor ramaneau
+# fara Bluetooth. BTF1512A (15.12.2026): pentru toate ID-urile, nu numai pentru cele trei Realtek de pana acum.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ATTR{bInterfaceClass}=="e0", ATTR{bInterfaceSubClass}=="01", ATTR{bInterfaceProtocol}=="01", RUN+="/usr/lib/udev/hds-btusb-realtek %k"

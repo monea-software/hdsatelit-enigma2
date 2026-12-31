@@ -1,0 +1,150 @@
+#!/usr/bin/python3 -S
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Check dirty data volumes before udev or the receiver mounts them."""
+
+import fcntl
+import os
+import re
+import stat
+import subprocess
+import sys
+
+
+def checker(device, fs):
+    """Read only the boot sector, first FAT entries or ext superblock."""
+    if fs in ("ext2", "ext3", "ext4"):
+        device.seek(1024)
+        sb = device.read(100)
+        if len(sb) == 100 and sb[56:58] == b"\x53\xef":
+            state = int.from_bytes(sb[58:60], "little")
+            if not state & 1 or state & 2 or sb[96] & 4:  # invalid, errors, journal recovery
+                return ("e2fsck", "-p")
+    elif fs in ("vfat", "fat", "msdos"):
+        boot = device.read(512)
+        if len(boot) != 512 or boot[510:] != b"\x55\xaa":
+            return
+        sector = int.from_bytes(boot[11:13], "little")
+        reserved = int.from_bytes(boot[14:16], "little")
+        if sector not in (512, 1024, 2048, 4096) or not reserved:
+            return
+        wide = boot[22:24] == b"\0\0"
+        # Linux tracks unclean unmounts in the BPB. Other writers use FAT[1].
+        if boot[65 if wide else 37] & 1:
+            return ("fsck.vfat", "-a")
+        if wide or boot[54:59] == b"FAT16":
+            device.seek(sector * reserved)
+            entries = device.read(8)
+            if len(entries) == 8 and not (entries[7] & 8 if wide else entries[3] & 128):
+                return ("fsck.vfat", "-a")
+
+
+def read(path):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read().strip()
+
+
+def data_disk(name):
+    match = re.fullmatch(r"(sd[a-z]+|nvme\d+n\d+|mmcblk\d+)(?:p?\d+)?", name)
+    if not match:
+        return
+    disk = match[1]
+    base = "/sys/block/" + disk
+    if disk.startswith("mmcblk") and read(base + "/device/type") != "SD":
+        return
+    node = base if disk == name else base + "/" + name
+    if read(base + "/ro") != "0" or (node != base and read(node + "/ro") != "0"):
+        return
+    return base
+
+
+def occupied(base, number):
+    """Check device numbers, including /dev/root, aliases and bind mounts."""
+    system = set()
+    for line in read("/proc/self/mountinfo").splitlines():
+        fields = line.split()
+        if fields[2] == number:
+            return True
+        if fields[4] in ("/", "/boot", "/boot/efi", "/usr", "/data"):
+            system.add(fields[2])
+    if read(base + "/dev") in system:
+        return True
+    disk = os.path.basename(base)
+    return any(read(base + "/" + child + "/dev") in system
+               for child in os.listdir(base) if child.startswith(disk))
+
+
+def probe(source):
+    result = subprocess.run(["blkid", "-p", "-o", "export", source],
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if result.returncode:
+        return {}
+    return dict(line.split("=", 1) for line in result.stdout.decode("utf-8", "replace").splitlines() if "=" in line)
+
+
+def repair(source, base):
+    """Return extra mount options only if a dirty volume could not be repaired."""
+    info = os.stat(source)
+    if not stat.S_ISBLK(info.st_mode):
+        return []
+    number = "%d:%d" % (os.major(info.st_rdev), os.minor(info.st_rdev))
+    if occupied(base, number):
+        return []
+    meta = probe(source)
+    for key in ("LABEL", "PART_ENTRY_NAME"):
+        if re.fullmatch(r"(?:rootfs|kernel|boot|recovery|efi|startup|dreambox-rootfs)[-_]?\d*", meta.get(key, ""), re.I):
+            return []
+    fs = meta.get("TYPE")
+    if fs not in ("vfat", "fat", "msdos", "ext2", "ext3", "ext4"):
+        return []
+    # An exclusive block-device open also rejects volumes in use in another namespace.
+    fd = os.open(source, os.O_RDONLY | os.O_EXCL)
+    with os.fdopen(fd, "rb", buffering=0) as device:
+        if os.fstat(fd).st_rdev != info.st_rdev:
+            raise OSError("device changed")
+        command = checker(device, fs)
+        if not command:
+            return []
+        # e2fsck needs its own exclusive open. Hold the FAT claim throughout fsck.
+        if fs.startswith("ext"):
+            device.close()
+        if occupied(base, number) or os.stat(source).st_rdev != info.st_rdev:
+            raise OSError("volume changed during check")
+        try:
+            code = subprocess.call([*command, source], stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as error:
+            print(error, file=sys.stderr)
+            code = 8
+        print("[hds-check-mount] %s %s: %s" % (source, command[0], code), file=sys.stderr)
+        if code not in (0, 1):
+            return ["-o", "ro,noload" if fs in ("ext3", "ext4") else "ro"]
+    return []
+
+
+def main(args):
+    # A udev worker may start with a smaller PATH than the interactive shell.
+    os.environ["PATH"] = "/sbin:/usr/sbin:/bin:/usr/bin"
+    source = args[-2]
+    name = os.path.basename(source)
+    if source == "/dev/" + name:
+        try:
+            base = data_disk(name)
+        except FileNotFoundError:
+            # Some old kernels lack the partition attribute. Preserve the original mount.
+            base = None
+        if base:
+            # Both automounters hold the same lock through mount, including retries.
+            fd = os.open("/run/hds-mount-" + name, os.O_CREAT | os.O_RDWR, 0o600)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            os.set_inheritable(fd, True)
+            args[-2:-2] = repair(source, base)
+    os.execv(args[0], args)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except OSError as error:
+        print("[hds-check-mount] %s" % error, file=sys.stderr)
+        sys.exit(1)

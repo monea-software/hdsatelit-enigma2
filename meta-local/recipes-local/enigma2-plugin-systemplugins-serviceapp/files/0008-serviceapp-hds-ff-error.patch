@@ -1,0 +1,175 @@
+From: HDSatelit
+Subject: [PATCH] ServiceApp: pastreaza diagnosticul FF_ERROR inclusiv la deschidere
+
+Cod HDS original, integrat peste sursa upstream fixata485bb98.
+
+--- a/src/serviceapp/exteplayer3.cpp
++++ b/src/serviceapp/exteplayer3.cpp
+@@ -1,4 +1,8 @@
+ #include <sstream>
++#include <cerrno>
++#include <climits>
++#include <cmath>
++#include <cstring>
+ 
+ #include <lib/base/eerror.h>
+ #include "exteplayer3.h"
+@@ -251,16 +255,65 @@
+ 	recvStopped(0);
+ }
+ 
++
++/* FF_ERROR contine codul av_strerror. Motivul este derivat din cod, niciodata din adresa fluxului. */
++static std::string hdsFFErrorText(int code)
++{
++	const char *reason = "FF_ERROR";
++	if (code < 0 && code > -4096)
++		reason = std::strerror(-code);
++	else if (code == -1094995529)
++		reason = "Invalid data found when processing input";
++	else if (code == -1330794744)
++		reason = "Protocol not found";
++	else if (code == -541478725)
++		reason = "End of file";
++	else if (code == -1414092869)
++		reason = "Immediate exit requested";
++	else if (code == -1128613112)
++		reason = "Decoder not found";
++	else if (code == -808465656)
++		reason = "Server returned 400 Bad Request";
++	else if (code == -825242872)
++		reason = "Server returned 401 Unauthorized";
++	else if (code == -858797304)
++		reason = "Server returned 403 Forbidden";
++	else if (code == -875574520)
++		reason = "Server returned 404 Not Found";
++	else if (code == -1482175736)
++		reason = "Server returned 4XX Client Error, but not one of 40{0,1,3,4}";
++	else if (code == -1482175992)
++		reason = "Server returned 5XX Server Error reply";
++	return std::string(reason) + " (" + std::to_string(code) + ")";
++}
++
+ void ExtEplayer3::handleJsonOutput(cJSON *json)
+ {
+-	if (!json->child)
++	if (!json || !json->child || !json->child->string)
+ 	{
+ 		return;
+ 	}
+ 	const char *key = json->child->string;
+ 	cJSON* value = cJSON_GetObjectItem(json, key);
+ 
+-	if (!strcmp(key, "PLAYBACK_PLAY"))
++	if (!strcmp(key, "FF_ERROR"))
++	{
++		cJSON *code = cJSON_GetObjectItem(value, "code");
++		if (!code || (code->type & 255) != cJSON_Number || !std::isfinite(code->valuedouble) ||
++			code->valuedouble < INT_MIN || code->valuedouble >= 0 ||
++			std::floor(code->valuedouble) != code->valuedouble)
++		{
++			eDebug("[ServiceApp] FF_ERROR invalid code");
++			return;
++		}
++		errorMessage error;
++		error.code = static_cast<int>(code->valuedouble);
++		error.fromFFmpeg = true;
++		error.message = hdsFFErrorText(error.code);
++		eDebug("[ServiceApp] FF_ERROR code=%d reason=%s", error.code, error.message.c_str());
++		recvErrorMessage(error);
++	}
++	else if (!strcmp(key, "PLAYBACK_PLAY"))
+ 	{
+ 		if (!cJSON_GetObjectItem(value, "sts")->valueint)
+ 			recvStarted(0);
+--- a/src/serviceapp/extplayer.h
++++ b/src/serviceapp/extplayer.h
+@@ -92,7 +92,8 @@
+ {
+ 	int code;
+ 	std::string message;
+-	errorMessage():code(-1){}
++	bool fromFFmpeg;
++	errorMessage():code(-1), fromFFmpeg(false){}
+ };
+ 
+ 
+@@ -239,6 +240,7 @@
+ 	unsigned int mTimerDelay;
+ 
+ 	eSingleLock mSubLock;
++	eSingleLock mErrorLock;
+ 	
+ 	pthread_mutex_t mWaitMutex;
+ 	pthread_cond_t mWaitCond;
+@@ -274,7 +276,7 @@
+ 	void recvVideoTrackCurrent(int status, videoStream& stream);
+ 	void recvSeekTo(int status, int seconds){eDebug("PlayerBackend::recvSeekTo %ds", seconds);}
+ 	void recvSeekRelative(int status, int seconds){eDebug("PlayerBackend::recvSeekRelative %ds", seconds);}
+-	void recvErrorMessage(errorMessage& message){pErrorMessage = new errorMessage(message);};
++	void recvErrorMessage(errorMessage& message);
+ 	void recvSubtitleMessage(subtitleMessage& sub);
+ 
+ public:
+--- a/src/serviceapp/extplayer.cpp
++++ b/src/serviceapp/extplayer.cpp
+@@ -215,6 +215,11 @@
+ 
+ int PlayerBackend::start(const std::string& path, const std::map<std::string,std::string>& headers)
+ {
++	{
++		eSingleLocker lock(mErrorLock);
++		delete pErrorMessage;
++		pErrorMessage = NULL;
++	}
+ 	pPlayer->setPath(path);
+ 	pPlayer->setHttpHeaders(headers);
+ 	// start player only when mainloop in player thread has started
+@@ -305,7 +310,8 @@
+ 
+ int PlayerBackend::getErrorMessage(errorMessage& error)
+ {
+-	if (!playbackStarted || !pErrorMessage)
++	eSingleLocker lock(mErrorLock);
++	if (!pErrorMessage)
+ 	{
+ 		return -1;
+ 	}
+@@ -545,6 +551,18 @@
+ 	mMessageMain.send(Message(Message::start));
+ }
+ 
++void PlayerBackend::recvErrorMessage(errorMessage& message)
++{
++	{
++		eSingleLocker lock(mErrorLock);
++		if (pErrorMessage)
++			*pErrorMessage = message;
++		else
++			pErrorMessage = new errorMessage(message);
++	}
++	mMessageMain.send(Message(Message::error));
++}
++
+ void PlayerBackend::recvStopped(int retval)
+ {
+ 	pthread_mutex_lock(&mWaitForStopMutex);
+--- a/src/serviceapp/serviceapp.cpp
++++ b/src/serviceapp/serviceapp.cpp
+@@ -629,9 +629,14 @@
+ 			m_paused = false;
+ 			break;
+ 		case PlayerMessage::error:
++		{
+ 			eDebug("eServiceApp::gotExtPlayerMessage - error");
+-			m_event(this, evUser + 12);
+-			break;
++			errorMessage error;
++			if (player->getErrorMessage(error))
++				break;
++			m_event(this, evUser + (error.fromFFmpeg ? 16 : 12));
++			break;
++		}
+ 		case PlayerMessage::videoSizeChanged:
+ 		{
+ 			eDebug("eServiceApp::gotExtPlayerMessage - videoSizeChanged");

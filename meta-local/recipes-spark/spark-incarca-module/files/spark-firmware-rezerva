@@ -1,0 +1,32 @@
+#!/bin/sh
+# /etc/init.d/spark-firmware-rezerva (rcS, S03: after sysfs.sh S02 mounts /proc, before the modules of modutils.sh S06). MDE1912B, 19.12.2026.
+# Fortis HS8200 (atevio7500) started from a USB stick: the ST231 coprocessor firmware (video.elf on st231-0, audio.elf on
+# st231-1) must be loaded before player2 and the other ST modules. On the Spark boards /bin/devinit does it (the loader gives
+# init=/bin/devinit). The HS8200 loader may start the kernel without it: the two images that start on the forum user's box
+# load the firmware from rcS (the Audioniek image: "[rcS] Load video firmware", "Load audio firmware"; Open Vision: ddbootup,
+# S01). So here, only when /proc/cmdline has no init=/bin/devinit, the same two ustslave calls, with a time limit.
+case "$1" in
+	start|"") ;;
+	*) exit 0 ;;
+esac
+case " $(cat /proc/cmdline 2>/dev/null) " in
+	*" init=/bin/devinit "*) exit 0 ;;
+esac
+[ -e /dev/st231-0 ] || mount -t devtmpfs devtmpfs /dev 2>/dev/null
+U=/usr/bin/ustslave
+[ -x "$U" ] || U=/bin/ustslave
+if [ ! -x "$U" ]; then
+	echo "spark-firmware-rezerva: ustslave missing"
+	exit 0
+fi
+for pereche in "st231-0 video.elf" "st231-1 audio.elf"; do
+	set -- $pereche
+	"$U" /dev/$1 /boot/$2 &
+	p=$!
+	( sleep 30 && kill -9 "$p" ) >/dev/null 2>&1 &
+	k=$!
+	wait "$p"
+	echo "spark-firmware-rezerva: ustslave $2 on $1: code $?"
+	kill "$k" 2>/dev/null
+done
+exit 0

@@ -18,11 +18,7 @@
 #include <lib/gdi/font.h>
 #include <lib/gdi/gmaindc.h>
 
-#ifdef _WIN32
-/* Windows: fara registre/ucontext; ecranul de cadere arata jurnalul */
-#undef __x86_64__
-#define NO_OOPS_SUPPORT
-#elif defined(__MIPSEL__)
+#if defined(__MIPSEL__)
 #include <asm/ptrace.h>
 #elif defined(__x86_64__) || defined(__aarch64__) || defined(__arm__)
 #include <ucontext.h>
@@ -62,10 +58,6 @@ static char s_pc[192] = "", s_lr[192] = "";
 
 static void hdsDescrieAdresa(unsigned long adresa, char *text, size_t marime)
 {
-#ifdef _WIN32
-	snprintf(text, marime, "0x%lx", adresa); /* fara dladdr pe Windows */
-	return;
-#endif
 	Dl_info info;
 	if (adresa && dladdr((void *)adresa, &info) && info.dli_fname)
 		snprintf(text, marime, "%s+0x%lx", info.dli_fname, adresa - (unsigned long)info.dli_fbase);

@@ -454,13 +454,6 @@ def verificaDisc(cale, montari=None, dev_radacina=None, statvfs=None, realpath=N
 	statvfs = statvfs or getattr(os, "statvfs", None)
 	if not cale or not os.path.isdir(cale):
 		return False, "lipsa"
-	if sys.platform == "win32":
-		# WIN1112D (HD Satelit Windows): fara montari si fara memorie interna; discul calculatorului e disc adevarat daca are loc
-		try:
-			import shutil
-			return (True, "") if shutil.disk_usage(cale).free >= (1 << 30) else (False, "plin")
-		except (OSError, IOError):
-			return False, "lipsa"
 	m = montarePentru(cale, montari, realpath)
 	if m is not None and m[1] in FS_IN_MEMORIE:
 		return False, "ram"

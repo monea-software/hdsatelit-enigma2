@@ -1,0 +1,21 @@
+From: HD Satelit <contact@hdsatelit.com>
+Subject: [PATCH] egl: retain GL entry point lookup for the software ICD
+Upstream-Status: Inappropriate [restore upstream Mesa behavior in the receiver BSP]
+
+The software renderer is the active EGL implementation on H8. Retain Mesa's
+upstream lookup of GL functions requested through eglGetProcAddress.
+
+diff --git a/src/egl/main/eglapi.c b/src/egl/main/eglapi.c
+--- a/src/egl/main/eglapi.c
++++ b/src/egl/main/eglapi.c
+@@ -2786,8 +2786,8 @@
+          ret = entrypoint->function;
+    }
+ 
+-//  if (!ret)
+-//     ret = _mesa_glapi_get_proc_address(procname);
++   if (!ret)
++      ret = _mesa_glapi_get_proc_address(procname);
+ 
+    RETURN_EGL_SUCCESS(NULL, ret);
+ }

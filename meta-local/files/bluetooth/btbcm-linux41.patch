@@ -1,0 +1,32 @@
+--- a/drivers/bluetooth/btbcm.c
++++ b/drivers/bluetooth/btbcm.c
+@@ -285,8 +285,7 @@
+     skb = __hci_cmd_sync(hdev, 0xfc0c, 10, buf, HCI_INIT_TIMEOUT);
+     if (IS_ERR(skb)) {
+         err = PTR_ERR(skb);
+-        bt_dev_err(hdev, "BCM: poke arm32 failed! (%d)",
+-                err);
++        BT_ERR("%s: BCM: poke arm32 failed! (%d)", hdev->name, err);
+         goto done;
+     }
+     kfree_skb(skb);
+@@ -308,8 +307,7 @@
+     skb = __hci_cmd_sync(hdev, 0xfc4c, count+4, buf, HCI_INIT_TIMEOUT);
+     if (IS_ERR(skb)) {
+         err = PTR_ERR(skb);
+-        bt_dev_err(hdev, "BCM: write_ram failed! (%d)",
+-                err);
++        BT_ERR("%s: BCM: write_ram failed! (%d)", hdev->name, err);
+         goto done;
+     }
+     kfree_skb(skb);
+@@ -347,8 +345,7 @@
+     skb = __hci_cmd_sync(hdev, 0xfd3d, 1, &opcode, HCI_INIT_TIMEOUT);
+     if (IS_ERR(skb)) {
+         err = PTR_ERR(skb);
+-        bt_dev_err(hdev, "BCM: Write_USB_Config failed (%d)",
+-                err);
++        BT_ERR("%s: BCM: Write_USB_Config failed (%d)", hdev->name, err);
+         goto done;
+     }
+     kfree_skb(skb);

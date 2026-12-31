@@ -1,0 +1,20 @@
+# DM800SE V2: BCM7405, NAND 1024 MiB, secondstage 89, UBI cu rootfs 402 MiB.
+# Harta moderna din nucleul Dream 3.2: complete, loader 1 MiB, boot 7 MiB, root 1016 MiB.
+# Nucleul este in boot/JFFS2 mtd2; rootfs este UBI mtd3. Nu se accepta identitatea dm800se.
+format=1
+distro=hdsatelit
+model=Dreambox DM800SE V2
+machine=dm800sev2
+machinebuild=dm800sev2
+chip=-
+boxtype=dm800sev2
+hw=-
+partitions=complete,loader:1024K,boot:7168K,root
+kernel_part=mtd2
+kernel_kib=7168
+rootfs_part=mtd3
+kernel_name=boot
+rootfs_name=root
+stocare=nand
+confirmat=nu
+familie=broadcom

@@ -1,0 +1,82 @@
+#!/bin/sh
+# /etc/init.d/spark-placa (rcS, S07: dupa mdev S04 si dupa modutils.sh S06, care incarca modulele din
+# /etc/modules-load.d/_spark.conf cu parametrii din /etc/modprobe.d/_spark.conf).
+# Placa spark (Galaxy Innovations S 8120). SPK0512C, 05.12.2026, scris de la zero dupa ce face imaginea de pe receptorul
+# testerului (copia lui: etc/init.d/modutils.sh, ddbootup, modload.sh) si OE-A 5.1 (fulan-dvb-modules: ddbootup,
+# S05modload.sh):
+# - nodurile pe care driverele ST nu le fac singure in devtmpfs (register_chrdev fara clasa): afisajul aotom /dev/vfd
+#   (147:0) si HDMI-CEC /dev/hdmi_cec (149:0);
+# - swap in RAM pe zram cu prioritatea 100 (SPK0912S: jumatate din RAM, 70 MiB din cei 141 MiB pe care ii vede Linux;
+#   inainte 16 MiB, ca imaginea de pe receptor, si nu pornea deloc, vezi mai jos);
+# - modulele placilor USB deja legate la pornire (Wi-Fi, telecomenzi USB), dupa modalias; cele legate mai tarziu le
+#   incarca mdev;
+# - daca U-Boot a pus o adresa pe eth0 prin ip= in linia de comanda a nucleului, o scoate, ca reteaua sa vina numai din
+#   setarile imaginii.
+
+case "$1" in
+	start|"") ;;
+	*) exit 0 ;;
+esac
+
+nod() {
+	[ -e "$1" ] || mknod -m 0660 "$1" c "$2" "$3"
+}
+
+grep -q "^aotom " /proc/modules 2>/dev/null && nod /dev/vfd 147 0
+# MDE1912B (19.12.2026): Fortis HS8200 (atevio7500): the nuvoton front processor driver has the display on 147:0 and the
+# remote control on 147:1 (/dev/rc, read by evremote2), like ddbootup and evremote2.sh of the Open Vision atevio7500 image
+if grep -q "^nuvoton " /proc/modules 2>/dev/null; then
+	nod /dev/vfd 147 0
+	nod /dev/rc 147 1
+fi
+# RST0812A (09.12.2026): afisajul din fata arata "boot" (scris de U-Boot) pana scrie cineva in /dev/vfd. In imaginea de pe
+# receptorul testerului modutils.sh scrie "LOAD" imediat dupa aotom, iar enigma2 lui (evfd) scrie apoi numele canalului;
+# enigma2 nostru nu scrie in /dev/vfd pe spark, deci afisajul ramanea pe "boot" si cand pornirea mergea (prima alfa, 09.12:
+# "ramane pe boot"). Ca la el: "LOAD" dupa ce modulele s-au incarcat; daca ramane "boot", pornirea s-a oprit inainte de aici.
+[ -c /dev/vfd ] && echo "LOAD" > /dev/vfd 2>/dev/null
+grep -q "^cec " /proc/modules 2>/dev/null && nod /dev/hdmi_cec 149 0
+
+# SPK0912S (09.12.2026), proba 3 la Wlad: "S07spark-placa: line 33: echo: write error: Invalid argument", deci fara zram.
+# /bin/sh e bash pe musl: `echo N > disksize` pleaca ca writev in doua bucati, "N" si "\n" (vazut cu gdb sub qemu-sh4);
+# nucleul 2.6.32 da bucatile pe rand modulului (sysfs fara aio_write): prima pune marimea, a doua ("\n" singur) e refuzata
+# de strict_strtoull cu EINVAL, iar `&&` nu mai ajungea la mkswap si swapon. Modulul (zram din compcache: disksize_store =
+# strict_strtoull, apoi EBUSY dupa prima folosire) e bun. Acum: o singura scriere fara "\n" (printf %s), hotararea dupa
+# disksize citit inapoi (nu dupa codul scrierii), apoi mkswap si swapon -p 100; zram0 marimeat dar nefolosit
+# (initstate 0) se marimeaza din nou. Marimea: jumatate din MemTotal, intre 16 si 256 MiB (masuratorile in
+# R/STADIU-SPK0912S.md). Un rand pe consola cu rezultatul (se vede in jurnalul serial). Caile se pot schimba pentru probe.
+z=${HDS_ZRAM_SYS:-/sys/block/zram0}
+zdev=${HDS_ZRAM_DEV:-/dev/zram0}
+if [ -w "$z/disksize" ] && ! grep -q "^$zdev " "${HDS_SWAPS:-/proc/swaps}" 2>/dev/null; then
+	mt=$(sed -n 's/^MemTotal: *\([0-9]*\) kB.*/\1/p' "${HDS_MEMINFO:-/proc/meminfo}" 2>/dev/null)
+	zkb=$(( ${mt:-0} / 2 ))
+	[ "$zkb" -lt 16384 ] && zkb=16384
+	[ "$zkb" -gt 262144 ] && zkb=262144
+	zds=$(cat "$z/disksize" 2>/dev/null)
+	zinit=$(cat "$z/initstate" 2>/dev/null)
+	if [ "${zds:-0}" = 0 ] || [ "${zinit:-0}" = 0 ]; then
+		printf '%s' $((zkb * 1024)) > "$z/disksize" 2>/dev/null
+		zds=$(cat "$z/disksize" 2>/dev/null)
+		if [ "${zds:-0}" != 0 ] && mkswap "$zdev" >/dev/null 2>&1 &&
+			{ swapon -p 100 "$zdev" 2>/dev/null || swapon "$zdev" 2>/dev/null; }; then
+			echo "spark-placa: zram pornit, ${zds} octeti, prioritatea 100"
+		else
+			echo "spark-placa: zram NEPORNIT (disksize ${zds:-?})"
+		fi
+	else
+		# folosit deja altfel (initstate 1, marimeat de altcineva): nu e al nostru
+		echo "spark-placa: zram0 folosit deja (disksize ${zds}), neatins"
+	fi
+fi
+
+for f in $(find /sys/devices -name modalias 2>/dev/null); do
+	read -r alias 2>/dev/null < "$f" || continue
+	case "$alias" in
+		usb:*|input:*|hid:*) modprobe "$alias" >/dev/null 2>&1 ;;
+	esac
+done
+
+case " $(cat /proc/cmdline 2>/dev/null) " in
+	*" ip="*) ip addr flush dev eth0 scope global 2>/dev/null ;;
+esac
+
+exit 0

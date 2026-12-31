@@ -1,0 +1,20 @@
+From: HD Satelit <contact@hdsatelit.com>
+Subject: [PATCH] satellites: 30W 11329.5 H uses PLS without MIS
+
+The transport is SIS/CCM; ISI 1 in the reference list was a receiver convention,
+not an input stream observed on this carrier. Keep the Gold sequence and the
+measured half-MHz frequency. The frontend handles legacy PLS compatibility.
+
+Upstream-Status: Inappropriate [HD Satelit reception profile]
+---
+ src/satellites.xml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/satellites.xml b/src/satellites.xml
+--- a/src/satellites.xml
++++ b/src/satellites.xml
+@@ -1029,3 +1029,3 @@
+ 		<transponder frequency="11302000" symbol_rate="30000000" polarization="0" fec_inner="3" system="1" modulation="2" />
+-		<transponder frequency="11330000" symbol_rate="9140000" polarization="0" fec_inner="3" system="1" modulation="2" is_id="1" pls_mode="1" pls_code="174526" />
++		<transponder frequency="11329500" symbol_rate="9140000" polarization="0" fec_inner="3" system="1" modulation="2" pls_mode="1" pls_code="174526" />
+ 		<transponder frequency="11382000" symbol_rate="30000000" polarization="0" fec_inner="3" system="1" modulation="2" />

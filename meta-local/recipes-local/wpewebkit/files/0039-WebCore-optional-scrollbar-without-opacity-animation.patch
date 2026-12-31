@@ -1,0 +1,35 @@
+Subject: [PATCH] WebCore: optional overlay scrollbar without opacity animation
+
+Upstream-Status: Inappropriate [receiver processor-rendered surface]
+
+--- a/Source/WebCore/platform/generic/ScrollbarsControllerGeneric.cpp
++++ b/Source/WebCore/platform/generic/ScrollbarsControllerGeneric.cpp
+@@ -30,6 +30,7 @@
+ 
+ #include "config.h"
+ #include "ScrollbarsControllerGeneric.h"
++#include <cstdlib>
+ 
+ #include "ScrollAnimationKinetic.h"
+ #include "ScrollAnimationSmooth.h"
+@@ -133,6 +134,20 @@
+         return;
+     if (m_overlayScrollbarsLocked)
+         return;
++
++    // The launcher requests this only on the processor-rendered surface.
++    // Keep the normal show/hide delay and locks, without intermediate opacity frames.
++    static bool withoutAnimation = [] {
++        const char* value = std::getenv("HDS_SCROLLBAR_WITHOUT_ANIMATION");
++        return value && value[0] == '1' && !value[1];
++    }();
++    if (withoutAnimation) {
++        m_overlayScrollbarAnimationCurrent = m_overlayScrollbarAnimationTarget;
++        updateOverlayScrollbarsOpacity();
++        if (m_overlayScrollbarAnimationCurrent)
++            hideOverlayScrollbars();
++        return;
++    }
+ 
+     MonotonicTime currentTime = MonotonicTime::now();
+     double progress = 1;

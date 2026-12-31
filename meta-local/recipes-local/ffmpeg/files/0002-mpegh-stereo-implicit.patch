@@ -1,0 +1,24 @@
+Subject: [PATCH] libmpeghdec: choose stereo when the application has no layout
+
+DVB-I MHAS tracks can have no output channel layout in the container. Use
+stereo for that case so callers of libavcodec do not need a private option.
+An explicitly selected layout keeps its existing validation.
+
+Upstream-Status: Inappropriate [HD Satelit default output]
+---
+--- a/libavcodec/libmpeghdec.c
++++ b/libavcodec/libmpeghdec.c
+@@ -108,9 +108,10 @@
+     MPEGH3DADecContext *s = avctx->priv_data;
+ 
+     if (avctx->ch_layout.nb_channels == 0) {
+-        av_log(avctx, AV_LOG_ERROR, "Channel layout needs to be specified\n");
+-        return AVERROR(EINVAL);
+-    } else if ((cicp = channel_layout_to_cicp(&avctx->ch_layout)) <= 0) {
++        av_channel_layout_uninit(&avctx->ch_layout);
++        av_channel_layout_default(&avctx->ch_layout, 2);
++    }
++    if ((cicp = channel_layout_to_cicp(&avctx->ch_layout)) <= 0) {
+         av_log(avctx, AV_LOG_ERROR, "Unsupported channel layout\n");
+         return AVERROR(EINVAL);
+     }

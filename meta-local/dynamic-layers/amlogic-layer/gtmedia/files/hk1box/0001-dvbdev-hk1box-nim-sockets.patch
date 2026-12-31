@@ -1,0 +1,48 @@
+From: HD Satelit (AML1312A) <hdsatelit.com>
+Subject: [PATCH] dvbdev: HK1 BOX S905X3 keeps adapter 0 and /proc/bus/nim_sockets like a GT Combo
+
+The HK1 BOX S905X3 (compatible "hk1,hk1box") runs the GT Combo kernel without built-in tuners. Its USB and
+network tuners reach Enigma2 through gtx_vtuner on the Amlogic adapter 0, so the Amlogic demux keeps adapter 0 and
+the kernel publishes /proc/bus/nim_sockets for it, as on the GT Combo. Infrared and fbdev are not touched.
+
+Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+Signed-off-by: HD Satelit <hdsatelit.com>
+Upstream-Status: Inappropriate [HD Satelit machine hk1box]
+---
+--- a/drivers/media/dvb-core/dvbdev.c
++++ b/drivers/media/dvb-core/dvbdev.c
+@@ -98,6 +98,16 @@
+ static struct dvb_device *dvb_minors[MAX_DVB_MINORS];
+ static DECLARE_RWSEM(minor_rwsem);
+ 
++/*
++ * HD Satelit: the HK1 BOX S905X3 (hk1,hk1box) runs the GT Combo kernel without built-in tuners. Its USB and
++ * network tuners reach Enigma2 through gtx_vtuner on the Amlogic adapter 0, so it keeps adapter 0 for the Amlogic
++ * demux and gets /proc/bus/nim_sockets like a GT Combo. Infrared and fbdev keep the plain Amlogic behaviour.
++ */
++static bool hds_gtx_dvb_board(void)
++{
++	return gtmedia_is_combo() || of_machine_is_compatible("hk1,hk1box");
++}
++
+ /* Enigma2 addresses the built-in tuners as frontendN on adapter 0. */
+ static struct proc_dir_entry *gtx_nim_proc;
+ static struct dvb_device *gtx_nims[DVB_MAX_IDS]; /* protected by minor_rwsem */
+@@ -993,7 +1003,7 @@
+ 			 short *adapter_nums)
+ {
+ 	int i, num;
+-	int first = gtmedia_is_combo() &&
++	int first = hds_gtx_dvb_board() &&
+ 		(!device || !of_device_is_compatible(device->of_node, "amlogic, dvb-demux"));
+ 
+ 	mutex_lock(&dvbdev_register_lock);
+@@ -1207,7 +1217,7 @@
+ 	}
+ 	dvb_class->dev_uevent = dvb_uevent;
+ 	dvb_class->devnode = dvb_devnode;
+-	if (gtmedia_is_combo()) {
++	if (hds_gtx_dvb_board()) {
+ 		gtx_nim_proc = proc_create_single("bus/nim_sockets", 0444, NULL,
+ 						  gtx_nim_show);
+ 		if (!gtx_nim_proc)

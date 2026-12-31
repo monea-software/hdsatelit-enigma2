@@ -2041,17 +2041,8 @@ def sincronizeazaAcum():
 
 # ---------------------------------------------------------------- time zone (same as in "Date and time" screen)
 
-def fusSistem():
-	"""PLO1312A: programele de birou (HD Satelit Windows si Linux) urmeaza fusul orar al calculatorului, nu un fus ales ca pe receptor."""
-	import os
-	import sys
-	return sys.platform == "win32" or os.environ.get("HDS_PROGRAM") == "linux"
-
-
 def fusuri():
 	"""Timezone names, as in "Date and time" screen (config.timezone.val, from /etc/timezone.xml)."""
-	if fusSistem():
-		return [fusCurent()]
 	try:
 		from Components.config import config
 		return [c for c in config.timezone.val.choices if c]
@@ -2060,8 +2051,6 @@ def fusuri():
 
 
 def fusCurent():
-	if fusSistem():
-		return time.tzname[1 if time.localtime().tm_isdst > 0 else 0]
 	try:
 		from Components.config import config
 		return config.timezone.val.value
@@ -2071,8 +2060,6 @@ def fusCurent():
 
 def fusAutomat():
 	"""True while timezone is found by internet (config.timezone.automat, Components/HdsFusTara.py)"""
-	if fusSistem():
-		return True
 	try:
 		from Components import HdsFusTara
 		return HdsFusTara.automat()
@@ -2092,9 +2079,6 @@ def _motivFus():
 
 def textFus():
 	"""timezone status line, for screen and web"""
-	import sys
-	if fusSistem():
-		return "%s: %s" % ("Windows" if sys.platform == "win32" else "Linux", fusCurent())
 	try:
 		from Components import HdsFusTara
 		return HdsFusTara.textStare()
@@ -2106,8 +2090,6 @@ def seteaza(mod=None, server=None, fus=None, fus_automat=None, server_tara=None,
 	"""Changes and saves clock settings (web). Returns (success, message). A foreign value changes nothing. A user-chosen
 	timezone remains (config.timezone.automat False); fus_automat True returns it to the one found by internet."""
 	from Components.config import config, configfile
-	if fusSistem():
-		fus = fus_automat = None
 	c = _config()
 	if mod is not None and mod not in MODURI:
 		return False, _("Sursa aleasă nu este una din cele permise.")

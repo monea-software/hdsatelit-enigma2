@@ -1,0 +1,32 @@
+#!/bin/sh
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+# PCX1112A (etapa 3): modul initramfs-framework pentru HD Satelit OS pornit de pe DVD/.iso (citire) sau cu radacina doar-citire.
+# Cauta o partitie cu eticheta HDS-DATE (pe stick sau disc); daca o gaseste, o monteaza si pune peste radacina un overlayfs (upper
+# si work pe ea), deci setarile, listele, pluginurile, inregistrarile si actualizarile raman acolo. Daca nu o gaseste, ruleaza din
+# memorie (overlay pe tmpfs); in meniu (Setari > Sistem) „Pastreaza setarile pe un stick” creeaza partitia HDS-DATE si
+# „Instaleaza pe disc” copiaza sistemul. Dupa modulul „rootfs” al initramfs-framework: primeste radacina in $ROOTFS_DIR.
+# HDS_PROC / HDS_SYS / HDS_MOUNT: pentru proba pe PC cu directoare false (vezi test_pcx1112a_hdsdate.py).
+hdsdate_enabled() { return 0; }
+hdsdate_run() {
+	local etich=${HDS_ETICHETA:-HDS-DATE}
+	local dev=""
+	for d in /dev/disk/by-label/$etich; do [ -e "$d" ] && dev=$d; done
+	[ -z "$dev" ] && dev=$(blkid -L "$etich" 2>/dev/null)
+	local ROOT=${ROOTFS_DIR:-/rootfs}
+	mkdir -p /hdsdate /hdsram
+	if [ -n "$dev" ] && mount -o rw "$dev" /hdsdate 2>/dev/null; then
+		mkdir -p /hdsdate/upper /hdsdate/work
+		SURSA=/hdsdate
+		echo "[hdsdate] setarile pe $dev"
+	else
+		mount -t tmpfs -o size=75% tmpfs /hdsram
+		mkdir -p /hdsram/upper /hdsram/work
+		SURSA=/hdsram
+		echo "[hdsdate] fara partitie $etich: rulare din memorie"
+	fi
+	mkdir -p /hdsjos
+	mount --move "$ROOT" /hdsjos 2>/dev/null || mount -o bind "$ROOT" /hdsjos
+	mount -t overlay overlay -o lowerdir=/hdsjos,upperdir=$SURSA/upper,workdir=$SURSA/work "$ROOT"
+	echo "$SURSA" > /hdsdate-sursa
+}

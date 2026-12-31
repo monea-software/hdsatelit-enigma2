@@ -646,6 +646,8 @@ def InitUsageConfig():
 		("volum", N_("Volumul (stânga mai încet, dreapta mai tare)"))])
 	# Circular list navigation; tiles keep their navigation.
 	config.usage.hds_meniu_circular = ConfigYesNo(default=False)
+	# TST2312A: DOWN on the last row goes to the coloured buttons (Components/HdsSagetiButoane.py)
+	config.usage.hds_sageti_butoane = ConfigYesNo(default=True)
 	config.usage.hds_meniu_submeniuri = ConfigYesNo(default=False)
 	config.usage.hds_meniu_unic = ConfigYesNo(default=False)
 	# KMN0912A (AS774): digits in front of rows can be hidden; numeric keys still select the same rows.
@@ -1278,13 +1280,6 @@ def InitUsageConfig():
 		HdsSamba.initConfig()
 	except Exception as eroare:
 		print("[UsageConfig] HdsSamba: %s" % eroare)
-
-	# HD Satelit Windows (0.8.1): accesul din retea la programul de pe calculator, oprit din fabrica (Components/HdsAccesReteaPC.py)
-	try:
-		from Components import HdsAccesReteaPC
-		HdsAccesReteaPC.initConfig()
-	except Exception as eroare:
-		print("[UsageConfig] HdsAccesReteaPC: %s" % eroare)
 
 	# HDSatelit: track collection during viewing (off / only watched channel /
 	# entire transponder, untested), row in setup.xml and web page /search (Components/HdsPisteCanale.py).

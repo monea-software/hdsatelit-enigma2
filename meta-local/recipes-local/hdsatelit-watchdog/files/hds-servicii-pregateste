@@ -1,0 +1,22 @@
+#!/bin/sh
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com (HD Satelit)
+# SPDX-License-Identifier: GPL-2.0-only
+# Refacere minima a conturilor de sistem lipsa, fara modificarea conturilor existente.
+set -eu
+case "${1:-}" in
+    avahi) cont=avahi; casa=/run/avahi-daemon ;;
+    dbus) cont=messagebus; casa=/var/lib/dbus ;;
+    *) exit 2 ;;
+esac
+if ! id -u "$cont" >/dev/null 2>&1; then
+    groupadd --system --force "$cont"
+    useradd --system --no-create-home --home-dir "$casa" --shell /bin/false --gid "$cont" "$cont"
+    echo "contul de sistem $cont refacut"
+fi
+if [ "$cont" = avahi ]; then
+    # Dupa schimbarea UID, chroot are nevoie de traversarea acestui director.
+    # Fisierele din el si drepturile lor raman neatinse.
+    if [ -d /etc/avahi ]; then
+        chmod a+rx /etc/avahi
+    fi
+fi

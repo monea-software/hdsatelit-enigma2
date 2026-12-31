@@ -1,0 +1,19 @@
+# HD Satelit: Axas E4HD Ultra 4K, date proc locale si contractul BSP 8100s.
+# SOC_FAMILY este bcm7252s; nodul chipset al receptorului raporteaza bcm7252.
+# Numai locul 1 este documentat: kernel=p2, root=p3, rootsubdir=linuxrootfs1.
+# Celelalte locuri si pornirea imaginii HDS nu au proba hardware.
+format=1
+distro=hdsatelit
+model=Axas E4HD Ultra 4K
+machine=8100s
+machinebuild=e4hdultra
+chip=bcm7252
+boxtype=e4hd
+hw=-
+partitions=-
+kernel_part=mmcblk0p2
+kernel_kib=8192
+rootfs_part=mmcblk0p3
+upd_path=/e4hd
+confirmat=nu
+familie=broadcom

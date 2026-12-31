@@ -1,0 +1,42 @@
+# HD Satelit: regulile garzii de model pentru Vivant DINOBOT 4K mini (masina u53, MACHINEBUILD dinobot4kmini), NECONFIRMAT
+# (CVD1312A, 13.12.2026; studiul in paralel-1111b/runda-0013/STUDIU-u53.md). Primul receptor Hi3798CV200 al nostru.
+# confirmat=nu pune garda din enigma2.sh in treapta a doua: hotarasc cipul, tipul placii si locul nucleului si al
+# sistemului; placa (hw), tabela partitiilor si marimea nucleului sunt numai avertismente, aratate de interfata.
+# Ce e dovedit din surse:
+# - chip: SOC_FAMILY hisi3798cv200 din u53.conf (stratul OE-Alliance meta-dinobot); modulele producatorului din
+#   u53-drivers-4.4.35-20200710 au vermagic 4.4.35_hi3798cv2x. CHIP_VERSION din /proc/msp/sys se scrie ca pe MV200
+#   (Hi3798MV200 la V20), deci aici Hi3798CV200; hi3798cv200 e deja in CIPURI_CUNOSCUTE ale garzii.
+# - kernel_part=mmcblk0p10, rootfs_part=mmcblk0p13: MTD_KERNEL si MTD_ROOTFS din dinobot-oem.inc (randurile
+#   dinobot4kmini); reteta le compara cu constructia.
+# - boxtype=u53: masina; pe u57 driverul producatorului scrie in /proc/stb/info/boxtype chiar numele masinii (u57). Pe
+#   u53 constanta nu se vede in clar (dvbmodule e criptat, il despacheteaza komession), deci valoarea de aici se confirma
+#   la primul raport al testerului.
+# Ce NU stim inca (nicio sursa publica nu le are; le da primul raport al testerului, apoi se scriu masurate si randul
+# confirmat=nu se scoate):
+# - hw=-: antetul partitiei deviceinfo (HW=) nu e citit de nimeni pentru noi; cu „-” garda nu il compara (nu inventam o
+#   placa).
+# - partitions: p6 e deviceinfo (showiframe-ul u53 scrie in /dev/mmcblk0p6), p10 kernel si p13 rootfs (dinobot-oem.inc);
+#   p1-p5 si p7-p8 sunt numele HiSilicon ale familiei Dinobot (ca pe u57: boot, bootargs, baseparam, pqparam, logo;
+#   loader pe care il cauta flash-apploader si trustedcore), fara marimi; p9, p11 si p12 se numesc aici necunoscutN.
+#   In treapta a doua nepotrivirea e numai un avertisment.
+# - kernel_kib=0: marimea partitiei nucleului, nemasurata.
+# upd_path=/dinobot/u53: dosarul in care Maintenance Mode cauta imaginea pe stick (= IMAGEDIR din dinobot-oem.inc, dosarul
+# din _mmc.zip); enigma2.sh il scrie in /proc/stb/info/upd_path inainte de showiframe. Tabelul de nume din showiframe-ul
+# u53 are aceeasi valoare (dinobot4kmini -> /dinobot/u53), deci scrierea nu schimba eticheta; il punem ca la toate
+# modelele Dinobot (verifica-model-070.py il cere).
+# emmc_min_kib nu se pune: memoria interna nu e masurata.
+# Reteta imaginii (hdsatelit-image.bb) citeste fisierul cand MACHINEBUILD=dinobot4kmini.
+format=1
+distro=hdsatelit
+model=Vivant DINOBOT 4K mini
+machine=u53
+machinebuild=dinobot4kmini
+chip=Hi3798CV200
+boxtype=u53
+hw=-
+partitions=boot,bootargs,baseparam,pqparam,logo,deviceinfo,loader,trustedcore,necunoscut9,kernel,necunoscut11,necunoscut12,rootfs
+kernel_part=mmcblk0p10
+kernel_kib=0
+rootfs_part=mmcblk0p13
+upd_path=/dinobot/u53
+confirmat=nu

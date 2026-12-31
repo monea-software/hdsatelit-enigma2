@@ -1,0 +1,48 @@
+--- a/src/codegen.rs
++++ b/src/codegen.rs
+@@ -93,7 +93,11 @@
+         fstring_quotes: Vec::new(),
+         loop_depth: 0,
+     };
+-    p.module(body);
++    if clean && body.is_empty() {
++        p.write_line("pass");
++    } else {
++        p.module(body);
++    }
+     if !clean {
+         p.write_line("# WARNING: Decompyle incomplete");
+     }
+@@ -2060,3 +2064,32 @@
+         _ => false,
+     }
+ }
++
++
++#[cfg(test)]
++mod empty_module_tests {
++    use super::*;
++    use crate::version::version_from_magic;
++
++    #[test]
++    fn clean_empty_modules_have_an_explicit_statement() {
++        for magic in [3413, 3425, 3439, 3495, 3531, 3571] {
++            let version = version_from_magic(magic).unwrap();
++            assert_eq!(generate(&[], version, true), "pass\n");
++        }
++    }
++
++    #[test]
++    fn incomplete_empty_modules_do_not_become_pass() {
++        let version = version_from_magic(3531).unwrap();
++        let text = generate(&[], version, false);
++        assert!(text.contains("WARNING"));
++        assert!(!text.contains("pass"));
++    }
++
++    #[test]
++    fn existing_pass_keeps_its_statement() {
++        let version = version_from_magic(3531).unwrap();
++        assert_eq!(generate(&[Stmt::Pass], version, true), "pass\n");
++    }
++}

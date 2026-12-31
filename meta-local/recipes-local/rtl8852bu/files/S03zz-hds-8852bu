@@ -1,0 +1,23 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# After sysfs, before modutils. Late USB enumeration still goes through udev.
+case "$1" in
+    start|"") ;;
+    *) exit 0 ;;
+esac
+[ ! -d /sys/module/8852bu ] || exit 0
+
+for iface in /sys/bus/usb/devices/*:*; do
+    [ -r "$iface/modalias" ] && [ ! -e "$iface/driver" ] || continue
+    IFS= read -r alias < "$iface/modalias" || continue
+    case "$alias" in
+        usb:*icFFiscFFipFFin*) ;;
+        *) continue ;;
+    esac
+    # Use the running kernel's alias index. Leave ambiguous matches to udev.
+    [ "$(modprobe -R "$alias" 2>/dev/null)" = 8852bu ] || continue
+    # Probe by alias to honour blacklists. Never hold up DVB on failure.
+    modprobe "$alias" || :
+    break
+done
+exit 0

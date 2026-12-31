@@ -1,0 +1,16 @@
+#!/bin/sh
+# Se incarca dupa driverele DVB. Alegerea motorului ramane in interfata.
+case "$1" in
+    start|restart)
+        [ -d /sys/module/dmxcsa ] && exit 0
+        ramas=30
+        while [ ! -e /dev/dvb/adapter0/demux0 ] && [ "$ramas" -gt 0 ]; do
+            sleep 1
+            ramas=$((ramas - 1))
+        done
+        if [ -e /dev/dvb/adapter0/demux0 ]; then
+            modprobe dmxcsa || echo "DmxCsa indisponibil pentru $(uname -r)" >&2
+        fi
+        ;;
+esac
+exit 0

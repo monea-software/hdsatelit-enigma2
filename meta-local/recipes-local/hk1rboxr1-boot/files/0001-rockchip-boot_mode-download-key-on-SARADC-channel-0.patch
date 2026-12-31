@@ -1,0 +1,28 @@
+From: Monea Software <noreply@hdsatelit.com>
+Date: Tue, 22 Dec 2026 01:50:00 +0200
+Subject: [PATCH] rockchip: boot_mode: read the download key on SARADC channel 0
+
+On the HK1 RBOX R1 (RK3318) the button in the AV jack is on SARADC channel 0
+(the U-Boot tree of its Android firmware: adc-keys, io-channels = <&saradc 0>,
+press threshold 10 mV), not on channel 1. Held at power on, U-Boot sets the
+download flag and resets; the DDR init of the box finds the flag and returns
+to the USB download mode of the BootROM, so the eMMC can always be written again.
+
+Upstream-Status: Inappropriate [board specific]
+---
+ arch/arm/mach-rockchip/boot_mode.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm/mach-rockchip/boot_mode.c b/arch/arm/mach-rockchip/boot_mode.c
+index 55e94566..c3d82cbf 100644
+--- a/arch/arm/mach-rockchip/boot_mode.c
++++ b/arch/arm/mach-rockchip/boot_mode.c
+@@ -52,7 +52,7 @@ __weak int rockchip_dnl_key_pressed(void)
+ 	ret = -ENODEV;
+ 	uclass_foreach_dev(dev, uc) {
+ 		if (!strncmp(dev->name, "saradc", 6)) {
+-			ret = adc_channel_single_shot(dev->name, 1, &val);
++			ret = adc_channel_single_shot(dev->name, 0, &val);
+ 			break;
+ 		}
+ 	}

@@ -1,0 +1,33 @@
+# HD Satelit: model guard rules for the Miraclebox Premium Mini (machine inihde, MACHINEBUILD mbmini), alpha, USB stick variant
+# only (MDC1912B, 19.12.2026; requested by olo, forum 658 #3889, 23.11.2026, who has the receiver). Study: runda-0013/STUDIU-mbmini.md.
+# BSP: https://github.com/oe-alliance/oe-alliance-core/tree/87fb81188909919291203c000561328eff2468ef/meta-brands/meta-ini
+# Broadcom BCM7358, MIPS, NAND; ini-oem.inc: "Broken bootloader can only flash around 100 MB" (FLASHSIZE 96), so the NAND
+# image does not fit (our smallest NAND image is ~154 MiB UBI). The system goes on a USB stick (HDS_VARIANTA=usb): the kernel
+# and the image of the NAND stay as they are, the initramfs of the OE-Alliance kernel (initramfs-mipsel.cpio.xz, built into
+# linux-ini-hde 3.12.1) reads STARTUP on the FAT partition 1 of the stick and starts partition 2 (ext4, label rootfs).
+# confirmat=nu: stage two of the enigma2.sh guard.
+# Values and their sources:
+#   chip=-: no reading of the chipset node of the ini driver: not compared (like the Zgemma Star S, the same BCM7358).
+#   boxtype: from public code: the free Enigma2 web interface (GPL, owibranding.py getAllInfo) reads /proc/stb/info/boxtype
+#            in lower case and names "ini-1000sv" = Miraclebox mbmini (procmodel.startswith("ini") ... endswith("1000sv")).
+#            The other ini-1000 names (ini-1000ru Sezam 1000HD, ini-1000de Xpeed LX) are other brands of the same board and
+#            driver (inihde), kept out. Not measured on a Premium Mini.
+#   kernel_part, rootfs_part: ini-oem.inc, mbmini row: MTD_KERNEL mtd2, MTD_ROOTFS mtd0 (the partitions are found by the names
+#            kernel and rootfs in /proc/mtd). kernel_kib=0 and partitions=-: the table of the ini kernel is not read
+#            (not compared; the system runs from the stick, the NAND keeps its own image).
+# confirmat=nu stays until our image boots on the receiver (olo, forum 658).
+format=1
+distro=hdsatelit
+model=Miraclebox Premium Mini
+machine=inihde
+machinebuild=mbmini
+chip=-
+boxtype=ini-1000sv,INI-1000SV,mbmini
+hw=-
+partitions=-
+kernel_part=mtd2
+kernel_kib=0
+rootfs_part=mtd0
+stocare=nand
+confirmat=nu
+familie=broadcom

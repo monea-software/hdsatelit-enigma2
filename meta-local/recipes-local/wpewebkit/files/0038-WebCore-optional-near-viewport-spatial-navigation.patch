@@ -1,0 +1,83 @@
+Subject: [PATCH] WebCore: optional spatial search near the visible viewport
+
+Upstream-Status: Inappropriate [receiver remote-control setting]
+
+--- a/Source/WebCore/page/SpatialNavigation.h
++++ b/Source/WebCore/page/SpatialNavigation.h
+@@ -95,7 +95,7 @@
+ 
+ struct FocusCandidate {
+     FocusCandidate() = default;
+-    FocusCandidate(Element*, FocusDirection);
++    FocusCandidate(Element*, FocusDirection, const LayoutRect* searchRect = nullptr);
+     explicit FocusCandidate(HTMLAreaElement* area, FocusDirection);
+     bool isNull() const { return !visibleNode; }
+     bool inScrollableContainer() const { return visibleNode && enclosingScrollableBox; }
+--- a/Source/WebCore/page/SpatialNavigation.cpp
++++ b/Source/WebCore/page/SpatialNavigation.cpp
+@@ -61,7 +61,7 @@
+ static void entryAndExitPointsForDirection(FocusDirection, const LayoutRect& startingRect, const LayoutRect& potentialRect, LayoutPoint& exitPoint, LayoutPoint& entryPoint);
+ static bool isScrollableNode(const ContainerNode&);
+ 
+-FocusCandidate::FocusCandidate(Element* element, FocusDirection direction)
++FocusCandidate::FocusCandidate(Element* element, FocusDirection direction, const LayoutRect* searchRect)
+     : distance(maxDistance())
+     , alignment(RectsAlignment::None)
+     , isOffscreen(true)
+@@ -80,6 +80,13 @@
+ 
+         visibleNode = element;
+         rect = nodeRectInAbsoluteCoordinates(*element, true /* ignore border */);
++    }
++
++    // Reject distant geometry before the two clipping/scroll-ancestor walks.
++    // Image-map areas keep their native virtual-rectangle handling.
++    if (searchRect && !is<HTMLAreaElement>(element) && !rect.intersects(*searchRect)) {
++        visibleNode = nullptr;
++        return;
+     }
+ 
+     focusableNode = element;
+--- a/Source/WebCore/page/FocusController.cpp
++++ b/Source/WebCore/page/FocusController.cpp
+@@ -26,6 +26,7 @@
+ 
+ #include "config.h"
+ #include "FocusController.h"
++#include <cstdlib>
+ 
+ #include "AXObjectCache.h"
+ #include "Chrome.h"
+@@ -1375,6 +1376,21 @@
+     current.focusableNode = focusedNode;
+     current.visibleNode = focusedNode;
+ 
++    // The launcher enables this only for the optional ordinary-browser setting.
++    // Keep one viewport on every side for the next scroll step. Nested scrollers
++    // and frames retain the full native path.
++    LayoutRect searchRect;
++    static bool nearViewport = [] {
++        const char* value = std::getenv("HDS_SPATIAL_NEAR_VIEWPORT");
++        return value && value[0] == '1' && !value[1];
++    }();
++    if (nearViewport) {
++        if (RefPtr frame = container.document().frame(); frame && frame->view()) {
++            searchRect = frameRectInAbsoluteCoordinates(frame.get());
++            searchRect.inflateX(searchRect.width());
++            searchRect.inflateY(searchRect.height());
++        }
++    }
+     unsigned candidateCount = 0;
+     for (; element; element = (is<HTMLFrameOwnerElement>(*element) || canScrollInDirection(*element, direction)) ? ElementTraversal::nextSkippingChildren(*element, &container) : ElementTraversal::next(*element, &container)) {
+         if (element == focusedNode)
+@@ -1383,7 +1399,9 @@
+         if (!element->isKeyboardFocusable(focusEventData) && !is<HTMLFrameOwnerElement>(*element) && !canScrollInDirection(*element, direction))
+             continue;
+ 
+-        FocusCandidate candidate = FocusCandidate(element.get(), direction);
++        bool restrictToViewport = nearViewport && !searchRect.isEmpty()
++            && !is<HTMLFrameOwnerElement>(*element) && !canScrollInDirection(*element, direction);
++        FocusCandidate candidate = FocusCandidate(element.get(), direction, restrictToViewport ? &searchRect : nullptr);
+         if (candidate.isNull())
+             continue;
+ 

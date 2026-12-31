@@ -1,0 +1,255 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "vusolose",
+ "generated_by": "receptor/imagine-hdsatelit/oe-build/fa-catalog-vendor.py (PRT0212A); sumele din arhivele DL_DIR si din stratul OE-Alliance, schimbarile refacute pe ele; radacina imaginii nu e citita",
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [],
+ "sources": [
+  {
+   "package": "vuplus-pau",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau/pau",
+   "sha256": "a766a812dd83ac763962c58d6dea0caae0caba93abbdbce5bd58b5a93f8b1bac",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau.bb"
+  },
+  {
+   "package": "vuplus-pau",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau/pau.sh",
+   "sha256": "a12d15e8cdc307dcdd87ab644c6aca5139572ab28f17bd66a37dc7ef209c1c91",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau.bb"
+  },
+  {
+   "package": "firmware-mn8847x",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb"
+  },
+  {
+   "package": "vuplus-dvb-proxy-vusolose",
+   "kind": "dl",
+   "name": "vuplus-dvb-proxy-vusolose-3.13.5-20190429.r0.tar.gz",
+   "sha256": "a7adfb721e6d431d04410dee07ff1404909b56d3d6467617cb7485f4e4990b19",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-drivers/vuplus-dvb-proxy-vusolose.bb"
+  },
+  {
+   "package": "vuplus-libgles-vusolose",
+   "kind": "dl",
+   "name": "libgles-vusolose-15.1-20190429.r0.tar.gz",
+   "sha256": "105863ebb673644dc86b058c3815ce4a3c5795961d39f2657cc319cd421dd9fc",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-graphics/libgles/vuplus-libgles-vusolose.bb"
+  },
+  {
+   "package": "vuplus-platform-util-vusolose",
+   "kind": "dl",
+   "name": "platform-util-vusolose-15.1-20190429.r0.tar.gz",
+   "sha256": "1b647018f2b8a9535efee81deeb67dc9ee3e9877296a958f3d3bc03b987f110c",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-platform-util-vusolose.bb"
+  }
+ ],
+ "packages": {
+  "firmware-mn8847x": {
+   "source_sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+   "version": "1.0-r0.hds1"
+  },
+  "vuplus-dvb-proxy-vusolose": {
+   "source_sha256": "a7adfb721e6d431d04410dee07ff1404909b56d3d6467617cb7485f4e4990b19",
+   "source": "vuplus-dvb-proxy-vusolose-3.13.5-20190429.r0.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-drivers/vuplus-dvb-proxy-vusolose.bb",
+   "version": "3.13.5-20190429.r0"
+  },
+  "vuplus-libgles-vusolose": {
+   "source_sha256": "105863ebb673644dc86b058c3815ce4a3c5795961d39f2657cc319cd421dd9fc",
+   "source": "libgles-vusolose-15.1-20190429.r0.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-graphics/libgles/vuplus-libgles-vusolose.bb",
+   "version": "15.1-20190429.r0"
+  },
+  "vuplus-pau": {
+   "source_sha256": "16afb3dde442be68376aea9d8ac64dcb57de9022ced3e83bed9da7b0fe2f92a9",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau/pau + meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau/pau.sh",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau.bb",
+   "version": "1.0-r2"
+  },
+  "vuplus-platform-util-vusolose": {
+   "source_sha256": "1b647018f2b8a9535efee81deeb67dc9ee3e9877296a958f3d3bc03b987f110c",
+   "source": "platform-util-vusolose-15.1-20190429.r0.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-platform-util-vusolose.bb",
+   "version": "15.1-20190429.r0"
+  }
+ },
+ "files": [
+  {
+   "path": "/lib/firmware/dvb-demod-mn88472-02.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:dvb-demod-mn88472-02.fw",
+   "algorithm": "sha256",
+   "hash": "7c5f7cd2675d0c69cae61bc4f0a442d9a0f7907fdc16fbd4c2ca34ab6c8cb94e"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88473-01.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/firmware/mn88472.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88472.fw",
+   "algorithm": "sha256",
+   "hash": "42845f794903eed6a4fd2c5628655dd258cac1c99cc9ba83af5f0adb575d9e19"
+  },
+  {
+   "path": "/lib/firmware/mn88473.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/modules/3.13.5/extra/bcm_event.ko",
+   "package": "vuplus-dvb-proxy-vusolose",
+   "source": "vuplus-dvb-proxy-vusolose-3.13.5-20190429.r0.tar.gz:bcm_event.ko",
+   "algorithm": "sha256",
+   "hash": "c71b39d52e6054f71a46637a4a4d3b68b304aa196054cd30fbee5d4ad89ebf38"
+  },
+  {
+   "path": "/lib/modules/3.13.5/extra/brcmfb.ko",
+   "package": "vuplus-dvb-proxy-vusolose",
+   "source": "vuplus-dvb-proxy-vusolose-3.13.5-20190429.r0.tar.gz:brcmfb.ko",
+   "algorithm": "sha256",
+   "hash": "1e364d4a587a79c32b2c2e05afe45212ba509d0aad78235c4bd22328d31a9640"
+  },
+  {
+   "path": "/lib/modules/3.13.5/extra/dvb-bcm7241.ko",
+   "package": "vuplus-dvb-proxy-vusolose",
+   "source": "vuplus-dvb-proxy-vusolose-3.13.5-20190429.r0.tar.gz:dvb-bcm7241.ko",
+   "algorithm": "sha256",
+   "hash": "36e35fd635c544b53c3cf0fc57c5ca2402b499c27b517a6efbfd0d792a63b7ed"
+  },
+  {
+   "path": "/lib/modules/3.13.5/extra/dvb_base.ko",
+   "package": "vuplus-dvb-proxy-vusolose",
+   "source": "vuplus-dvb-proxy-vusolose-3.13.5-20190429.r0.tar.gz:dvb_base.ko",
+   "algorithm": "sha256",
+   "hash": "4ca321c6d7d7d1ead86f7d4e6f90202ab9dcf2085b00836fd39ab7cbb353c40c"
+  },
+  {
+   "path": "/lib/modules/3.13.5/extra/fpga_directc.ko",
+   "package": "vuplus-dvb-proxy-vusolose",
+   "source": "vuplus-dvb-proxy-vusolose-3.13.5-20190429.r0.tar.gz:fpga_directc.ko",
+   "algorithm": "sha256",
+   "hash": "238d72f888363c7dec933f7ccc59d65e2a665fab33ae5ef64d07629d501f39c7"
+  },
+  {
+   "path": "/lib/modules/3.13.5/extra/procmk.ko",
+   "package": "vuplus-dvb-proxy-vusolose",
+   "source": "vuplus-dvb-proxy-vusolose-3.13.5-20190429.r0.tar.gz:procmk.ko",
+   "algorithm": "sha256",
+   "hash": "be9bb61970139ef1e66050f40206d2e8e195fe4fd4531ca228d43b25f285a122"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "vuplus-libgles-vusolose",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-graphics/libgles/vuplus-libgles-vusolose.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "vuplus-libgles-vusolose",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-graphics/libgles/vuplus-libgles-vusolose.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libdvb_base.so",
+   "package": "vuplus-libgles-vusolose",
+   "source": "libgles-vusolose-15.1-20190429.r0.tar.gz:libgles-vusolose/lib/libdvb_base.so",
+   "algorithm": "sha256",
+   "hash": "15ebb62b577ed2b359661e5da553cf19d2bf7c35d49e016f1cdbf199d401799b"
+  },
+  {
+   "path": "/usr/lib/libdvb_client.so",
+   "package": "vuplus-libgles-vusolose",
+   "source": "libgles-vusolose-15.1-20190429.r0.tar.gz:libgles-vusolose/lib/libdvb_client.so",
+   "algorithm": "sha256",
+   "hash": "50765aff71775be000cc3268c3872f4c33a5e69e2d9612f480bad17b13723ba3"
+  },
+  {
+   "path": "/usr/lib/libnxpl.so",
+   "package": "vuplus-libgles-vusolose",
+   "source": "libgles-vusolose-15.1-20190429.r0.tar.gz:libgles-vusolose/lib/libnxpl.so",
+   "algorithm": "sha256",
+   "hash": "1b98b5661a2484a795bd27367e0fe66adf742927e573848e51495d9ea99c6360"
+  },
+  {
+   "path": "/usr/lib/libv3ddriver.so",
+   "package": "vuplus-libgles-vusolose",
+   "source": "libgles-vusolose-15.1-20190429.r0.tar.gz:libgles-vusolose/lib/libv3ddriver.so",
+   "algorithm": "sha256",
+   "hash": "82f52b7789ac5ee9302f9bcff6942c57d95f9d69b8d47773d58f985444240c20",
+   "exception": {
+    "reason": "reteta OE-Alliance vuplus-libgles.inc: patchelf --set-soname libv3ddriver.so",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-vuplus/recipes-graphics/libgles/vuplus-libgles.inc (sha256 9b265284bb319245f965fbff395b9794d5b5ccf755e5298079ee623e29975e2a); patchelf-native 0.19.2 (openembedded-core ae5caface; builds/hds070/vusolose/tmp/sysroots-components/x86_64/patchelf-native/usr/bin/patchelf, sha256 0f79e9bcd62ee8f56fb5bf87071400cd95d5c85c9fa948c53a0486c4aff89b4d)",
+    "algorithm": "sha256",
+    "hash": "f6231f1d2368d8d988f29e31fa2796958f91dc22c8779a8ee5aa0def5676fe7f"
+   }
+  },
+  {
+   "path": "/etc/init.d/pau.sh",
+   "package": "vuplus-pau",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau/pau.sh",
+   "algorithm": "sha256",
+   "hash": "a12d15e8cdc307dcdd87ab644c6aca5139572ab28f17bd66a37dc7ef209c1c91"
+  },
+  {
+   "path": "/usr/bin/pau",
+   "package": "vuplus-pau",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-pau/pau",
+   "algorithm": "sha256",
+   "hash": "a766a812dd83ac763962c58d6dea0caae0caba93abbdbce5bd58b5a93f8b1bac",
+   "exception": {
+    "reason": "OE desparte depanarea si curata binarul la impachetare (reteta fara INHIBIT_PACKAGE_STRIP)",
+    "decision": "openembedded-core ae5caface meta/lib/oe/package.py (sha256 ce7e4ed332ed8cf6d3ee0567d6446dcc4d4e2ce2a2b0b59b7e40354414a60332) splitdebuginfo + runstrip; meta-oe-alliance 87fb81188 meta-oe/conf/layer.conf (sha256 6c06b895975102adf6ffedea7df7f6ce6e7a6e5df5d2cc0ab64ee7aeb5db2b38); mipsel-oe-linux-objcopy si -strip din hds070/vusolose (GNU strip (GNU Binutils) 2.47.20260726; sha256 131b66ff706868c550c365ab14e4fa9ef3a402f4df61cc6f9b8e96b1d53bcd43 / da28aeecdd9bd2b47809c50eb20b96a7176aa2c5ca1330a8d5f69a09446c136c)",
+    "algorithm": "sha256",
+    "hash": "dfdcc1466fe72611b26e4402288014980916141e95e9517fe696e72d26fa3510"
+   }
+  },
+  {
+   "path": "/etc/init.d/vuplus-platform-util",
+   "package": "vuplus-platform-util-vusolose",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-platform-util-vusolose/vuplus-platform-util.sysvinit",
+   "algorithm": "sha256",
+   "hash": "27231d5a3a21e5dd2e40a5ce1ff1f9374570a777c16f41b4f3e882e4dc935cff"
+  },
+  {
+   "path": "/usr/bin/config",
+   "package": "vuplus-platform-util-vusolose",
+   "source": "platform-util-vusolose-15.1-20190429.r0.tar.gz:platform-util-vusolose/config",
+   "algorithm": "sha256",
+   "hash": "69639c62e7baf9e702b16d07bf9061cdf5f91432eec2b61303a2a057a2ba82ab"
+  },
+  {
+   "path": "/usr/bin/dvb_server",
+   "package": "vuplus-platform-util-vusolose",
+   "source": "platform-util-vusolose-15.1-20190429.r0.tar.gz:platform-util-vusolose/dvb_server",
+   "algorithm": "sha256",
+   "hash": "4b03e24d83c16e5a8312f3bf4104d156b0c76f806cfebf93f68628dc84878e91"
+  },
+  {
+   "path": "/usr/bin/init_client",
+   "package": "vuplus-platform-util-vusolose",
+   "source": "platform-util-vusolose-15.1-20190429.r0.tar.gz:platform-util-vusolose/init_client",
+   "algorithm": "sha256",
+   "hash": "84086a570ef71b88f6c708f769c30f0134316913a1c3c6120da3467d91716013"
+  }
+ ]
+}

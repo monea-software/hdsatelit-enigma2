@@ -264,7 +264,7 @@ class HdsImportSetariScreen(Screen):
 		if s is not None:
 			text = surse_import.descriere_sursa(s)
 		elif self._cauta:
-			text = surse_import.text_se_cauta()
+			text = _("Se caută copiile pe stick-uri, discuri și în memoria receptorului…")
 		else:
 			text = surse_import.text_fara_surse()
 		if not self._cauta:
@@ -407,7 +407,8 @@ class HdsImportSetariScreen(Screen):
 			self._arata(_("Un import e deja în curs. Așteaptă să se termine."))
 			return
 		# message box has room for three rows: short backup name, full path is below the list
-		text = surse_import.text_confirmare() % scurt(surse_import.text_sursa(s))
+		text = _("Canalele și setările alese se înlocuiesc cu cele din „%s”. Cele de acum rămân într-o copie de "
+			"siguranță pe receptor. Continui?") % scurt(surse_import.text_sursa(s))
 		if alegeri_efective(self.alegeri, s).get("retea"):
 			text += "\n" + _("Rețeaua se schimbă: legătura poate cădea câteva secunde.")
 		if alegeri_efective(self.alegeri, s).get("acces"):

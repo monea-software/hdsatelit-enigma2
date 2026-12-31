@@ -188,8 +188,9 @@ public:
 		GstPad* pad;
 		subtype_t type;
 		std::string language_code; /* iso-639, if available. */
+		int hds_kind; /* 0 = whole subtitle or unknown, 1 = for the deaf (SDH), 2 = forced (only the lines in another language) */
 		subtitleStream()
-			:pad(0)
+			:pad(0), hds_kind(0)
 		{
 		}
 	};
@@ -339,9 +340,7 @@ private:
 	   waits at one wakeup, so one of each kind in the pump is enough. */
 	ePtr<eSocketNotifier> m_bus_notifier;
 	std::atomic<bool> m_subtitle_wake{false}, m_teletext_wake{false};
-	int m_bus_eveniment = -1;	/* Windows only: the event registered with poll() */
 	void listenToBus(GstBus *bus);
-	void stopListeningToBus();
 	void busReady(int) { gstPoll(Message(1)); }
 	void wakeOnce(std::atomic<bool> &waiting, int type);
 	/* FAZ1612P end */
