@@ -39,7 +39,7 @@ Stránky pre tieto súbory sú v angličtine.
 ## Pre vývojárov
 
 Čo sa nachádza v tomto repozitáry, ako sa vytvára obraz a aká je u neho licencia (GNU GPL, verzia 2), je napísané po
-[anglicky](README.md#for-developers). Kontakt: contact@hdsatelit.com
+[anglicky](README.md#for-developers).
 
 ## What is in this repository
 
@@ -138,35 +138,35 @@ The Ubuntu packages used for the build:
 apt-get install -y python3-html5lib autoconf automake bison bzip2 chrpath cmake coreutils cpio curl cvs debianutils default-jre default-jre-headless diffstat flex g++ gawk gcc gcc-12 gcc-multilib g++-multilib gettext git gzip help2man info iputils-ping java-common libc6-dev libc6-dev-i386 libglib2.0-dev libncurses-dev libperl4-corelibs-perl libproc-processtable-perl libsdl1.2-dev libserf-dev libtool libxml2-utils make ncurses-bin patch perl pkg-config psmisc python3 python3-git python3-jinja2 python3-pexpect python3-pip python3-setuptools quilt socat sshpass subversion tar texi2html texinfo unzip wget xsltproc xterm xz-utils zip zlib1g-dev zstd fakeroot lz4 git-lfs file locales
 ```
 
-## License
+## Licencia
 
-The code in `enigma2/` is licensed under the GNU GPL, version 2 (GPL-2.0-only); the license text is in
-[LICENSE](LICENSE). It starts from the enigma2 source code published by Dream Multimedia at the state of
-14 September 2011, derived under the GPLv2 as the original license of that version allows. Details in
-[enigma2/LICENSE](enigma2/LICENSE), the original text in [enigma2/LICENSE.original-2011](enigma2/LICENSE.original-2011),
-the authors in [enigma2/AUTHORS](enigma2/AUTHORS) and [enigma2/CREDITS](enigma2/CREDITS).
+Tento kód v `enigma2/` je licencovaný pod GNU GPL, verzia 2 (GPL-2.0-only); text licencie je v
+[LICENSE](LICENSE). Začína sa zdrojovým kódom enigma2 publikovaným spoločnosťou Dream Multimedia v stave z
+14 Septembera 2011, odvodené pod GPLv2 ako to pôvodná licencia dovoľuje. Podrobnosti v
+[enigma2/LICENSE](enigma2/LICENSE), pôvodný text v [enigma2/LICENSE.original-2011](enigma2/LICENSE.original-2011),
+autori v [enigma2/AUTHORS](enigma2/AUTHORS) a [enigma2/CREDITS](enigma2/CREDITS).
 
 Each recipe in `meta-local/` states its license (`LICENSE = ...`); the third-party programs brought in by the recipes
 keep their own licenses.
-The HD Satelit components `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin` and `hdsatelit-watchdog` are published under the GPLv2 license, like the rest of the image
-(decision of 23.10.2026). The recipes of version 0.8.2 still say `LICENSE = "CLOSED"`; this is corrected in the
-next version. Likewise, the note in [enigma2/README.md](enigma2/README.md) that the HDSatelit skin is "declared closed
-for now" no longer applies: the skin, in `skin/` and in `enigma2/HDSatelit/`, is under the GPLv2.
-The closed files brought in by `ssv6051-firmware` and `hk1rboxr1-ddr` belong to the chip manufacturers. They are not under the
-GPLv2: they are used as they are, without source code.
+Komponenty HD Satelit `hdsatelit-sigla-dreambox`, `hdsatelit-bootlogo`, `hdsatelit-netguard`, `hdsatelit-noduri`, `hdsatelit-opensubtitles`, `hdsatelit-partea-doua`, `hdsatelit-pornire-stick`, `hdsatelit-radacina-usb`, `hdsatelit-sigla-animata`, `hdsatelit-skin` and `hdsatelit-watchdog` sú publikované pod licenciou GPLv2, rovnako ako zvyšok image
+(rozhodnutie z 23.10.2026). The recipes verzie 0.8.2 stále uvádzajú `LICENSE = "CLOSED"`; toto bude opravené v
+nasledujúcej verzii. Rovnako poznámka v [enigma2/README.md](enigma2/README.md) že vzhľad HDSatelit je "teraz vedený ako uzavretý"
+už neplatí: vzhľad, v `skin/` a v `enigma2/HDSatelit/`, je pod GPLv2.
+Uzavreté súbory priniesli tvorcovia `ssv6051-firmware` a `hk1rboxr1-ddr` a patria výrobcom čipov.
+Nie sú pod GPLv2: používajú sa tak ako sú, bez zdrojového kódu.
 
-"Enigma" and "Dreambox" are trademarks of Dream Property GmbH. HD Satelit is an independent project, not affiliated
-with Dream Multimedia or with the receiver manufacturers.
+"Enigma" a "Dreambox" sú ocranné známky spoločnosti Dream Property GmbH. HD Satelit je nezávislý projekt, nie je pridružený
+s Dream Multimedia alebo s výrobcami prijímačov.
 
-## Contact
+## Kontakt
 
 contact@hdsatelit.com
 
 <!-- HDS-MODELE:inceput -->
 
-## Published models and variants
+## Zverejnen= modely a varianty
 
-| Key | Machine | Tag | Image | Layer |
+| Kľúč | Zariadenie | Značka | Obraz(Image) | Vrstva |
 |---|---|---|---|---|
 | `8100s` | `8100s` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
 | `amikoalien` | `amikoalien` | `v0.8.2-amikoalien` | `90f38edf1eb7` | `c785eb1b8e10` |
@@ -300,9 +300,9 @@ contact@hdsatelit.com
 
 <!-- HDS-ARBORI:inceput -->
 
-## Published trees
+## Zverejnené vetvy
 
-| Directory | Git tree |
+| Priečinok | Git vetva |
 |---|---|
 | `enigma2` | `fabd12322f1e2238c340c3cbcff74fc21c34c1fb` |
 | `meta-local` | `cfab85cde6ad99b44c0e26d9eb69c3b6df3b0e2f` |
