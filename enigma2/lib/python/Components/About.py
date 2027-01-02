@@ -278,8 +278,18 @@ class About:
 
 		return self._readFile("/etc/hostname") or "HD Satelit"
 
-	def getChipset(self):
+	def _cip(self):
+		"""/proc/stb/info/chipset. On the Spider X 4K the closed driver writes 3798mv300 there; the chip itself says Hi3798MV200
+		(the model guard reads it at every start) and so does the maker (told by the first tester, 29.12.2026)."""
 		cs = self._readFile("/proc/stb/info/chipset")
+		if cs and cs.strip().lower() in ("3798mv300", "hi3798mv300"):
+			from Tools.HardwareInfo import getModelName
+			if getModelName() == "spiderx4k":
+				return "3798mv200"
+		return cs
+
+	def getChipset(self):
+		cs = self._cip()
 		if cs:
 			if cs.lower() in ("3798mv200", "hi3798mv200"):
 				return "HiSilicon Hi3798MV200 (15000 DMIPS)"
@@ -319,7 +329,7 @@ class About:
 					model = val
 
 		# STB chipset identification (HiSilicon etc.)
-		chipset = self._readFile("/proc/stb/info/chipset")
+		chipset = self._cip()
 		if chipset:
 			chipset_name = numeHiSilicon(chipset) or chipset
 			if model and "hisilicon" not in model.lower():

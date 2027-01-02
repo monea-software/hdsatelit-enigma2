@@ -52,7 +52,7 @@ De aici încolo, pagina e despre codul sursă: ce e în acest depozit și cum se
 | `pc/` | numai la etichetele programelor pentru calculator: cum se construiesc și componentele lor de la alții |
 
 Sunt fișierele din care s-a construit versiunea 0.8.2. Arborele git al dosarului `enigma2/` este
-`97704e7206d00ce16ac39dab5374f71f86c217e8`, același cu cel construit (`git rev-parse HEAD:enigma2`).
+`faf73dde83b722fa09dc2c351eae5ba032fad73c`, același cu cel construit (`git rev-parse HEAD:enigma2`).
 Fiecare construcție publicată are eticheta ei. Tabelul [Published models and variants](README.md#published-models-and-variants),
 de la sfârșitul paginii în engleză, spune ce etichetă are fiecare model: ca să construiești unul, pornești de la
 eticheta lui și de la README-ul de acolo.
@@ -111,7 +111,7 @@ navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2027-01-01 07:07:34 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2027-01-01 07:07:37 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` adaugă și fișierele pe care `.gitignore` din cod le-ar sări; `git config` e numai pentru `git commit` pe un
