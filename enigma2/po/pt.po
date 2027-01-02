@@ -99438,19 +99438,3 @@ msgstr "A pausa da emissão parou: a pen ou o disco está quase cheio. Apaga gra
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Não foi possível concluir o restauro da cópia. Podes iniciá-lo de novo em «Cópia das definições»."
-
-#: lib/python/Components/HdsRedareSpider.py
-msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
-msgstr "A imagem não arrancou. O recetor envia-nos a causa sozinho."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
-msgstr "O programa de reprodução não arrancou. Volta à imagem no slot anterior."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
-msgstr "O Spider X 4K não arranca pelo NeoBoot. Usa um slot livre no menu Multiboot do receptor."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
-msgstr "O tuner GX1133 não foi detetado. Volta à imagem no slot anterior."

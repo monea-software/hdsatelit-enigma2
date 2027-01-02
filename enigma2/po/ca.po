@@ -97494,19 +97494,3 @@ msgstr "La pausa de l'emissió s'ha aturat: la memòria USB o el disc està gair
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "No s'ha pogut acabar la restauració de la còpia. Pots tornar-la a iniciar des de «Còpia de la configuració»."
-
-#: lib/python/Components/HdsRedareSpider.py
-msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
-msgstr "La imatge no ha arrencat. El receptor ens envia la causa tot sol."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
-msgstr "El reproductor no ha arrencat. Torna a la imatge del lloc anterior."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
-msgstr "Spider X 4K no arrenca per NeoBoot. Fes servir un lloc lliure del menú Multiboot del receptor."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
-msgstr "No s'ha detectat el sintonitzador GX1133. Torna a la imatge del lloc anterior."
