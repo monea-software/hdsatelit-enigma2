@@ -208,7 +208,44 @@ rz_cod_paza() {
 		done
 		[ -n "$rz_c" ] || rz_c=E199
 	fi
+	# A missing verdict or GX alone cannot identify another board when S04 failed.
+	case $rz_c in
+		E291|E208|E108)
+			if grep -qsx 'machinebuild=spiderx4k' "$HDS_PAZA_REGULI" &&
+				{ [ "$rz_c" = E291 ] || { [ "$rz_np" = " model_id " ] && [ "$rz_v" = no-gx1133 -o -z "$rz_v" ]; }; } &&
+				{ { [ -r "$HDS_PAZA_RADACINA/proc/modules" ] && ! grep -q '^hi_dvb ' "$HDS_PAZA_RADACINA/proc/modules"; } ||
+				grep -qsE '^SPX fail (hds_gx1133|spiderx4k.conf|integrity|mediu|kernel|NeoBoot|extra) ' "$HDS_PAZA_RADACINA/dev/.hds-spx-s04"; }; then
+				rz_c=E304
+			fi ;;
+	esac
 	echo "$rz_c"
+}
+
+# Keep the first core error or the call that never returned. Optional devices
+# (e.g. AHCI or wireless) must not hide a later DVB failure.
+rz_spx_date() {
+	rz_trace=$HDS_PAZA_RADACINA/dev/.hds-spx-s04
+	if [ ! -s "$rz_trace" ]; then
+		echo "spx_pas=S04"
+		return
+	fi
+	head -c 16384 "$rz_trace" | rz_filtru | awk '
+		/^SPX try / { step=$3; err=""; next }
+		/^SPX fail / {
+			if (!bad && $3 !~ /^(libahci|libahci_platform|cfg80211|uwe5621_.*|hisi_sci)$/) {
+				bad=$3; rc=$4; reason=($3==step ? err : "")
+			}
+			step=""; next
+		}
+		/^SPX done/ { step=""; next }
+		/^(insmod:|modprobe:|Spider X: incompatible component|.*: (cd: |exec: ))/ {err=$0}
+		END {
+			if (!bad) { bad=step; reason=err }
+			if (bad !~ /^[A-Za-z0-9._-]+$/) bad="hi_dvb"
+			print "spx_pas=" substr(bad,1,40)
+			if (rc ~ /^[0-9]+$/) print "spx_rc=" substr(rc,1,3)
+			if (reason) print "spx_eroare=" substr(reason,1,180)
+		}'
 }
 
 # the first IPv4 address of the receiver (not 127.x); nothing when there is none
@@ -248,6 +285,7 @@ rz_date() {
 		echo "pas=$rz_pas"
 		echo "cod=$1"
 		echo "coduri=$*"
+		if [ "$1" = E304 ] && grep -qsx 'machinebuild=spiderx4k' "$HDS_PAZA_REGULI"; then rz_spx_date; fi
 		echo "ip=$(rz_ip)"
 		echo "port=$HDS_REZERVA_PORT"
 		echo "durata=$HDS_REZERVA_DURATA"
@@ -541,7 +579,7 @@ rz_urm_web_opreste() {
 rz_urm_cod() {
 	rz_faza=cod
 	rz_toate=$(rz_cod_paza)
-	[ -s "$D/drivere" ] && rz_toate="$rz_toate E304"
+	[ "$rz_toate" != E304 ] && [ -s "$D/drivere" ] && rz_toate="$rz_toate E304"
 	set -- $rz_toate $1
 	rz_cod=$1
 	rz_date "$@"
@@ -819,7 +857,7 @@ iesire)
 	printf '%s\n' "${rz_cauza:-cod $rz_ret}" | head -n 1 > "$D/cauza"
 	rz_paza=$(rz_cod_paza)
 	rz_dr=""
-	[ -s "$D/drivere" ] && rz_dr=E304
+	[ "$rz_paza" != E304 ] && [ -s "$D/drivere" ] && rz_dr=E304
 	# safe mode done: the previous settings were put back (automat=), or, with that step turned off, 3 ends in it
 	rz_ms=""
 	if [ "${HDS_MOD_SIGUR:-}" = 1 ] && [ -f "$HDS_MOD_SIGUR_SEMN" ]; then

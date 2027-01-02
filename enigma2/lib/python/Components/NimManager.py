@@ -1715,7 +1715,15 @@ class NimManager:
 		# nim_slots is an array which has exactly one entry for each slot, even for empty ones.
 		self.nim_slots = [ ]
 
+		# The public DVB module may leave the socket list empty. Keep every other socket.
+		spider = False
+		if os.path.isdir("/sys/module/hds_gx1133"):
+			from Components.HdsPazaModel import lipsaTunerSpiderX, tunerSpiderX
+			spider = tunerSpiderX()
 		nimfile = tryOpen("/proc/bus/nim_sockets")
+		if spider and nimfile is None:
+			from io import StringIO
+			nimfile = StringIO()
 
 		if nimfile is None:
 			return
@@ -1769,6 +1777,9 @@ class NimManager:
 				entries[current_slot]["name"] = _("N/A")
 				entries[current_slot]["isempty"] = True
 		nimfile.close()
+		if spider:
+			lipsa = lipsaTunerSpiderX()
+			entries[0] = {"type": "DVB-S2", "name": "GX1133 (%s)" % lipsa if lipsa else "GX1133", "frontend_device": 0, "isempty": False}
 		
 		from os import path
 		split_usb = set()
