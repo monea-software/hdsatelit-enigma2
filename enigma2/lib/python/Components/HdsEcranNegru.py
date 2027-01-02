@@ -951,9 +951,6 @@ def parametri_transponder(tp, fel, clasa=None):
 # ---------------------------------------------------------------- decoder frames (HiSilicon)
 
 HISI_DIR = "/proc/hisi/msp"
-if os.path.isfile("/usr/bin/hds-spiderx4k") and not os.path.isdir(HISI_DIR):
-	# Spider X 4K: the same files, one folder higher; without them a channel with a good picture was reported as having none (29.12.2026)
-	HISI_DIR = "/proc/msp"
 HISI_VDEC = HISI_DIR + "/vdec%02d"
 _HISI = {"are": None}
 

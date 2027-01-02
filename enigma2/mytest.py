@@ -1377,11 +1377,6 @@ def _hdsPregatestePornirea():
 
 	profile("Init:VolumeControl")
 	vol = VolumeControl(session)
-	from os.path import isfile as fisierSpider
-	session.redareSpider = None
-	if fisierSpider("/usr/bin/hds-spiderx4k"):
-		from Components.HdsRedareSpider import Legatura
-		session.redareSpider = Legatura(session.nav)
 	try:
 		from Components import HdsCititor
 		HdsCititor.porneste(session)
@@ -2298,8 +2293,6 @@ def _hdsIncheieSesiunea(session):
 	session.nav.stopService()
 	_pasIesire("oprirea canalului")
 	profile("nav shutdown")
-	if getattr(session, "redareSpider", None) is not None:
-		session.redareSpider.inchide()
 	session.nav.shutdown()
 	_pasIesire("temporizatoarele")
 

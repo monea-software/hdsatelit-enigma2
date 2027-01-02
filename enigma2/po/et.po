@@ -101005,19 +101005,3 @@ msgstr "Saate paus peatus: mälupulk või ketas on peaaegu täis. Kustuta vanu s
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Koopia taastamist ei saanud lõpule viia. Saad selle uuesti käivitada menüüst „Seadete koopia“."
-
-#: lib/python/Components/HdsRedareSpider.py
-msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
-msgstr "Pilt ei käivitunud. Vastuvõtja saadab meile põhjuse ise."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
-msgstr "Esitusprogramm ei käivitunud. Mine tagasi eelmises pesas oleva pildi juurde."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
-msgstr "Spider X 4K ei käivitu NeoBooti kaudu. Kasuta vastuvõtja Multiboot-menüüs vaba pesa."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
-msgstr "GX1133 tuunerit ei tuvastatud. Mine tagasi eelmises pesas oleva pildi juurde."
