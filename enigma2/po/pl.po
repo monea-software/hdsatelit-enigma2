@@ -105665,3 +105665,19 @@ msgstr "Pauza na żywo została zatrzymana: pendrive lub dysk jest prawie pełny
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Nie udało się dokończyć przywracania kopii. Możesz uruchomić je ponownie w menu „Kopia ustawień”."
+
+#: lib/python/Components/HdsRedareSpider.py
+msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
+msgstr "Obraz się nie uruchomił. Odbiornik sam wyśle nam przyczynę."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
+msgstr "Odtwarzacz nie uruchomił się. Wróć do image w poprzednim slocie."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
+msgstr "Spider X 4K nie uruchamia się przez NeoBoot. Użyj wolnego slotu w menu Multiboot odbiornika."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
+msgstr "Nie wykryto tunera GX1133. Wróć do image w poprzednim slocie."

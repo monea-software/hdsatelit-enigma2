@@ -1870,6 +1870,8 @@ def verifica_pachetul(dosar, imagine, rad=None, oprit=None):
 	cod, _text, marcaj = _verifica_marcajul(H, text_marcaj, rad or RADACINA)
 	if cod != H.PACHET_BUN:
 		_jurnal("marcajul: %s" % cod)
+		if (marcaj or {}).get("machinebuild") in ("sx88v2", "spiderx4k") and _text:
+			return None, _text
 		return None, _t(T_ALT_RECEPTOR)
 	if not straina and (marcaj.get("machinebuild") != imagine.get("masina") or marcaj.get("version") != imagine.get("versiune")):
 		_jurnal("marcajul e pentru %s %s, lista spune %s %s" % (marcaj.get("machinebuild"), marcaj.get("version"),
@@ -3054,6 +3056,8 @@ class ImagineOnline(object):
 		if not ((self._imagine or {}).get("straina") and text_marcaj is None):
 			cod, _text, _marcaj = _verifica_marcajul(H, text_marcaj, RADACINA)
 			if cod != H.PACHET_BUN:
+				if (_marcaj or {}).get("machinebuild") in ("sx88v2", "spiderx4k") and _text:
+					return _text
 				return _t(T_ALT_RECEPTOR)
 			modele = H.modeleInstalare(_marcaj, RADACINA)
 		if self._modele_acceptate and self._modele_acceptate != modele:

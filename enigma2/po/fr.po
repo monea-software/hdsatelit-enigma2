@@ -104811,3 +104811,19 @@ msgstr "La pause du direct s'est arrêtée : la clé ou le disque est presque pl
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "La restauration de la copie n’a pas pu être terminée. Tu peux la relancer depuis « Copie des réglages »."
+
+#: lib/python/Components/HdsRedareSpider.py
+msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
+msgstr "L'image n'a pas démarré. Le récepteur nous envoie la cause tout seul."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
+msgstr "Le lecteur n'a pas démarré. Revenez à l'image dans l'emplacement précédent."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
+msgstr "Spider X 4K ne démarre pas via NeoBoot. Utilisez un emplacement libre dans le menu Multiboot du récepteur."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
+msgstr "Le tuner GX1133 n'a pas été détecté. Revenez à l'image dans l'emplacement précédent."

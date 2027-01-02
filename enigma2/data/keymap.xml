@@ -486,6 +486,8 @@
 	<map context="InfobarMenuActions">
 		<key id="KEY_MENU" mapto="mainMenu" flags="mr" />
 		<key id="KEY_SPACE" mapto="mainMenu" flags="mr" />
+		<!-- RBX2212A: the house key of the Android box remotes (HK1); it had no action while a channel plays -->
+		<key id="KEY_HOMEPAGE" mapto="mainMenu" flags="m" />
 	</map>
 	
 	<!-- tasta INFO intr-un ecran, numele folosit de pluginurile externe -->

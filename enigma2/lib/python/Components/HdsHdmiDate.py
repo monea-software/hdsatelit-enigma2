@@ -1134,6 +1134,17 @@ def _rand(eticheta, valoare, ton=None):
 	return ('valoare', eticheta, valoare, ton or NORMAL)
 
 
+# Amlogic boxes on the mainline kernel (X96 mini; e2osd of meson-drm, XMI3012C): the names its driver gives in
+# /proc/stb/info/chipset. The three- and four-digit successors (S905X3, S905X4) run the vendor kernels, with other files.
+CIP_E2OSD = re.compile(r'^(S905[A-Z]?|S912|G12A|S4|meson)$')
+
+
+def iesire_e2osd(cip):
+	"""True when /proc/stb/video belongs to e2osd: only a write of videomode changes HDMI (videomode_50hz/60hz/24hz are
+	kept for the frame rate of the video), and videomode always reads back the mode that is on HDMI now."""
+	return CIP_E2OSD.match((cip or '').strip()) is not None
+
+
 def coloane(s, ales_in_setari=None):
 	"""The three columns of the screen: lists of ('title', text) and ('value', label, value, tone).
 	`ales_in_setari` = mode from Settings (config.av.hds_videomode), if the screen knows it."""
