@@ -100634,3 +100634,19 @@ msgstr "Пауза эфира остановилась: флешка или ди
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Восстановление копии не удалось завершить. Его можно запустить снова в меню «Копия настроек»."
+
+#: lib/python/Components/HdsRedareSpider.py
+msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
+msgstr "Изображение не запустилось. Ресивер сам отправит нам причину."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
+msgstr "Проигрыватель не запустился. Вернись к имиджу в предыдущем слоте."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
+msgstr "Spider X 4K не запускается через NeoBoot. Используй свободный слот в меню Multiboot ресивера."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
+msgstr "Тюнер GX1133 не обнаружен. Вернись к имиджу в предыдущем слоте."

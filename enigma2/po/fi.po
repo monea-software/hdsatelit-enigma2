@@ -101854,3 +101854,19 @@ msgstr "Lähetyksen tauotus pysähtyi: USB-muistitikku tai levy on lähes täynn
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Kopion palautusta ei voitu viedä loppuun. Voit käynnistää sen uudelleen kohdasta ”Asetusten kopio”."
+
+#: lib/python/Components/HdsRedareSpider.py
+msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
+msgstr "Kuva ei käynnistynyt. Vastaanotin lähettää syyn meille itse."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
+msgstr "Toisto-ohjelma ei käynnistynyt. Palaa edellisen paikan järjestelmäkuvaan."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
+msgstr "Spider X 4K ei käynnisty NeoBootin kautta. Käytä vastaanottimen Multiboot-valikosta vapaata paikkaa."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
+msgstr "GX1133-viritintä ei havaittu. Palaa edellisen paikan järjestelmäkuvaan."

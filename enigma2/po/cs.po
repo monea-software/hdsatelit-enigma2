@@ -99678,3 +99678,19 @@ msgstr "Pauza vysílání se zastavila: USB flash disk nebo disk je téměř pln
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Obnovení kopie se nepodařilo dokončit. Můžeš ho znovu spustit v nabídce „Kopie nastavení“."
+
+#: lib/python/Components/HdsRedareSpider.py
+msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
+msgstr "Obraz se nespustil. Přijímač nám příčinu pošle sám."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
+msgstr "Přehrávač se nespustil. Vrať se k image v předchozím slotu."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
+msgstr "Spider X 4K nejde spustit přes NeoBoot. Použij volný slot v menu Multiboot receiveru."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
+msgstr "Tuner GX1133 nebyl detekován. Vrať se k image v předchozím slotu."
