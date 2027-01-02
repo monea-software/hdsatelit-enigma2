@@ -643,6 +643,12 @@ class ComenziMotor(object):
 				return
 			self._anuleazaNit()
 			real = proba.orbital if locked else None
+			if real is not None and real != tinta:
+				# Here nothing confirms but the tables of the very position (a stored position is written in the motor); not clear = not confirmed, not forgotten.
+				from Components.HdsMotorPozitie import pozitieDinTabele
+				citit, real = real, pozitieDinTabele(real, tinta, ref if (ref or {}).get("orbital_position") == tinta else None, False)
+				if real is None:
+					T.jurnal("motor NIT: tuner=%s target=%s tables=%s: not clear, the position stays" % (slot, tinta, citit))
 			self.pozitie_stiuta = tinta if real == tinta else None
 			self._amprenta_pozitiei = T.amprentaReferinte(slot) if real == tinta else None
 			if real is not None and real != tinta:

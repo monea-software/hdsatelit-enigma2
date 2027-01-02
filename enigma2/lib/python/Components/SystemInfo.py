@@ -185,6 +185,9 @@ except OSError:
 SystemInfo["HdsServiciiNative"] = os.path.isfile("/usr/lib/gstreamer-1.0/libgsthdswvdecrypt.so")
 _yt_baza = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Screens", "HdsYouTube.")
 SystemInfo["HdsYouTube"] = os.path.exists(_yt_baza + "py") or os.path.exists(_yt_baza + "pyc")
+# The still picture before the interface (data/menu.xml, requires="!HdsFaraPozaPornire": with an older SystemInfo the entry stays; GHS2812A): not on the Zgemma H17 and H7, where tools/enigma2.sh.in no
+# longer shows it, because the first channel after it stayed on one frame.
+SystemInfo["HdsFaraPozaPornire"] = _about_mb in ("zgemmah17combo", "zgemmah17twin", "zgemmah7")
 # HD Satelit OS (image for PC x64, PCX1112B): "Startup", A/B slots, sticks, and key list (data/menu.xml, requires="HdsPornirePC"); only with
 # the flag set by the hdspc-slot-ab recipe (not on receivers and not in HD Satelit Windows/Linux office programs).
 SystemInfo["HdsPornirePC"] = os.path.exists("/etc/hdsatelit-os")

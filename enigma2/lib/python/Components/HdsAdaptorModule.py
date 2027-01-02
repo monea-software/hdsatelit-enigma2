@@ -374,7 +374,8 @@ def aplica_plan(sistem, plan, identitate, generatie):
 def _sincronizeaza(sistem):
 	p = pregateste_plan(sistem)
 	a = aplica_plan(sistem, p, p['identitate'], p['generatie'])
-	while a.pas(p['generatie']):
+	pe_fir = threading.current_thread() is not threading.main_thread()
+	while a.pas(p['generatie'], asteapta=pe_fir):
 		pass
 	return a.facute
 

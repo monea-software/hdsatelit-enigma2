@@ -4,6 +4,7 @@
 from collections import deque
 import os
 import socket
+import stat
 import struct
 import threading
 import time
@@ -58,16 +59,31 @@ def _tcp(familie, inoduri):
 					j += (lung + 3) & ~3
 
 
+def _acelasi(fd, inode):
+	"""The number still belongs to the socket found in the list (a device can have the same inode number: the kind counts too)."""
+	st = os.fstat(fd)
+	return stat.S_ISSOCK(st.st_mode) and st.st_ino == inode
+
+
 def _intern(socluri, gazde):
 	"""Citeste o copie temporara a descriptorului, inclusiv fara modulul inet_diag."""
 	import fcntl
 	import termios
 	rez = {}
 	for inode, fd in socluri.items():
+		copy = -1
 		try:
-			with socket.fromfd(fd, socket.AF_INET, socket.SOCK_STREAM) as s:
-				if os.fstat(s.fileno()).st_ino != inode:
-					continue
+			# On a zap the sockets of the old channel close meanwhile and their numbers go to other files, also to audio0 and video0.
+			# socket.fromfd() left its copy open when the number was no longer a socket: the decoder stayed taken until a restart of
+			# the interface. Look before the copy, look again on it, and close it on every way out.
+			if not _acelasi(fd, inode):
+				continue
+			copy = os.dup(fd)
+			if not _acelasi(copy, inode):
+				continue
+			# SOCK_NONBLOCK here only tells Python to leave the mode alone: with a default timeout set by an extension it would change the connection of the player too
+			with socket.socket(type=socket.SOCK_STREAM | socket.SOCK_NONBLOCK, proto=0, fileno=copy) as s:
+				copy = -1
 				peer = s.getpeername()
 				if not isinstance(peer, tuple) or peer[0].removeprefix("::ffff:") not in gazde:
 					continue
@@ -80,6 +96,9 @@ def _intern(socluri, gazde):
 				rez[inode] = (rtt, octeti, coada)
 		except (OSError, ValueError, AttributeError):
 			continue
+		finally:
+			if copy >= 0:
+				os.close(copy)
 	return rez
 
 

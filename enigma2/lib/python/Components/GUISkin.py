@@ -172,7 +172,8 @@ class GUISkin:
 		self.summaries.append(summary)
 
 	def removeSummary(self, summary):
-		self.summaries.remove(summary)
+		if summary in self.summaries:		# a screen whose opening failed has none yet
+			self.summaries.remove(summary)
 
 	# HDSatelit: screen title also kept as screenTitle, the name from other images; their plugins read it on any screen.
 	screenTitle = ""

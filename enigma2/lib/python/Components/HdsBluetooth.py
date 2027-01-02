@@ -29,6 +29,20 @@ _HID = ("00001124-", "00001812-")
 OMISE = "/var/lib/hdsatelit/btreconnect-omise"
 
 
+def _inRomana():
+	try:
+		from Components.Language import language
+		return language.getLanguage()[:2] == "ro"
+	except Exception:
+		return False
+
+
+def _aceInRepaus(info):
+	# A bonded ACE800BT may sleep immediately after pairing. Do not claim it is connected.
+	return all(re.search(r"(?m)^\s*" + field + r"\s*$", info) for field in
+		("Name: ACE800BT", "Paired: yes", "Bonded: yes", "Trusted: yes", "Connected: no")) and _HID[1] in info.lower()
+
+
 def _omite(address, omis=True):
 	# The disassociation intent is kept separate from the base and BlueZ keys.
 	path = os.path.join(OMISE, address.upper().replace(":", ""))
@@ -439,6 +453,7 @@ class Manager:
 				# The discovery session belongs to this short lived client only.
 				self._cere(["scan", "on"], timeout=20)
 			elif actiune == "asociaza":
+				inRepaus = False
 				_omite(address, False)
 				info = self._cere(["info", address], timeout=3)
 				self._verifica_hid(info)
@@ -458,10 +473,16 @@ class Manager:
 					if str(e) != 'bluez': raise
 					raise RuntimeError('trust')
 				if not re.search(r"Connected: yes", info):
-					self._cere(["connect", address], timeout=15)
+					try:
+						self._cere(["connect", address], timeout=15)
+					except RuntimeError as err:
+						if str(err) != "bluez" or "Name: ACE800BT" not in info:
+							raise
 				info = self._cere(["info", address], timeout=3)
 				if not re.search(r"Connected: yes", info):
-					raise RuntimeError("connect")
+					if not _aceInRepaus(info):
+						raise RuntimeError("connect")
+					inRepaus = True
 			elif actiune == "dezasociaza":
 				_omite(address)
 				try:
@@ -478,7 +499,12 @@ class Manager:
 				from Components.HdsBluetoothTaste import aplica
 				aplica()
 			if actiune == "asociaza":
-				if tip == "controler":
+				if inRepaus:
+					message = _("Telecomanda ACE800BT este asociată. Apasă o tastă pentru reconectare.")
+					if message.startswith("Telecomanda") and not _inRomana():
+						# this text comes with a correction, which cannot bring catalogues: English where they do not have it
+						message = "The ACE800BT remote is paired. Press a key on it to reconnect."
+				elif tip == "controler":
 					message = _("Controlerul este asociat și conectat. Butoanele lui merg acum ca o telecomandă (ALBASTRU: tastele lui).")
 				else:
 					message = _("Tastatura este asociată și conectată.") if tip == "tastatura" else _("Telecomanda este asociată și conectată.")

@@ -1692,6 +1692,43 @@ class ConfigSubsectionContent(object):
 # config.dipswitches.append(ConfigYesNo())
 # config.dipswitches.append(ConfigYesNo())
 # config.dipswitches.append(ConfigYesNo())
+def _grupSalvat(values):
+	"""The saved values of a group. A plain value in the settings file where the image or an extension has a group now counts as nothing saved: it raised while the
+	settings were loaded and the interface did not start. Anything else that is not a group still raises."""
+	try:
+		return dict(values)
+	except ValueError:
+		if not isinstance(values, str):
+			raise
+		print("[Config] settings: a plain value where a group is expected, left out")
+		return {}
+
+
+def _incarca(item):
+	"""load() of an item, as before. The file may hold a group where a plain setting is now. If the setting could not load it, it raised here and the interface did not
+	start: it forgets the group. If the setting only took the group itself as its value, it starts with its default and the group stays in saved_value, so it is
+	written back as before (ConfigNothing keeps the advanced settings of a tuner in simple mode this way)."""
+	if not isinstance(item, ConfigElement) or not isinstance(item.saved_value, dict):
+		item.load()
+		return
+	value = item.saved_value
+	try:
+		item.load()
+	except Exception:
+		print("[Config] settings: a group where a plain setting is expected, left out")
+		item.saved_value = None
+		item.load()
+		return
+	try:
+		taken = item.value is value
+	except Exception:
+		taken = True
+	if taken and hasattr(item, "default"):
+		item.saved_value = None
+		item.load()
+		item.saved_value = value
+
+
 class ConfigSubList(list, object):
 	def _muta(self, metoda, *args, **kw):
 		try:
@@ -1720,7 +1757,7 @@ class ConfigSubList(list, object):
 
 	def load(self):
 		for x in self:
-			x.load()
+			_incarca(x)
 
 	def cancel(self):
 		for x in self:
@@ -1736,10 +1773,16 @@ class ConfigSubList(list, object):
 
 	def setSavedValue(self, values):
 		ConfigElement._hdsGeneratieSalvate += 1
-		self.stored_values = dict(values)
+		self.stored_values = _grupSalvat(values)
 		for (key, val) in list(self.stored_values.items()):
-			if int(key) < len(self):
-				self[int(key)].saved_value = val
+			try:
+				i = int(key)
+			except ValueError:
+				if not isinstance(key, str):
+					raise
+				continue
+			if i < len(self) and (i >= -len(self) or not isinstance(key, str)):
+				self[i].saved_value = val
 
 	saved_value = property(getSavedValue, setSavedValue)
 
@@ -1749,7 +1792,7 @@ class ConfigSubList(list, object):
 		list.append(self, item)
 		if i in self.stored_values:
 			item.saved_value = self.stored_values[i]
-			item.load()
+			_incarca(item)
 
 	def dict(self):
 		return dict([(str(index), value) for index, value in enumerate(self)])
@@ -1769,7 +1812,7 @@ class ConfigSubDict(ConfigElement._DictionarViu):
 
 	def load(self):
 		for x in list(self.values()):
-			x.load()
+			_incarca(x)
 
 	def cancel(self):
 		for x in list(self.values()):
@@ -1785,7 +1828,7 @@ class ConfigSubDict(ConfigElement._DictionarViu):
 
 	def setSavedValue(self, values):
 		ConfigElement._hdsGeneratieSalvate += 1
-		self.stored_values = dict(values)
+		self.stored_values = _grupSalvat(values)
 		for (key, val) in list(self.items()):
 			if str(key) in self.stored_values:
 				val.saved_value = self.stored_values[str(key)]
@@ -1797,7 +1840,7 @@ class ConfigSubDict(ConfigElement._DictionarViu):
 		dict.__setitem__(self, key, item)
 		if str(key) in self.stored_values:
 			item.saved_value = self.stored_values[str(key)]
-			item.load()
+			_incarca(item)
 
 	def dict(self):
 		return self
@@ -1845,7 +1888,7 @@ class ConfigSubsection(object):
 		if x is not None:
 			#print "ok, now we have a new item,", name, "and have the following value for it:", x
 			value.saved_value = x
-			value.load()
+			_incarca(value)
 
 	def __getattr__(self, name):
 		try:
@@ -1864,7 +1907,7 @@ class ConfigSubsection(object):
 		return res
 
 	def setSavedValue(self, values):
-		values = dict(values)
+		values = _grupSalvat(values)
 		ConfigElement._hdsGeneratieSalvate += 1
 		self.content.stored_values = values
 		for (key, val) in list(self.content.items.items()):
@@ -1880,7 +1923,7 @@ class ConfigSubsection(object):
 
 	def load(self):
 		for x in list(self.content.items.values()):
-			x.load()
+			_incarca(x)
 
 	# EXIT in a settings screen that holds entire subsections (SubsSupport 2.0.0: keyCancel does x.cancel() on
 	# config.plugins.subsSupport.external, report 493925): like save(), on every setting inside.
@@ -2011,24 +2054,32 @@ class Config(ConfigSubsection):
 			name = l[:n]
 			val = l[n+1:].strip()
 
-			names = name.split('.')
+			names = name.split('.', 250)
 #			if val.find(' ') != -1:
 #				val = val[:val.find(' ')]
 
 			base = tree
 
+			# A settings file may hold both a value and a group under the same name (config.a=1, config.a.b=2), or a line without a key. It raised here, while the
+			# settings were loaded, and the interface fell at every start (reports 5149 and 5159, 31.12.2026). The last line wins, as it always did for a value
+			# after its group; a line without a key or without "=" is left out. Past 250 names the rest is one key:
+			# written back the same, without the depth that raised.
+			if len(names) < 2 or "=" not in l:
+				continue
 			for n in names[:-1]:
-				base = base.setdefault(n, {})
-
+				child = base.get(n)
+				if not isinstance(child, dict):
+					child = base[n] = {}
+				base = child
 			base[names[-1]] = val
 
 			if not base_file: # not the initial config file..
 				#update config.x.y.value when exist
 				try:
 					configEntry = eval(name)
-					if configEntry is not None:
+					if configEntry is not None and not isinstance(configEntry, (ConfigSubsection, ConfigSubList, ConfigSubDict)):
 						configEntry.value = val
-				except (SyntaxError, KeyError):
+				except (SyntaxError, KeyError, AttributeError):
 					pass
 
 		# we inherit from ConfigSubsection, so ...

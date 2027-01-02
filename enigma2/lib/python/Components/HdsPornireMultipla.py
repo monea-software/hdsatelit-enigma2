@@ -252,6 +252,7 @@ NOTA_DISCURI = N_("Sunt mai multe discuri puse în receptor, iar la pornire nume
 	"care nu ai nevoie: lista se actualizează singură.")
 PE_STICK = N_("Imaginea de acum rulează de pe card sau stick, dar nu îi găsesc locul printre cele de pornire.")
 NICIUNA = N_("Nu am găsit alte imagini instalate, nici în memorie, nici pe card sau stick.")
+NEVERIFICAT = N_("Nu am putut verifica pornirea multiplă. Nu se poate alege altă imagine acum.")
 NOTA_O_DATA = N_("Altă imagine a cerut ca următoarea pornire să fie o singură dată în imaginea ei. Imaginea aleasă aici "
 	"pornește la repornirea de după aceea.")
 # Vu+ 4K with kexec: boot failed on a location other than the one in STARTUP (pornireCazuta, below)
@@ -1376,6 +1377,12 @@ def _deschideBoot(radacina, monteaza, numaiCitire=False):
 		_log("oaspete in lantul XC (X-CYBER): partitia de pornire nu se deschide")
 		return None, None
 	d = dosarBoot(radacina) or _dosarKexec(radacina)
+	if not d and numaiCitire:
+		# GHS2812A: the kernel turns a FAT partition with errors read only (errors=remount-ro). A second mount is then refused
+		# (EBUSY) and the list came out empty, so what the system has mounted is read as it is.
+		d = _dosarBootMontat(radacina)
+		if d and os.path.basename(d).startswith("hds-pornire-"):
+			d = None		# the mount of another thread (TV and web at once), which takes it away when it is done
 	if d:
 		return d, None
 	chk = chkrootBoot(radacina)
@@ -1398,6 +1405,15 @@ def modPornire(radacina=None):
 	"""Memory mode from the current command line (hd51_4.boxmode=N on AX HD51) or "" when absent."""
 	m = MOD_CMDLINE.search(linieComanda(radacina))
 	return str(int(m.group(1))) if m else ""
+
+
+def _bootNecitit(dosar):
+	"""The folder of the boot files, or every one of them, gives a read error: nothing is known about the other images."""
+	try:
+		nume = [n for n in os.listdir(dosar) if NUME_STARTUP.match(n) or NUME_STARTUP_MOD.match(n) or NUME_STARTUP_LINUX.match(n)]
+	except OSError:
+		return True
+	return bool(nume) and all(_citeste(os.path.join(dosar, n), 1) is None for n in nume)
 
 
 def startupuri(dosar, radacina=None):
@@ -2203,6 +2219,8 @@ def locuri(radacina=None, monteaza=None, numai=None):
 	try:
 		# Recovery (location 0) only at kexec: there is an image in the flash root; at bootoptions it is the factory menu.
 		fisiere = _sabloane(boot) if kexec else startupuri(boot, radacina)
+		if not kexec and not fisiere and _bootNecitit(boot):
+			rez["eroare"] = True
 		o_data = kexec and os.path.lexists(os.path.join(boot, O_DATA))
 		incarcator = None if kexec or numai is not None else _incarcatorDin(boot, radacina)
 		android = None if kexec or numai not in (None, "0", 0) else _androidFastboot(boot, cmd, radacina)
@@ -2968,6 +2986,9 @@ def nota(stare):
 			not l.get("fara_loc") for l in lista) else NOTA)]
 	elif any(l.get("motiv") for l in lista):
 		text = []
+	elif stare.get("eroare") and all(l.get("fara_loc") for l in lista):
+		# the boot partition or the one of the images could not be read: nothing is known about other images
+		text = [_(NEVERIFICAT)]
 	else:
 		text = [_(NICIUNA)]
 	if maiMulteDiscuri(stare):

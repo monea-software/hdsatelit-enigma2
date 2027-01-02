@@ -184,9 +184,10 @@ class AplicarePlan(object):
 		if _semn(self.sistem.cale(p)) != self.semne[p]:
 			raise ValueError('Plan invechit')
 
-	def pas(self, generatie):
-		# Application from GUI does not wait for a compatible synchronization in progress.
-		if not _lacat.acquire(blocking=False):
+	def pas(self, generatie, *, asteapta=False):
+		# GUI ticks must return immediately. Only the synchronous worker may
+		# sleep on contention. A timeout consumes no step or validation.
+		if not _lacat.acquire(timeout=0.020 if asteapta else 0):
 			return True
 		try:
 			return self._pas(generatie)

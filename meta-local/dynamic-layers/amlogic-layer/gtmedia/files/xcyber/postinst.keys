@@ -1,0 +1,3 @@
+if [ -z "$D" ]; then
+    /usr/bin/python3 -B /usr/lib/hds-xcyber/xc_keys.py /etc/rc_keymaps/xcyber.toml /etc/rc_keymaps/.xc-before-upgrade
+fi

@@ -2559,6 +2559,10 @@ def _legaturiDisponibile(pagina):
 		pagina = procesor_web.faraLegaturaDacaLipseste(pagina)
 		from . import afisaj_web
 		pagina = afisaj_web.faraLegaturaDacaLipseste(pagina)
+		# the picture of the start is not shown on every receiver (Components/SystemInfo.py, HdsFaraPozaPornire); same decision as in menu.xml
+		from Components.SystemInfo import SystemInfo
+		if SystemInfo.get("HdsFaraPozaPornire", False):
+			pagina = re.sub(r'  <a href="/screens">[^<]*</a>\n', "", pagina)
 		# "Download subtitles" is in the image from 0.3.2: link is missing only if page import failed
 		if not _DESCARCARE_PUSA["pagina"]:
 			# by address, not by text: the panel is translated into the receiver's language

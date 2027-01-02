@@ -131,7 +131,11 @@ class HdsPornireMultipla(Screen):
 
 	def citeste(self, verifica=False):
 		"""Reading the list on a thread: mounts and card reads do not keep the interface busy."""
-		if self.inchis or self.stergere or self.citire is not None:
+		if self.inchis or self.stergere:
+			return
+		if self.citire is not None:
+			# asked again while the sizes are still measured (a choice was written, the sticks were looked at): once more, right after them
+			self.refaLista = self.refaLista or not verifica
 			return
 		self.citire = citire = {}
 		semnVechi = self.semn
@@ -153,6 +157,8 @@ class HdsPornireMultipla(Screen):
 				if P.disponibil():
 					stare = P.locuri()
 					if hasattr(P, "locuriCuSpatiu"):
+						# REP2512J (forum 28717, four images on an Ustym 4K PRO): the sizes take 20 to 30 s after a start; the list is shown before them
+						citire["intai"] = dict(stare, locuri=[dict(l) for l in stare["locuri"]])
 						P.locuriCuSpatiu(stare)
 				else:
 					stare = {"locuri": [], "indisponibil": True}
@@ -171,7 +177,13 @@ class HdsPornireMultipla(Screen):
 		self.ceasFir.start(100, False)
 
 	def veziFirul(self):
-		if self.inchis or self.citire is None or "stare" not in self.citire:
+		if self.inchis or self.citire is None:
+			return
+		if "stare" not in self.citire:
+			intai = self.citire.pop("intai", None)
+			if intai and intai["locuri"] and not self.stare["locuri"] and not intai.get("eroare"):
+				self.stare = intai
+				self.arataLista()
 			return
 		self.ceasFir.stop()
 		self.semn = self.citire.get("semn")
@@ -181,6 +193,16 @@ class HdsPornireMultipla(Screen):
 			return
 		incompleta = self.stare.get("eroare") or self.stare.get("indisponibil") or self.stare.get("citire_incompleta")
 		self.reincearca = time.monotonic() + 30 if incompleta else 0
+		self.arataLista()
+		if self.refaLista:
+			self.refaLista = False
+			self.semn = None
+			self.citeste()
+			return
+		if self._semnCompatibil:
+			self.ceasDiscuri.start(2000, False)
+
+	def arataLista(self):
 		title = (_(P.BA_BUTON) if self.stare.get("schema") == getattr(P, "FEL_BA", None) and
 			self.stare.get("schema") else _(P.TITLU))
 		ales = self._ales()
@@ -206,13 +228,6 @@ class HdsPornireMultipla(Screen):
 				nota = _("Ecranul și componenta pornirii multiple nu au aceeași versiune. Lista se poate citi, dar schimbarea discurilor nu se urmărește automat.") + "\n\n" + nota
 			self["nota"].setText(nota)
 		self.butoane()
-		if self.refaLista:
-			self.refaLista = False
-			self.semn = None
-			self.citeste()
-			return
-		if self._semnCompatibil:
-			self.ceasDiscuri.start(2000, False)
 
 	def veziDiscurile(self):
 		"""A disk was inserted or removed: the list refreshes so the user does not have to open the screen again."""

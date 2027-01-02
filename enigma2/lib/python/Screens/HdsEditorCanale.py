@@ -571,11 +571,38 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self.ceasPas.callback.append(self._pasAmanat)
 		self._amanat = None
 		self._bandaAmanata = None           # problem band found while another screen (tips) was on top
+		self._deDeschis = None              # window asked for by a background answer, waiting for the editor in front (_inFata)
+		self.ceasFata = eTimer()
+		self.ceasFata.callback.append(self._acumInFata)
 		self.sigle = None                   # Logos (picons on rows) or None when off / missing
 
 		self.onLayoutFinish.append(self._pregateste)
 		self.onExecBegin.append(self._laExecBegin)
 		self.onClose.append(self._laInchidere)
+
+	# ------------------------------------------------------------ windows asked for by background answers
+
+	def _inFata(self, functie, peste=False):
+		"""function() opens a window and comes from a clock (list read or refused, list from the stick, editing moved to the web
+		page), not from a key: now, when the editor is in front, otherwise once, when it is in front again. Session.open refuses a
+		window while another one is closing (the editor itself after EXIT, or one above it), and on a loaded receiver the answer can
+		arrive right then (EDL2912A, S 8120, the wait for the repair of the list). Only the last request is kept; a closed editor
+		opens nothing.
+		peste: over another open window too, when the session takes one."""
+		if self.inchis:
+			return
+		if self.execing or (peste and self.session.in_exec):
+			self._deDeschis = None
+			functie()
+			return
+		self._deDeschis = functie
+		_jurnal('a window waits until the editor is in front')
+
+	def _acumInFata(self):
+		if self.inchis or not self.execing or self._deDeschis is None:
+			return
+		functie, self._deDeschis = self._deDeschis, None
+		functie()
 
 	# ------------------------------------------------------------ preparation
 
@@ -627,6 +654,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 	def _deschideSesiunea(self):
 		if self.inchis:
 			return
+		self._deDeschis = None              # an answer of the previous attempt no longer matters
 		self.lucru = _('Se citește lista de canale…')
 		G.deschide_fundal(self._sesiuneGata, self._sesiuneEroare, cine='tv', nume=_('televizorul'))
 
@@ -677,7 +705,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 				self.ceasBuchetNou.callback.append(self._buchetNouFiltre)
 			self.ceasBuchetNou.start(500, True)
 			return
-		self.keyFiltre()
+		self._inFata(self.keyFiltre)
 
 	def _numeDinFiltre(self, selectie):
 		"""Proposed bouquet name: selected filters, briefly ("HD and 4K, English audio")."""
@@ -745,6 +773,10 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self.lucru = ''
 		if self.inchis:
 			return
+		_jurnal('session not opened: %r' % (e,))
+		self._inFata(boundFunction(self._spuneEroarea, e))
+
+	def _spuneEroarea(self, e):
 		if isinstance(e, G.Ocupat) and not e.acum:
 			# list is open in web interface: a single question, Yes = editing moves here
 			text = e.mesaj or _('Lista de canale e deschisă acum pentru editare în interfața web.')
@@ -754,7 +786,6 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self.session.openWithCallback(self._raspunsPreia, MessageBox, text + '\n' + _('Editezi aici, pe televizor?'),
 				MessageBox.TYPE_YESNO, default=False)
 			return
-		_jurnal('sesiunea nu s-a deschis: %r' % (e,))
 		self.session.openWithCallback(self._inchideFaraIntrebare, MessageBox,
 			str(e) if isinstance(e, G.Eroare) else _('Editorul de canale nu se poate deschide acum.'),
 			MessageBox.TYPE_INFO, timeout=10)
@@ -775,9 +806,18 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if self.inchis:
 			return
 		if fel == 'preluat' and self.s is not None and not self.s.valida():
-			self.s = None
-			self.session.openWithCallback(self._inchideFaraIntrebare, MessageBox,
-				_('Editarea a trecut în interfața web. Editorul de aici se închide.'), MessageBox.TYPE_INFO, timeout=10)
+			# what was still on its way has no list to enter any more and must not take the place of the message
+			self.fir.opreste()
+			self._amanat = None
+			if getattr(self, 'ceasBuchetNou', None) is not None:
+				self.ceasBuchetNou.stop()
+			self._inFata(self._spunePreluarea, peste=True)
+
+	def _spunePreluarea(self):
+		# the lost session stays until here: the answer of a window that was closing finds it, and is refused by the common part
+		self.s = None
+		self.session.openWithCallback(self._inchideFaraIntrebare, MessageBox,
+			_('Editarea a trecut în interfața web. Editorul de aici se închide.'), MessageBox.TYPE_INFO, timeout=10)
 
 	def _destinatieInitiala(self, buchete):
 		"""Prefer a writable favourites list. Keep the chooser for generated lists."""
@@ -871,6 +911,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			_jurnal('inchis (%s)' % ' < '.join(reversed(sir)))
 		except Exception:
 			pass
+		# from here on, not from onClose: that one comes later, and the answers arriving in between must open nothing
+		self.inchis = True
 		Screen.close(self, *rez)
 
 	def _laExecBegin(self):
@@ -878,6 +920,9 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if self._bandaAmanata and not self.inchis:
 			text, self._bandaAmanata = self._bandaAmanata, None
 			self._spune(text, 15000)
+		if self._deDeschis is not None:
+			# not from here: the editor would stay hidden after that window (it is shown only after onExecBegin)
+			self.ceasFata.start(0, True)
 
 	def execEnd(self):
 		# Screen does not have onExecEnd: another screen on top (menu, on-screen keyboard) = execEnd
@@ -906,6 +951,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		self.ceasPornire.stop()
 		self.ceasSigle.stop()
 		self.ceasPas.stop()
+		self.ceasFata.stop()
+		self._deDeschis = None
 		self.fir.opreste()
 		if self.sigle is not None:
 			self.sigle.opreste()
@@ -4095,7 +4142,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			self._spune(_('În arhivă nu e nicio listă de canale (lamedb sau bouquets.tv).'))
 			return
 		self._importAcum = (cale, rad, ce)
-		self._intrebareImport()
+		self._inFata(self._intrebareImport)
 
 	def _titluImport(self):
 		import os
@@ -4362,7 +4409,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 
 	def _unealta(self, fel, extra=None):
 		from Screens.HdsEditorCanaleUnelte import HdsEditorCanaleBife
-		self.session.openWithCallback(self._dupaUnealta, HdsEditorCanaleBife, self.s, fel, self.radio, extra)
+		# also right after the list was read (unealtaPornire), not only from a key
+		self._inFata(lambda: self.session.openWithCallback(self._dupaUnealta, HdsEditorCanaleBife, self.s, fel, self.radio, extra))
 
 	def _dupaUnealta(self, schimbat=False):
 		if schimbat:

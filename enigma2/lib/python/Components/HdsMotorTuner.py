@@ -762,6 +762,49 @@ def orbitalDinTabele(tabele):
 	return None
 
 
+# tenths of a degree: the tables of a satellite often have its old position or that of its pair (26.0 for 26.1; 1.0W for 0.8W); under half a
+# degree, as the scan compares them (HdsCautareTv.alti_sateliti)
+ACELASI_SATELIT = 4
+# Satellites that one dish position receives together: 7.0W, whose own tables say 7.3W or 8.0W; 52.0E, whose 12303 V says 53.0E
+VECIN_SATELIT = 10
+
+
+def distanta(a, b):
+	return min((a - b) % 3600, (b - a) % 3600)
+
+
+def acelasiSatelit(real, tinta):
+	"""Is the position read from the tables the satellite asked for? (real None = no tables)"""
+	if real is None or tinta is None or real < 0 or tinta < 0:
+		return False
+	return distanta(real, tinta) <= ACELASI_SATELIT
+
+
+def satelitVecin(real, pozitie):
+	"""At most one degree apart (see VECIN_SATELIT)."""
+	if real is None or pozitie is None or real < 0 or pozitie < 0:
+		return False
+	return distanta(real, pozitie) <= VECIN_SATELIT
+
+
+def satelitPrinMotor(slot, orbital):
+	"""Does this satellite come through the motor? In the advanced mode another LNB of the same tuner may belong to a fixed dish; a satellite without
+	an LNB of its own takes that of the entries for all satellites (3601-3604). False also when it cannot be told."""
+	try:
+		nim = _nims()[slot]
+		if nim.configMode.value != "advanced":
+			return True
+		sateliti = nim.advanced.sat
+
+		def cu_motor(cheie):
+			numar = int(sateliti[cheie].lnb.value) if cheie in sateliti else 0
+			return nim.advanced.lnb[numar].diseqcMode.value == "1_2" if numar else None
+		propriu = cu_motor(orbital)
+		return any(cu_motor(x) for x in range(3601, 3605)) if propriu is None else propriu
+	except Exception:
+		return False
+
+
 def demuxProgram(serviciu):
 	try:
 		from enigma import iServiceInformation
@@ -789,7 +832,7 @@ class CitireOrbital:
 	"""One bounded read per tune. Only the demux number crosses threads."""
 
 	def __init__(self, demux):
-		self.orbital = None
+		self.orbital = self.transport = None      # the position in the tables; (TSID, ONID) they belong to
 		self.gata = demux is None
 		self._stop = threading.Event()
 		if not self.gata:
@@ -805,6 +848,9 @@ class CitireOrbital:
 				adapter, number = divmod(demux, 256)
 				tabele = flux.citeste(flux.SursaDemux(number, adapter), anulat=self._stop.is_set, acordat=True)
 				self.orbital = orbitalDinTabele(tabele)
+				numere = [(tabele.get("sdt") or {}).get(k) for k in ("tsid", "onid")]
+				if self.orbital is not None and all(isinstance(n, int) for n in numere):
+					self.transport = tuple(numere)
 		except Exception as e:
 			jurnal("motor NIT: %r" % (e,))
 		finally:

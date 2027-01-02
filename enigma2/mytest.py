@@ -446,7 +446,11 @@ class Session:
 			if self.current_dialog is None:
 				print("[Session] inchidere fara ecran curent")
 			elif self.current_dialog.isTmp:
-				self.current_dialog.doClose()
+				inainte, self._hdsInFereastra = self._hdsInFereastra, True
+				try:
+					self.current_dialog.doClose()
+				finally:
+					self._hdsInFereastra = inainte
 				del self.current_dialog
 			elif hasattr(self.current_dialog, "callback"):
 				del self.current_dialog.callback
@@ -573,14 +577,18 @@ class Session:
 			self.summary.show()
 			c.addSummary(self.summary)
 
-		c.saveKeyboardMode()
-		c.execBegin()
+		inainte, self._hdsInFereastra = self._hdsInFereastra, True
+		try:
+			c.saveKeyboardMode()
+			c.execBegin()
 
-		# when execBegin opened a new dialog, don't bother showing the old one.
-		if c == self.current_dialog and self.in_exec and do_show:
-			c.show()
-			if getattr(self, "hdsCititor", None) is not None:
-				self.hdsCititor.deschis()
+			# when execBegin opened a new dialog, don't bother showing the old one.
+			if c == self.current_dialog and self.in_exec and do_show:
+				c.show()
+				if getattr(self, "hdsCititor", None) is not None:
+					self.hdsCititor.deschis()
+		finally:
+			self._hdsInFereastra = inainte
 		if getattr(self, "_hdsCallbackuriAmanate", None):
 			self.processDelayHds(True)
 
@@ -588,7 +596,11 @@ class Session:
 		assert self.in_exec
 		self.in_exec = False
 
-		self.current_dialog.execEnd()
+		inainte, self._hdsInFereastra = self._hdsInFereastra, True
+		try:
+			self.current_dialog.execEnd()
+		finally:
+			self._hdsInFereastra = inainte
 		self.current_dialog.restoreKeyboardMode()
 		self.current_dialog.hide()
 
@@ -785,9 +797,32 @@ class Session:
 		else:
 			self.current_dialog = None
 
+	# True while the code of a screen runs from the session's own execBegin, execEnd or doClose (its hooks)
+	_hdsInFereastra = False
+
+	def hdsTerminaInchiderea(self):
+		"""URG2812A (report 4360, AS2214, AS2080): a closed dialog leaves only at processDelay, 0 ms later. A screen opened in between took its place as the
+		current one, and the late processDelay destroyed the new screen instead of the closed one: a message of an extension that expired right before the channel
+		bar opened took the bar with it, or the window opened by the first key. The closing is finished first; the function that receives its result may close
+		another one, which is finished as well. From the hooks of the screen that closes nothing can be finished: the opening is refused, as with screens below."""
+		for tura in range(21):
+			if self.in_exec or self.current_dialog is None or not self.delay_timer.isActive():
+				return
+			if self._hdsInFereastra or tura == 20:
+				break
+			print("[Session] %s is still closing: finished before the next screen opens" % self.current_dialog.__class__.__name__)
+			self.delay_timer.stop()
+			self.processDelay()
+		raise RuntimeError("modal open are allowed only from a screen which is modal!")
+
 	def execDialog(self, dialog):
 		# HDSatelit 0.7.7 (DLG): un ecran care e deja deschis (ecranul de sus sau unul din stiva) nu se pune inca o data:
 		# lista de canale deschisa de doua ori la pornire (o tasta + lantul de pornire) cadea la al doilea EXIT
+		if dialog is self.current_dialog or any(d[0] is dialog for d in self.dialog_stack):
+			print("[Session] %s e deja deschis, nu-l pun a doua oara in stiva" % dialog.__class__.__name__)
+			return
+		self.hdsTerminaInchiderea()
+		# asked again: the function that received the result of the closed screen may have opened this very dialog
 		if dialog is self.current_dialog or any(d[0] is dialog for d in self.dialog_stack):
 			print("[Session] %s e deja deschis, nu-l pun a doua oara in stiva" % dialog.__class__.__name__)
 			return
@@ -800,9 +835,14 @@ class Session:
 			HdsAnimatiiFerestre.laDeschidere(self, dialog)
 		self.execBegin()
 
+	def _hdsNemodal(self):
+		"""No screen has the keys now and one is still there: under this one, or closing from its own hook. With nothing left (an event loop inside a hook has served the
+		closing to the end) a new screen is an ordinary first one."""
+		return not self.in_exec and bool(self.dialog_stack or (self._hdsInFereastra and (self.current_dialog is not None or self.delay_timer.isActive())))
+
 	def openWithCallback(self, callback, screen, *arguments, **kwargs):
 		# HDSatelit 0.7.6 (NBM): amanata cu tot cu callback, numai pentru pluginurile straine (Components/HdsDeschidereAmanata.py)
-		if self.dialog_stack and not self.in_exec and HdsDeschidereAmanata is not None:
+		if self._hdsNemodal() and HdsDeschidereAmanata is not None:
 			plugin = HdsDeschidereAmanata.deAmanat(self)
 			if plugin:
 				return HdsDeschidereAmanata.amana(self, plugin, callback, screen, arguments, kwargs)
@@ -812,7 +852,10 @@ class Session:
 		return dlg
 
 	def open(self, screen, *arguments, **kwargs):
-		if self.dialog_stack and not self.in_exec:
+		# with other screens below, a request made while one closes is refused or postponed (next lines); without them it went on
+		if not self.dialog_stack and not self._hdsInFereastra:
+			self.hdsTerminaInchiderea()
+		if self._hdsNemodal():
 			# HDSatelit 0.7.6 (NBM): cererea unui plugin strain se deschide cand e iar un ecran modal (open intoarce None);
 			# codul imaginii primeste eroarea ca inainte (Components/HdsDeschidereAmanata.py)
 			if HdsDeschidereAmanata is not None:
@@ -939,15 +982,33 @@ class Session:
 		from Screens.Toast import Toast
 		Toast.instance.showToast(text=text, toastType=Toast.TYPE_ERROR, timeout=timeout)
 
+	def hdsRezumatRupt(self):
+		"""URG2812A: the dialog of the current small screen was destroyed under it, so its elements are gone and each show, hide or close fails. It is taken apart as
+		far as that goes and emptied, like one closed by somebody else: popSummary knows that kind and the dialog gets another."""
+		print("[Session] the small screen of a closed dialog is dropped: %s" % self.summary.__class__.__name__)
+		print_exc(file=stdout)
+		rupt = self.summary
+		try:
+			rupt.doClose()
+		except Exception:
+			pass		# the same missing elements
+		vars(rupt).clear()
+
 	def pushSummary(self):
 		if self.summary is not None:
-			self.summary.hide()
+			try:
+				self.summary.hide()
+			except Exception:
+				self.hdsRezumatRupt()
 		self.summary_stack.append(self.summary)
 		self.summary = None
 
 	def popSummary(self):
 		if self.summary is not None:
-			self.summary.doClose()
+			try:
+				self.summary.doClose()
+			except Exception:
+				self.hdsRezumatRupt()
 		self.summary = self.summary_stack.pop()
 		if self.summary is not None and not vars(self.summary):
 			# somebody has closed the small screen of the dialog below, and doClose empties it: shown, it ended the interface at EXIT from a menu
@@ -955,7 +1016,11 @@ class Session:
 			print("[Session] the small screen of the dialog below was already closed: %s" % self.summary.__class__.__name__)
 			self.summary, self._hdsRezumatLipsa = None, True
 		if self.summary is not None:
-			self.summary.show()
+			try:
+				self.summary.show()
+			except Exception:
+				self.hdsRezumatRupt()
+				self.summary, self._hdsRezumatLipsa = None, True
 
 profile("Standby,PowerKey")
 import Screens.Standby
@@ -1149,6 +1214,9 @@ def _hdsAmanat(nume_modul, functie, *argumente):
 	return porneste
 
 
+_WAIT_FOR_DIALOG_CLOSE = object()
+
+
 def runScreenTest():
 	"""Porniri pe principal, cu bucla libera intre pasi; aceeasi sesiune pana la iesire."""
 	pasi = _hdsPregatestePornirea()
@@ -1179,7 +1247,10 @@ def runScreenTest():
 				cadru = getattr(getattr(pasi, "gi_yieldfrom", None) or pasi, "gi_frame", None)
 				linia = cadru.f_lineno if cadru is not None else 0
 				t0 = _hdsAcum()
-				if next(pasi):
+				step = next(pasi)
+				if step is _WAIT_FOR_DIALOG_CLOSE:
+					break  # Let the event loop run even within a short startup slice.
+				if step:
 					return  # generatorul pastreaza VolumeControl/PowerKey si restul sesiunii
 				t1 = _hdsAcum()
 				if t1 - t0 >= 0.15:
@@ -1593,7 +1664,7 @@ def _hdsPregatestePornirea():
 			return
 
 		if not screensToRun:
-			# AS2214: InfoBar, the last one, was closed without a result by keys pressed while it was starting; with nothing left to open the interface
+			# AS2214: InfoBar, the last one, was closed without a result (by the late closing of a message, Session.hdsTerminaInchiderea); with nothing left the interface
 			# ended (IndexError). It is opened again, three times at most: something that closes it every time ends in a restart, as before.
 			session.hdsBaraRedeschisa = getattr(session, "hdsBaraRedeschisa", 0) + 1
 			print("[mytest] InfoBar closed without a result: opened again (%d)" % session.hdsBaraRedeschisa)
@@ -1676,6 +1747,14 @@ def _hdsPregatestePornirea():
 	except Exception as e:
 		print("[mytest] mouse-ul USB:", e)
 	try:
+		# close() ends execution immediately. Only processDelay removes the dialog.
+		if not session.in_exec and (session.current_dialog is not None or session.dialog_stack):
+			print("[mytest] first screen: current=%s depth=%d pending=%s" %
+				(type(session.current_dialog).__name__, len(session.dialog_stack), session.delay_timer.isActive()))
+		for tura in range(20):		# never "_" here: it is the translation in this function
+			if session.in_exec or not session.delay_timer.isActive():
+				break
+			yield _WAIT_FOR_DIALOG_CLOSE
 		runNextScreen(session, screensToRun)
 	finally:
 		if _hdsEtapa is not None:

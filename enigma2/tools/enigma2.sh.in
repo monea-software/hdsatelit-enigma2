@@ -1118,7 +1118,16 @@ elif [ -d /run/hds-sigla-animata ]; then
 		fi
 	fi
 fi
-if [ "$hds_paza" != nepotrivit ] && [ -x @bindir@/showiframe -a -f @datadir@/backdrop.mvi ] && [ -z "$hds_sf_viu" ]; then
+# GHS2812A (29.12.2026): no still picture on the Zgemma H17 (COMBO, TWIN; Broadcom). showiframe plays it from memory, and the first channel after it
+# stays on its first frame, with sound, until another channel is chosen. On an H17 TWIN, 12 starts of the interface on one free channel with good
+# signal, the last six in turns: with this picture 9 of 9 stood on one frame, without it 3 of 3 moved. Neither the remembered sound track, nor the clock, nor
+# emptying the decoder made a difference; stopping and starting the picture alone did. The start bar is on the graphics layer and stays. The menu
+# entry of the picture is hidden there too (Components/SystemInfo.py, HdsFaraPozaPornire).
+# Zgemma H7, the same chip (BCM7251S): in the saved journals of two receivers the first channel after the start stood on one frame at 20 starts of the
+# 20 which had a frame, while 73 of 82 later channels moved. The start without the picture has not been seen on an H7.
+hds_fara_poza=""
+case "$(sed -n 's/^machinebuild=//p' "$HDS_PAZA_REGULI" 2>/dev/null | head -n 1)" in zgemmah17combo*|zgemmah17twin*|zgemmah7*) hds_fara_poza=1 ;; esac
+if [ "$hds_paza" != nepotrivit ] && [ -x @bindir@/showiframe -a -f @datadir@/backdrop.mvi ] && [ -z "$hds_sf_viu" ] && [ -z "$hds_fara_poza" ]; then
 	[ "${hds_tvhub_predare:-0}" = 0 ] && [ "${hds_sigla_video_vie:-0}" = 0 ] && {
 	[ ! -x "$hds_sigla_timpurie" ] || "$hds_sigla_timpurie" refresh
 	[ -x "$hds_sigla_timpurie" ] || (

@@ -495,7 +495,24 @@ def _nucleePornire(radacina=None):
 		module = []
 	if "microsoft" in pornit.lower():
 		return "", []
-	return pornit[:60], module
+	return pornit[:60], _aleImaginii(baza, dosar, module)
+
+
+def _aleImaginii(baza, dosar, module):
+	"""The folders of lib/modules that have the drivers of the board, named by the image in etc/modules-load.d/_<board>.conf: a kernel of another
+	image can have a folder there without them (H8.2H SE, reports 861172 and 491051: 4.4.35 from the internal memory, our drivers only for
+	4.4.176, and the page said only that the drivers are missing). All of them when the names are not known or found nowhere."""
+	try:
+		conf = os.path.join(baza, "etc", "modules-load.d")
+		nume = [r.strip() for f in sorted(os.listdir(conf)) if f.startswith("_") and f.endswith(".conf")
+			for r in (_citesteText(os.path.join(conf, f), 4096) or "").split("\n") if r.strip() and not r.strip().startswith("#")]
+		if not nume or len(module) < 2:
+			return module
+		primul = nume[0].replace("-", "_") + ".ko"
+		au = [m for m in module if any(x.replace("-", "_").startswith(primul) for _d, _s, fis in os.walk(os.path.join(dosar, m)) for x in fis)]
+		return au or module
+	except OSError:
+		return module
 
 
 def pornireAmestecata(radacina=None, P=None):

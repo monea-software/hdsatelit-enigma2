@@ -1,0 +1,1 @@
+ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{id/bustype}=="0005", ATTRS{name}=="ACE800BT Consumer Control", IMPORT{builtin}="hwdb evdev:xc-ace800bt", IMPORT{builtin}="keyboard"

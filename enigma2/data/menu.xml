@@ -276,9 +276,6 @@ except ImportError as e:
 		<item level="0" text="IPTV" entryID="hds_iptv_principal" copie="hds_iptv_start" description="Adaugi liste sau conturi pentru a primi canale TV prin internet." pictograma="lista-redare" web="/iptv" weight="5">
 			<screen module="IptvSetup" screen="IptvSetup" />
 		</item>
-		<item level="0" text="Cititor de ecran" entryID="hds_cititor" description="Ține apăsat HELP pentru a porni sau opri citirea meniurilor." pictograma="sunet-subtitrari" web="/screen-reader" weight="6">
-			<screen module="HdsCititor" screen="HdsCititor" />
-		</item>
 
 		<!-- Scanarea și antena sunt primele două intrări din meniul principal (mai sus), cu toate ecranele lor. În Setări
 		     stă numai submeniul scurt „Tunere și scanare” (mai jos, între Interfață și Acces condiționat, locul din
@@ -596,13 +593,18 @@ deschide(self.session, "afisaj")
 			<item level="0" text="Fonturi Google" entryID="hds_fonturi_google" description="Alegi alte forme de litere pentru textele afișate pe ecran." pictograma="fonturi-descarcare" weight="46" web="/fonts">
 				<screen module="HdsFonturi" screen="HdsFonturi" />
 			</item>
-			<item level="0" text="Ecran de pornire" entryID="hds_ecran_pornire" description="Alegi imaginea afișată când pornește receptorul, inclusiv o fotografie proprie." pictograma="ecran-pornire" weight="47" web="/screens">
+			<item level="0" text="Ecran de pornire" entryID="hds_ecran_pornire" requires="!HdsFaraPozaPornire" description="Alegi imaginea afișată când pornește receptorul, inclusiv o fotografie proprie." pictograma="ecran-pornire" weight="47" web="/screens">
 				<screen module="HdsEcranPornire" screen="HdsEcranPornire" />
 			</item>
 			<!-- screensaverul ales: lista cu previzualizare, OK il alege, galben il probeaza (Screens/HdsScreensaver.py,
 			     datele in Components/HdsScreensavere.py); in web: /screensaver (screensaver_web.py) -->
 			<item level="0" text="Screensaver" entryID="hds_screensaver" description="Alegi și probezi imaginea de odihnă a ecranului." pictograma="ceas" weight="48" web="/screensaver">
 				<screen module="HdsScreensaver" screen="HdsScreensaverAlegere" />
+			</item>
+			<!-- Eduard, 25.12.2026: a minor function, not on the first level of the settings; HELP held down turns it on and off everywhere, also in the start
+			     wizard. The last row, so the digits of the rows above stay. -->
+			<item level="0" text="Cititor de ecran" entryID="hds_cititor" description="Ține apăsat HELP pentru a porni sau opri citirea meniurilor." pictograma="sunet-subtitrari" web="/screen-reader" weight="51">
+				<screen module="HdsCititor" screen="HdsCititor" />
 			</item>
 		</menu>
 

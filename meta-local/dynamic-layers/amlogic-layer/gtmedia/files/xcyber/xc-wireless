@@ -1,0 +1,59 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# XC guests may inherit a working set of modules from the shared kernel.
+sys=/sys
+run=/run
+private=/usr/lib/hds-xcyber
+present() {
+    for f in "$sys"/bus/sdio/devices/*; do [ ! -e "$f" ] || return 0; done
+    return 1
+}
+realtek() {
+    grep -iqs '^SDIO_ID=024C:C822$' "$sys"/bus/sdio/devices/*/uevent
+}
+load_one() {
+    [ ! -d "$sys/module/$1" ] || return 0
+    modprobe "$1" && return 0
+    [ ! -d "$sys/module/$1" ] || return 0
+    [ -f "$private/$2.ko" ] && insmod "$private/$2.ko"
+}
+case "$1" in
+    rtl) realtek; exit $? ;;
+    stop) exit 0 ;;
+    start) ;;
+    *) exit 2 ;;
+esac
+mkdir "$run/xc-wireless.lock" 2>/dev/null || exit 0
+trap 'rmdir "$run/xc-wireless.lock"' EXIT
+# Never displace a bound module. Try the shared set first, then our build.
+for name in ir-nec-decoder ir-rc5-decoder ir-rc6-decoder meson-ir; do
+    load_one "$(echo "$name" | tr - _)" "$name" || echo "XC: cannot load $name" >&2
+done
+# udev may have seen the receiver before the compatible decoder loaded.
+for rc in "$sys"/class/rc/rc*; do
+    [ "$(cat "$rc"/input*/name 2>/dev/null)" = meson-ir ] || continue
+    ir-keytable -s "${rc##*/}" -c -p nec -w /etc/rc_keymaps/xcyber.toml || :
+done
+power="$sys/class/aml_wifi/power"
+if ! present && [ -w "$power" ] && [ ! -e "$run/xc-power-sent" ] &&
+   [ ! -d "$sys/module/88x2cs" ] && [ ! -d "$sys/module/uwe5621_bsp_sdio" ]; then
+    # AS2284: mmc2 can time out on a repeated '1', even while uevent is being filled.
+    if ! present; then
+        : > "$run/xc-power-sent" || exit 1
+        echo 1 > "$power" || exit 1
+    fi
+fi
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    grep -qs '^SDIO_ID=' "$sys"/bus/sdio/devices/*/uevent && break
+    sleep 0.5
+done
+realtek || exit 0
+[ ! -d "$sys/module/88x2cs" ] || exit 0
+modprobe cfg80211 || exit 1
+load_one 88x2cs 88x2cs || exit 1
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    [ ! -e "$sys/class/net/wlan0" ] || exit 0
+    sleep 0.5
+done
+echo 'XC: RTL8822CS registered without wlan0' >&2
+exit 1

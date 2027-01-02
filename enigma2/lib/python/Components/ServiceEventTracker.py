@@ -72,6 +72,9 @@ class ServiceEventTracker:
 	InfoBarStack = [ ]
 	InfoBarStackSize = 0
 	oldServiceStr = None
+	# from the beginning: a plugin that follows the channel may open its screen before the channel bar, the first one to set it (reports 4907 and 4909,
+	# five starts in a row)
+	oldRef = None
 	EventMap = { }
 	navcore = None
 
@@ -82,7 +85,10 @@ class ServiceEventTracker:
 		if func_list:
 			nav = set.navcore
 			cur_ref = nav.getCurrentlyPlayingServiceReference()
-			old_service_running = set.oldRef and cur_ref and cur_ref == set.oldRef and set.oldServiceStr == nav.getCurrentService().getPtrString()
+			old_service_running = set.oldRef and cur_ref and cur_ref == set.oldRef
+			if old_service_running:
+				service = nav.getCurrentService()          # none between two channels
+				old_service_running = service is not None and set.oldServiceStr == service.getPtrString()
 			if not old_service_running and set.oldServiceStr:
 				set.oldServiceStr = None
 				set.oldRef = None
@@ -92,7 +98,7 @@ class ServiceEventTracker:
 			activ = m is not None and m.activ()
 			for func in func_list:
 				if (func[0] or  # let pass all events to screens not derived from InfoBarBase
-					(not old_service_running and stack[ssize-1] == func[1]) or # let pass events from currently running service just to current active screen (derived from InfoBarBase)
+					(not old_service_running and ssize > 0 and stack[ssize-1] == func[1]) or # let pass events from currently running service just to current active screen (derived from InfoBarBase)
 					(old_service_running and ssize > 1 and stack[ssize-2] == func[1])): # let pass events from old running service just to previous active screen (derived from InfoBarBase) a
 					# crashed external plugin no longer stops subsequent screens (HdsPluginExtern.ascultatorCazut)
 					a = _monoton() if activ else 0

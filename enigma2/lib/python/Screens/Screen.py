@@ -65,6 +65,9 @@ class Screen(dict, GUISkin):
 	# After doClose, instance attributes disappear; delayed responses can check the state.
 	closing = True
 
+	# URG2812A: no components in execution: a screen that never started (its opening failed) or that is already closed can be put aside by the next one
+	active_components = None
+
 	def __init__(self, session, parent = None, mandatoryWidgets = None, enableHelp = False):
 		dict.__init__(self)
 		self.closing = False
@@ -207,11 +210,12 @@ class Screen(dict, GUISkin):
 	
 	def execEnd(self):
 		active_components = self.active_components
+		if active_components is None:
+			# ended already (a screen opened before the closed one had left, see Session.hdsTerminaInchiderea in mytest.py); ended a second time, it stopped the interface
+			print("[Screen] execEnd twice: %s" % type(self).__name__)
+			return
 #		for (name, val) in self.items():
 		self.active_components = None
-		sageti = sys.modules.get("Components.HdsSagetiButoane")
-		if sageti is not None:
-			sageti.ecranIesit(self)
 		for val in active_components:
 			val.execEnd()
 #		assert self.session != None, "execEnd on non-execing screen!"

@@ -1,0 +1,14 @@
+HD Satelit X-CYBER, XCY3012A
+Wi-Fi: https://github.com/jethome-ru/rtl88x2cs
+5dc6204b3b0aca9341a1a13c0050857283ca84c1 GPL-2.0-only (SDIO, cfg80211)
+Bluetooth: https://github.com/radxa/rtkbt
+72ef9b75374fdde945e0a19f6aba68e13d4d426d uart/rtk_hciattach GPL-2.0-or-later
+Firmware: linux-firmware 20261019 rtl_bt/rtl8822cs_{fw,config}.bin
+https://gitlab.com/kernel-firmware/linux-firmware/-/tree/20261019/rtl_bt
+Unmodified Realtek firmware, redistribution terms in LICENCE.rtlwifi_firmware.txt.
+SHA256 42db5218c54b0638e1bafdbc7d0986172288e55a9e1c879080d41206bb87dfa2 (fw)
+SHA256 dbdc0a455f628337509afbdb6e1fb42e1622e3e876fc2aa962cc1b754709131c (config)
+IR: HD Satelit 0.8.2 X-CYBER 20261223, Linux 5.15.196 GPL-2.0-only
+https://github.com/oe-alliance-kernels/linux-amlogic
+16b721e1f34067fa1a7b08100dc99aea97d97a58 (X-CYBER build configuration)
+HDS service scripts and key data: GPL-2.0-only.

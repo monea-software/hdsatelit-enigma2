@@ -1194,7 +1194,11 @@ class Culegere(P.Culegator):
 			elif ev in self._ev_video:
 				self.ceasVideo.start(VIDEO_MS, True)
 			elif self._ev_hbbtv is not None and ev == self._ev_hbbtv:
-				self.ceasHbbtv.start(HBBTV_MS, True)
+				H = _hbbtv()
+				if H is not None and H.hbbtv_pornit():
+					self.ceasHbbtv.start(HBBTV_MS, True)
+				else:
+					self.ceasHbbtv.stop()
 			if self.urmaritor_hbbtv is not None:
 				self.urmaritor_hbbtv.eveniment(ev)
 			if self.urmaritor_semnal is not None:
@@ -1281,6 +1285,10 @@ class Culegere(P.Culegator):
 	def _citesteHbbtv(self):
 		"""AIT read by kernel (evHBBTVInfo): only hb and ap groups, on a DVB channel with PMT read."""
 		try:
+			# Settings can change while the AIT timer is pending.
+			H = _hbbtv()
+			if H is None or not H.hbbtv_pornit():
+				return
 			curent = self._curent()
 			if curent is None:
 				return

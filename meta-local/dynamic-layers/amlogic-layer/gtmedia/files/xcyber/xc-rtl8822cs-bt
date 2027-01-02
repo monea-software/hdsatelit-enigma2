@@ -1,0 +1,67 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+sys=/sys
+run=/run
+uart=/dev/ttyS1
+attach=/usr/bin/rtk_hciattach
+pidfile="$run/xc-h5.pid"
+log="$run/xc-h5.log"
+free_uart() {
+    [ ! -d "$sys/class/bluetooth/hci0" ] && command -v fuser >/dev/null &&
+        ! fuser "$uart" >/dev/null 2>&1
+}
+pulse() {
+    for dev in "$sys"/class/rfkill/rfkill*; do
+        [ "$(cat "$dev/type" 2>/dev/null)" = bluetooth ] &&
+        [ "$(cat "$dev/name" 2>/dev/null)" = bt-dev ] &&
+        [ "$(cat "$dev/state" 2>/dev/null)" = 1 ] || continue
+        free_uart || return 1
+        echo 0 > "$dev/state" || return 1
+        sleep 2
+        echo 1 > "$dev/state" || echo 1 > "$dev/state" || return 1
+        sleep 1
+        return 0
+    done
+    return 1
+}
+case "$1" in
+    stop)
+        if [ -f "$pidfile" ]; then
+            start-stop-daemon -K -p "$pidfile" -x "$attach" && rm -f "$pidfile"
+        fi
+        exit 0 ;;
+    start|attach) ;;
+    *) exit 2 ;;
+esac
+grep -iqs '^SDIO_ID=024C:C822$' "$sys"/bus/sdio/devices/*/uevent || exit 0
+[ -c "$uart" ] && [ -x "$attach" ] && free_uart || exit 0
+if [ "$1" = start ]; then
+    "$0" attach </dev/null >/dev/null 2>&1 &
+    exit 0
+fi
+umask 077
+mkdir "$run/xc-h5.lock" || exit 0
+trap 'rmdir "$run/xc-h5.lock"' EXIT
+modprobe hci_uart || exit 1
+for attempt in 1 2 3 4 5 6; do
+    free_uart || exit 0
+    "$attach" -n -s 115200 "$uart" rtk_h5 >"$log" 2>&1 &
+    child=$!
+    echo "$child" > "$pidfile"
+    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+        if [ -d "$sys/class/bluetooth/hci0" ]; then
+            hciconfig hci0 up || :
+            exit 0
+        fi
+        kill -0 "$child" 2>/dev/null || break
+        sleep 1
+    done
+    [ ! -d "$sys/class/bluetooth/hci0" ] || exit 0
+    kill "$child" 2>/dev/null || :
+    wait "$child" 2>/dev/null || :
+    rm -f "$pidfile"
+    grep -q 'H5_SYNC' "$log" || exit 1
+    if [ "$attempt" = 3 ]; then pulse || exit 1; fi
+    sleep 1
+done
+exit 1

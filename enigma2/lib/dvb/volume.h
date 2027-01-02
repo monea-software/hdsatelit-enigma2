@@ -18,7 +18,7 @@ private:
 	bool pistaPlaciiTacuta;   /* equalizer for TV channels (HiSilicon): see setPistaPlaciiTacuta */
 	int leftVol, rightVol;
 	int moviePercent = 100;
-#if defined(HAVE_DREAMBOX_MESON) || HAVE_HDS_PCDEC
+#ifdef HAVE_DREAMBOX_MESON
 	bool alsaInAsteptare;     /* Dreambox One/Two: volume has not reached ALSA "Master" yet (volume.cpp) */
 #endif
 	
@@ -46,7 +46,7 @@ public:
 	   decoder track is silent (AUDIO_SET_MUTE), and the decoder remains on the true PID. The user's silence remains theirs: volumeUnMute
 	   does not play the card track while it is silent here, and isMuted only reports the user's silence. */
 	void setPistaPlaciiTacuta(bool tacuta);
-#if (defined(HAVE_DREAMBOX_MESON) || HAVE_HDS_PCDEC) && !defined(SWIG)
+#if defined(HAVE_DREAMBOX_MESON) && !defined(SWIG)
 	/* Dreambox One/Two: set volume in ALSA "Master" again if it did not arrive (lib/dvb/decoder.cpp, at audio start) */
 	void reaplicaAlsa();
 #endif

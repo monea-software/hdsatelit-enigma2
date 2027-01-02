@@ -288,8 +288,69 @@ def orbitalReceptionat(slot):
 		if probe.gata and _unic._aceeasiMiscare(T.controlSec(), slot, entry[2]):
 			nav = T._navigatie()
 			if nav and T.demuxProgram(nav.getCurrentService()) == entry[3]:
-				return probe.orbital
+				return _unic._pozitiaPrimita(T.controlSec(), slot, entry)
 	return None
+
+
+def _identitate(citite, cerute):
+	"""(TSID, ONID) of the tables against those of the transponder asked for: True = the same, and numbers of its own; False = another transponder;
+	None = not known, or numbers that say nothing (0, FFFF; 1 / 1 on both sides, as left by the encoder)."""
+	try:
+		citite, cerute = tuple(citite), tuple(cerute)
+		if len(citite) != 2 or len(cerute) != 2 or not all(0 < n < 0xFFFF for n in citite + cerute):
+			return None
+	except TypeError:
+		return None
+	return False if citite != cerute else citite != (1, 1) or None
+
+
+def _purtatoareAcolo(real, tinta, tp, baza=None):
+	"""Is this carrier (polarization, frequency, symbol rate) in the lists of a satellite around the position `real`, other than `tinta`? One degree around,
+	because the satellite that is really there may name its neighbour too (52.0E says 53.0E). False only when the lists (satellites.xml, lamedb) know the very
+	position `real`, None when they do not: missing data is not a proof."""
+	if tp is None:
+		return None
+	liste = []
+	try:
+		from Components.NimManager import nimmanager
+		for s in nimmanager.getSatList():
+			if T.satelitVecin(int(s[0]), real):
+				liste.append((int(s[0]), [(int(x[3]), int(x[1]), int(x[2])) for x in nimmanager.getTransponders(int(s[0])) or () if x[0] == 0]))
+	except Exception as e:
+		T.jurnal("motor NIT: satellites.xml: %r" % (e,))
+	if baza is None and _unic is not None:
+		baza = _unic._locale.baza
+	for orbital, randuri in list((baza or {}).items()):
+		if T.satelitVecin(orbital, real):
+			liste.append((orbital, [(int(x["polarisation"]), int(x["frequency"]), int(x["symbol_rate"])) for x in randuri]))
+	vecine, stiut = {}, False
+	for orbital, randuri in liste:
+		if randuri and not T.acelasiSatelit(orbital, tinta):
+			stiut = stiut or T.acelasiSatelit(orbital, real)
+			for pol, frecventa, rata in randuri:
+				vecine.setdefault((pol, frecventa // 1000), []).append((frecventa, rata))
+	if vecine and _areGeaman(tp, vecine):
+		return True
+	return False if stiut else None
+
+
+def pozitieDinTabele(real, tinta, tp, identitate, baza=None):
+	"""What the position in the tables says about a dish sent to `tinta`, with a signal on the transponder `tp`:
+	  tinta = confirmed; another position = the dish is there; None = not clear: nothing is forgotten, nothing is confirmed, nothing is written.
+	Many transponders carry the tables of another place: the old position of the satellite, that of its neighbour (AS3465: 12303 V at 52.0E says
+	53.0E), of the source of a feed. In 0.8.2 each of them made the receiver forget a good position, and the next channel turned the dish again.
+	`identitate` (_identitate): are they the tables of the transponder asked for? A dish on 19.2E that was sent to 23.5E brings other numbers on the same
+	12012 V (1080 / 1, not 3216 / 3), and 19.2E has that carrier in the lists: only the two together say that the dish is elsewhere."""
+	if real is None or tinta is None:
+		return None
+	if real == tinta:
+		return tinta
+	if T.acelasiSatelit(real, tinta):
+		return tinta if identitate else None
+	acolo = _purtatoareAcolo(real, tinta, tp, baza)
+	if identitate:
+		return tinta if acolo is False else None
+	return real if identitate is False and acolo else None
 
 
 def restaureaza():
@@ -477,6 +538,7 @@ class PozitieMotor(object):
 				# Even the last confirmed position of a foreign file is not trusted (MOT1).
 				intrare.pop("confirmat", None)
 		self._nit = {}
+		self._tabele_straine = {}   # last tables that name another satellite, per slot: (reading, lamedb, satellite asked for, answer)
 		self.plasa = {}
 		self._t = None
 		self._fara_functii = False
@@ -698,7 +760,46 @@ class PozitieMotor(object):
 			if demux is None:
 				return None
 			entry = self._nit[slot] = (program, T.CitireOrbital(demux), oprire, demux)
-		return entry[1].orbital if entry[1].gata else None
+		return self._pozitiaPrimita(sec, slot, entry) if entry[1].gata else None
+
+	def _transportulCerut(self, entry):
+		"""Do the tables read now belong to the transponder of the channel asked for? True / False / None (_identitate)."""
+		try:
+			ref = T.programCurent()
+			return _identitate(entry[1].transport, (ref.getUnsignedData(2), ref.getUnsignedData(3)))
+		except (AttributeError, TypeError):
+			return None
+
+	@staticmethod
+	def _purtatoarea(slot):
+		"""The carrier of the program, also when its other parameters are not fit for a tuning of our own (modulation "auto" in lamedb)."""
+		tp = T.programPeTuner(slot)[0]
+		if tp is None:
+			try:
+				d = T._navigatie().getCurrentService().frontendInfo().getTransponderData(True) or {}
+				tp = {"frequency": int(d["frequency"]), "symbol_rate": int(d["symbol_rate"]), "polarisation": int(d["polarization"])}
+			except Exception:
+				return None
+		return tp
+
+	def _pozitiaPrimita(self, sec, slot, entry):
+		"""The satellite that the signal comes from, for a finished reading of the tables (pozitieDinTabele), or None. Judged once for each reading."""
+		real, tinta = entry[1].orbital, _orbitalProgram()
+		if real is None or real == tinta:
+			return real
+		baza, v = self._locale.baza, self._tabele_straine.get(slot)
+		if v is None or v[0] is not entry or v[1] is not baza or v[2] != tinta:
+			v = (entry, baza, tinta, pozitieDinTabele(real, tinta, self._purtatoarea(slot), self._transportulCerut(entry), baza))
+			self._tabele_straine[slot] = v
+			if v[3] != real:
+				T.jurnal("motor NIT: tuner=%s target=%s tables=%s: %s" % (slot, tinta, real, "not clear, the position stays" if v[3] is None else
+					"the same transponder, the position stays"))
+		return v[3]
+
+	def _tabeleNeclare(self, slot):
+		"""Were the tables of this program read, without a clear answer (_pozitiaPrimita)? The signal is there all the same."""
+		entry = self._nit.get(slot)
+		return entry is not None and entry[1].gata and entry[1].orbital is not None
 
 	def _bate(self):
 		self._locale.cere()
@@ -732,7 +833,7 @@ class PozitieMotor(object):
 			confirmat = real is not None and real == pereche[0] and real == tinta
 			if tinta is not None and real != tinta:
 				semnal = False
-			if real is not None and real != pereche[0] and pereche[0] >= 0:
+			if real is not None and real != pereche[0] and pereche[0] >= 0 and T.satelitPrinMotor(slot, tinta):
 				T.jurnal("motor NIT: tuner=%s target=%s received=%s cmd=%s" % (slot, pereche[0], real, pereche[1]))
 				sec.hdsForgetRotorPosition(slot)
 				pereche = (-1, -1)
@@ -742,8 +843,11 @@ class PozitieMotor(object):
 			if not semnal or confirmat:
 				self._plasa(sec, slot, pereche, pe_slot, semnal)
 				self._sosire(sec, slot, pe_slot, semnal)
-			if not semnal or real is not None:
+			if not semnal or real is not None or self._tabeleNeclare(slot):
 				self._readucereSigur(sec, slot, pe_slot, semnal)
+			elif slot in self._readuceri:
+				# signal, but no word from the tables: the seconds without signal are no longer in a row
+				self._readuceri[slot]["fara_de"] = None
 			self._tineMinte(slot, pereche, pe_slot, confirmat)
 
 	def _noteazaBlocarea(self, sec, slot, pereche, pe_slot, semnal):
@@ -2094,7 +2198,10 @@ class PozitieMotor(object):
 		proba = v["nit"]
 		if not proba.gata:
 			return False
-		if proba.orbital == e["sat"]:
+		# The numbers of this very reading: the one of _verificaTransport came before it, on filters closed since then.
+		tp = v["refs"][v["i"]]
+		identitate = _identitate(getattr(proba, "transport", None), (tp.get("tsid"), tp.get("onid")))
+		if identitate is not False and e["sat"] == pozitieDinTabele(proba.orbital, e["sat"], tp, identitate, self._locale.baza):
 			return True
 		v.get("blocate", set()).discard(v["i"])
 		v.setdefault("neconfirmate", set()).add(v["i"])

@@ -1,0 +1,11 @@
+# The Consumer Control collection only (HDS measurements AS1901, AS1959, AS2021).
+evdev:xc-ace800bt
+evdev:name:ACE800BT Consumer Control:*
+ KEYBOARD_KEY_c0041=ok
+ KEYBOARD_KEY_c0224=exit
+ KEYBOARD_KEY_c000a=radio
+ KEYBOARD_KEY_c000b=previous
+ KEYBOARD_KEY_c000c=subtitle
+ KEYBOARD_KEY_c000d=screen
+ KEYBOARD_KEY_c004b=channelup
+ KEYBOARD_KEY_c004e=channeldown

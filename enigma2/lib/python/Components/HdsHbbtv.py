@@ -88,9 +88,14 @@ def hbbtv_pornit(config=None):
 	try:
 		if config is None:
 			from Components.config import config
-		return bool(config.plugins.hdsnavigator.hbbtv.value)
+		value = config.plugins.hdsnavigator.hbbtv.value
 	except Exception:
+		value = None
+	if value is None or value == "":
 		return _din_settings() is not False
+	if isinstance(value, str):
+		return value.strip().lower() not in _OFF_VALUES
+	return bool(value)
 
 
 def _mod_sigur():
@@ -99,6 +104,7 @@ def _mod_sigur():
 
 CALE_SETARI = "/etc/enigma2/settings"
 CHEIE_SETARE = "config.plugins.hdsnavigator.hbbtv"
+_OFF_VALUES = ("false", "no", "0", "off")
 
 
 def _din_settings(cale=None):
@@ -113,7 +119,7 @@ def _din_settings(cale=None):
 	prefix = CHEIE_SETARE + "="
 	for rand in text.split("\n"):
 		if rand.startswith(prefix):
-			rez = rand[len(prefix):].strip().lower() not in ("false", "no", "0", "off")
+			rez = rand[len(prefix):].strip().lower() not in _OFF_VALUES
 	return rez
 
 
@@ -222,7 +228,7 @@ def din_info(info, info_const):
 	"""iServiceInformation of the played channel -> AIT state: {"pid": sAITPID, "version", "applications"}. Read AIT is
 	taken only when on the PID from the current PMT (in timeshift PMT belongs to the file, AIT to the live channel)."""
 	rez = {"pid": -1, "versiune": -1, "aplicatii": []}
-	if info is None or info_const is None:
+	if info is None or info_const is None or not hbbtv_pornit():
 		return rez
 
 	try:
@@ -484,9 +490,8 @@ class Urmaritor(object):
 	def eveniment(self, ev):
 		# called from C++ (Navigation.dispatchEvent, without try) or from the collection listener: no exception escapes
 		try:
-			if ev in self._ev_gol:
-				self.ceas.stop()
-				self._pune(self._gol())
+			if ev in self._ev_gol or (ev in self._ev_citire and not hbbtv_pornit()):
+				self.clearAIT()
 			elif ev in self._ev_citire:
 				self.ceas.start(CITIRE_MS, True)
 		except Exception as e:
@@ -498,11 +503,11 @@ class Urmaritor(object):
 
 	def _citeste(self):
 		try:
-			self.citiri += 1
 			if not hbbtv_pornit():
 				# HbbTV disabled from settings (or safe mode): no reading, no application, nothing in log
 				self._pune(self._gol())
 				return
+			self.citiri += 1
 			ref = self.nav.getCurrentlyPlayingServiceReference()
 			service = self.nav.getCurrentService()
 			text = ref.toString() if ref is not None else ""
@@ -526,6 +531,9 @@ class Urmaritor(object):
 			_jurnal("AIT v%d pe PID %d: %d aplicatii de pornit, la ROSU %s (%s)" % (r["versiune"], r["pid"],
 				r["aplicatii"], r["url"] or (u"carusel" if r["numai_carusel"] else u"fara adresa"), r["aleasa"]["nume"]))
 		for f in list(self._ascultatori):
+			# A previous listener may have ended playback or disabled HbbTV.
+			if self._stare is not st:
+				break
 			try:
 				f(dict(st))
 			except Exception as e:

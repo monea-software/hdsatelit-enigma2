@@ -282,6 +282,15 @@ def _dinCache(PM):
 	return rez
 
 
+def _asteptate(stare):
+	"""What the page showed for each slot: a choice is made only if the slot is still the same."""
+	rez = {l["loc"]: (l.get("date"), l["imagine"]) for l in stare["locuri"]}
+	if stare.get("incarcator"):
+		# BLD5 web: the bootloader row (STARTUP_RECOVERY of the maker), the bytes read now are checked again when written
+		rez[stare["incarcator"]["loc"]] = stare["incarcator"].get("date")
+	return rez
+
+
 def imagini(PM=None, SystemInfo=None, proaspat=False):
 	"""For GET /api/startup-multiple: installed images (rows like on receiver) and note."""
 	SI = _si(SystemInfo)
@@ -295,22 +304,28 @@ def imagini(PM=None, SystemInfo=None, proaspat=False):
 	if rez is not None:
 		return _cuFaraDisc(rez, PM)
 	semn = _semnDiscuri(PM)
+	# a clear() while the disks are being read takes it away: the list is not remembered; two readings at once share it
+	citire = _imagini.setdefault("citire", object())
 	stare = PM.locuri()
 	# The synchronous fallback for a boot question must not start a disk scan.
 	if not proaspat and hasattr(PM, "locuriCuSpatiu"):
-		PM.locuriCuSpatiu(stare)
-	_imagini["stergeri"] = {l["loc"]: l for l in stare["locuri"] if l.get("stergere")}
-	_imagini["stare"] = PM.publice(stare)
+		# REP2512J: the list without sizes, for a page that asks while they are being measured (20 to 30 s after a start of the receiver)
+		_imagini["intai"] = intai = PM.publice(stare)
+		# a choice made meanwhile finds the list here, instead of reading the disks on the thread of the interface; cand=0: this half list is never taken as fresh
+		if _imagini.get("citire") is citire:
+			_imagini.update(stare=intai, asteptate=_asteptate(stare), cand=0)
+		try:
+			PM.locuriCuSpatiu(stare)
+		finally:
+			_imagini.pop("intai", None)
+	noi = {"stergeri": {l["loc"]: l for l in stare["locuri"] if l.get("stergere")}, "stare": PM.publice(stare), "asteptate": _asteptate(stare)}
 	if not callable(getattr(PM, "semnDiscuri", None)):
-		_imagini["stare"]["compatibilitate"] = _t("Ecranul și componenta pornirii multiple nu au aceeași versiune. Lista se poate citi, dar schimbarea discurilor nu se urmărește automat.")
-	_imagini["asteptate"] = {l["loc"]: (l.get("date"), l["imagine"]) for l in stare["locuri"]}
-	if stare.get("incarcator"):
-		# BLD5 web: the bootloader row (STARTUP_RECOVERY of the maker), the bytes read now are checked again when written
-		_imagini["asteptate"][stare["incarcator"]["loc"]] = stare["incarcator"].get("date")
-	_imagini["cand"] = time.time()
-	_imagini["semn"] = semn
+		noi["stare"]["compatibilitate"] = _t("Ecranul și componenta pornirii multiple nu au aceeași versiune. Lista se poate citi, dar schimbarea discurilor nu se urmărește automat.")
+	noi.update(cand=time.time(), semn=semn)
+	if _imagini.get("citire") is citire:
+		_imagini.update(noi)
 	rez = {"result": True}
-	rez.update(_imagini["stare"])
+	rez.update(noi["stare"])
 	return _cuFaraDisc(rez, PM)
 
 
@@ -1028,8 +1043,8 @@ def rute(baza, resource, A=None, sesiune=None, config=None, SystemInfo=None, Sta
 					except Exception as e:
 						print("[alimentare_web] setarea locurilor fara disc: %r" % (e,))
 				if _citireImagini[0]:
-					return self._raspunde(request, {"result": True, "in_curs": True, "locuri": [], "randuri": [],
-						"nota": _t(_pm(PM).CAUT)})
+					return self._raspunde(request, dict({"locuri": [], "randuri": [], "nota": _t(_pm(PM).CAUT)}, **_imagini.get("intai") or {}, result=True,
+						in_curs=True))
 				return MC.peFir(request, lambda: imagini(PM, SI), _citireImagini, TIMP_FIR_IMAGINI_S,
 					fabrica_ceas)
 			except Exception as eroare:
@@ -1389,7 +1404,7 @@ function auto(nume){
     if(d.receptor){ arata(d); }
   }).catch(nimicNuRaspunde);
 }
-var imaginiCitite = false;
+var imaginiCitite = false, imaginiDevreme = "";
 var imaginiTitluInitial = $("imaginiTitlu").textContent;
 function filtruImagini(id, rows){
   var input = $(id+"Cauta"), list = $(id+"Lista");
@@ -1408,15 +1423,35 @@ function filtruImagini(id, rows){
 }
 function citesteImagini(){
   imaginiCitite = true;
-  cerere("/api/startup-multiple").then(function(d){
+  var gata = false;
+  cerere("/api/startup-multiple").then(function(d){ gata = true; arataImagini(d); }).catch(function(){ gata = true; $("imaginiNota").textContent = "Receptorul nu a putut citi starea."; });
+  // the sizes can take half a minute: until then the list without them, asked for until it is there
+  (function maiDevreme(){
+    setTimeout(function(){
+      if(gata || $("imaginiLista").childNodes.length){ return; }
+      cerere("/api/startup-multiple").then(function(d){
+        if(gata){ return; }
+        if(d.in_curs && (d.locuri || []).length){ arataImagini(d, true); } else { maiDevreme(); }
+      }).catch(function(){});
+    }, 1200);
+  })();
+}
+function arataImagini(d, intai){
+    // another page or this one before a reload started the reading: the list without sizes, once, and the question again after a moment
+    var devreme = d.in_curs && (d.locuri || []).length ? JSON.stringify(d.randuri) : "";
+    if(d.in_curs && !intai){
+      setTimeout(citesteImagini, 1500);
+      if(devreme && devreme === imaginiDevreme){ return; }
+    }
+    imaginiDevreme = devreme;
     var l = $("imaginiLista"); l.textContent = "";
     var ba = d.schema === "barryallen";
     $("imaginiTitlu").textContent = ba ? d.titlu : imaginiTitluInitial;
     $("imaginiRepornire").classList.toggle("ascuns", ba);
     $("imaginiNota").textContent = d.result ? d.nota : (d.message || "");
     if(d.result && d.compatibilitate){ $("imaginiNota").textContent = d.compatibilitate + " " + $("imaginiNota").textContent; }
-    // o citire e deja in curs: mai intreb peste o clipa; cu mai multe discuri puse, lista se reface la urmatoarea citire a paginii
-    if(d.in_curs){ setTimeout(citesteImagini, 1500); return; }
+    if(d.in_curs && !devreme){ return; }
+    // with several disks the list is read again the next time the page asks
     if(d.mai_multe_discuri || ba){ imaginiCitite = false; }
     // AS561: "Ascunde locurile fara disc", ca GALBEN pe televizor (numai cand componenta o are)
     if(d.result && typeof d.ascunde_fara_disc === "boolean"){
@@ -1452,7 +1487,6 @@ function citesteImagini(){
       bi.addEventListener("click", function(){ faImagine(d.incarcator.loc); }); ri.appendChild(bi);
       l.appendChild(ri);
     }
-  }).catch(function(){ $("imaginiNota").textContent = "Receptorul nu a putut citi starea."; });
 }
 function faraDisc(){
   var q = new URLSearchParams(); q.set("ascunde_fara_disc", $("imaginiFaraDisc").value);
