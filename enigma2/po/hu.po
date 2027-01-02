@@ -102229,3 +102229,19 @@ msgstr "Az élő adás szüneteltetése leállt: a pendrive vagy a lemez majdnem
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "A másolat visszaállítása nem fejeződött be. Újra elindíthatod a „Beállítások másolata” menüből."
+
+#: lib/python/Components/HdsRedareSpider.py
+msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
+msgstr "A kép nem indult el. A vevőkészülék magától elküldi nekünk az okot."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
+msgstr "A lejátszó nem indult el. Térj vissza az előző helyen lévő image-re."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
+msgstr "A Spider X 4K nem indul el NeoBoottal. Használj egy szabad slotot a vevő Multiboot menüjében."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
+msgstr "A GX1133 tuner nem található. Térj vissza az előző helyen lévő image-re."

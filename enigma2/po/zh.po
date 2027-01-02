@@ -73899,3 +73899,19 @@ msgstr "时移已停止：USB 闪存盘或磁盘几乎已满。请删除旧录�
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "副本还原未能完成。你可以在“设置副本”中重新开始。"
+
+#: lib/python/Components/HdsRedareSpider.py
+msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
+msgstr "画面未能启动。接收机会自动把原因发送给我们。"
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
+msgstr "播放器未启动。请返回上一个槽位中的镜像。"
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
+msgstr "Spider X 4K 无法通过 NeoBoot 启动。请使用接收机 Multiboot 菜单中的一个空闲槽位。"
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
+msgstr "未检测到 GX1133 调谐器。请返回上一个槽位中的镜像。"

@@ -98032,3 +98032,19 @@ msgstr "Η παύση ζωντανού προγράμματος σταμάτησ
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Η επαναφορά του αντιγράφου δεν ολοκληρώθηκε. Μπορείς να την ξεκινήσεις ξανά από το «Αντίγραφο ρυθμίσεων»."
+
+#: lib/python/Components/HdsRedareSpider.py
+msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
+msgstr "Η εικόνα δεν ξεκίνησε. Ο δέκτης μας στέλνει μόνος του την αιτία."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
+msgstr "Το πρόγραμμα αναπαραγωγής δεν ξεκίνησε. Επέστρεψε στην εικόνα στην προηγούμενη θέση."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
+msgstr "Το Spider X 4K δεν ξεκινά μέσω NeoBoot. Χρησιμοποίησε μια ελεύθερη θέση στο μενού Multiboot του δέκτη."
+
+#: lib/python/Components/HdsPazaModel.py
+msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
+msgstr "Δεν εντοπίστηκε ο tuner GX1133. Επέστρεψε στην εικόνα στην προηγούμενη θέση."

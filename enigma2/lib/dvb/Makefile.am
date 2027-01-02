@@ -34,7 +34,7 @@ hds_lib_dvb_dvbinclude_HEADERS = \
 	lib/dvb/pvrparse.h lib/dvb/radiotext.h lib/dvb/rotor_calc.h lib/dvb/scan.h lib/dvb/sec.h lib/dvb/specs.h \
 	lib/dvb/subtitle.h lib/dvb/teletext.h lib/dvb/tstools.h lib/dvb/volume.h
 if HDS_PCDEC
-lib_dvb_libenigma_dvb_a_SOURCES += lib/dvb/hdspcsession.cpp
+lib_dvb_libenigma_dvb_a_SOURCES += lib/dvb/hdspcsession.cpp lib/dvb/hdsdrmsink.cpp lib/dvb/hdsdrmsink.h
 endif
 lib_dvb_libenigma_dvb_a_CPPFLAGS = -I$(top_builddir)/lib/dvb -I$(top_srcdir)/lib/dvb $(hds_lib_dvb_AM_CPPFLAGS)
 lib_dvb_libenigma_dvb_a_CXXFLAGS = $(hds_lib_dvb_AM_CXXFLAGS) $(LIBSDL_CFLAGS)
