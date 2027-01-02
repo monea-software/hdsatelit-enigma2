@@ -278,12 +278,11 @@ def placaRk(text_dt):
 # Values from our hardware profiles, not a guess based on a receiver name.
 TIPURI_CUNOSCUTE = frozenset("gtcombo gtxcombo twin4000 p281 rboxr1 H9Combo H9Twin h9combo h9twin H9TwinSE H9ComboSE h9combose h9twinse "
 	"H9.2H.SE H9S.SE H9.S.SE H9.2S.SE H9SE H9SSE h9.2h.se h9s.se h9.s.se h9.2s.se h9se h9sse zgemmah92hse zgemmah9sse H9.2H H9.2S H9.S H9.T H9.SPLUS H9.S.PLUS H9 h9.2h h9.2s h9.s h9.t h9.splus h9.s.plus h9 zgemmah92h zgemmah92s zgemmah9s zgemmah9splus zgemmah9t "
-	"H11 H11.S H11.2H H11S h11 h11.s h11.2h h11s zgemmah11s zgemmah112h "
 	"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 dreamone dreamtwo et11000 ET11000 duo2 duo4k duo4kse gbmv200 gbtrio4kpro "
 	"gigablue h7 H7 zgemmah7 sf4008 SF4008 h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 bre2ze4k multiboxpro novaler4kpro h17twin H17TWIN H17Twin zgemmah17twin formuler1 FORMULER1 F1 ini-1000sv INI-1000SV mbmini "
 	"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini PULSe4KMINI PULSE4KMINI Pulse4KMini dual dagsmv200 sf8008 sf8008m sh1 lc h3 zgemmass zgemmas2s zgemmash1 zgemmash2 zgemmaslc zgemmahs zgemmah2s zgemmah2h zgemmah2splus zgemmah3ac zgemmah32tc "
 	"og2s4k solo2 solo4k solose sx88v2 sx988 u57 u571 ultimo4k uno4kse ustym4kpro ustym4ks2ottx viper4k vuplus zero zero4k".split())
-CIPURI_CUNOSCUTE = frozenset("7241 7251s 7252s 72604 7278 7356 7358 7362 7581 7376 7424 7444s hi3716mv430 hi3796mv200 hi3798mv200 hi3798mv300 hi3798mv310 hi3798cv200".split())
+CIPURI_CUNOSCUTE = frozenset("7241 7251s 7252s 72604 7278 7356 7358 7362 7581 7376 7424 7444s hi3716mv430 hi3796mv200 hi3798mv200 hi3798mv300 hi3798cv200".split())
 PLACI_CUNOSCUTE = frozenset(("00000001", "U5SLIM", "U5TWIN"))
 
 # Board model (model_id key, digit 08 of E108 and E208 codes). Short names of known models, as given by the

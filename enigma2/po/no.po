@@ -97472,19 +97472,3 @@ msgstr "Pausen i sendingen stoppet: USB-minnepinnen eller disken er nesten full.
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Gjenopprettingen av kopien kunne ikke fullføres. Du kan starte den på nytt fra «Innstillingskopi»."
-
-#: lib/python/Components/HdsRedareSpider.py
-msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
-msgstr "Bildet startet ikke. Mottakeren sender oss årsaken selv."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
-msgstr "Avspillingsprogrammet startet ikke. Gå tilbake til imaget på forrige plass."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
-msgstr "Spider X 4K kan ikke starte via NeoBoot. Bruk en ledig plass i receiverens Multiboot-meny."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
-msgstr "GX1133-tuneren ble ikke oppdaget. Gå tilbake til imaget på forrige plass."

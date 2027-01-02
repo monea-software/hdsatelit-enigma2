@@ -4866,10 +4866,6 @@ def chipset_text(with_cores=True):
 	b = box_info()
 	soc = b["soc"].strip()
 	low = soc.lower()
-	if low.endswith(u"3798mv300"):
-		from Tools.HardwareInfo import getModelName
-		if getModelName() == "spiderx4k":  # its sheet and its closed driver name the chip of a sister board (Components/About.py, _cip)
-			soc = low = u"hisi3798mv200"
 	if low.startswith(u"hisi"):
 		# chip name given by HiSilicon: Hi3798MV200 (socfamily=hisi3798mv200 in enigma.info), same as from chipset.
 		soc = u"Hi" + soc[4:].upper()

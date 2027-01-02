@@ -51,13 +51,11 @@ From here on, the page is about the source code: what is in this repository and 
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
-| `android-mirror/` | HD Satelit Mirror, the app for Android TV and Google TV: its source and how to build it ([README](android-mirror/README.md)) |
 
-The branch `main` has the newest published code of the image and, in `meta-local/`, the build layers of all the published
-models together, each file at its newest version. The git tree of the `enigma2/` folder is `fabd12322f1e2238c340c3cbcff74fc21c34c1fb`,
-the same as the one that was built (`git rev-parse HEAD:enigma2`). Every published build has its own tag, with exactly
-the files it was made from. The table [Published models and variants](#published-models-and-variants),
-at the end of this page, says which tag belongs to which model: to build a model exactly as it was published, start from its tag and from the README there.
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `60796a8dbafb825ba7ebf9d0c956b1bd97b6ba0d`,
+the same as the one that was built (`git rev-parse HEAD:enigma2`).
+Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
+at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
 
 ## Building
 
@@ -114,7 +112,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2027-01-01 07:07:34 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2027-01-02 10:56:05 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`
@@ -210,8 +208,8 @@ contact@hdsatelit.com
 | `gi11000` | `gi11000` | `v0.8.2-gi11000` | `90f38edf1eb7` | `34546d6c3dc9` |
 | `gis8120` | `gis8120` | `v0.8.2-amikoalien` | `90f38edf1eb7` | `c785eb1b8e10` |
 | `gtcombo` | `gtcombo` | `v0.8.2-gtcombo-r2` | `c90c7a7051ce` | `b7bfce284605` |
-| `gtx-rc-keymap` | `gtx-rc-keymap` | `v0.8.2-strat-75561a9cddc8-r2` | `6c607da92e6c` | `75561a9cddc8` |
-| `gtx-unisoc` | `gtx-unisoc` | `v0.8.2-strat-75561a9cddc8-r2` | `6c607da92e6c` | `75561a9cddc8` |
+| `gtx-rc-keymap` | `gtx-rc-keymap` | `v0.8.2-strat-75561a9cddc8-r3` | `c19d7297f3ff` | `75561a9cddc8` |
+| `gtx-unisoc` | `gtx-unisoc` | `v0.8.2-strat-75561a9cddc8-r3` | `c19d7297f3ff` | `75561a9cddc8` |
 | `gtxcombo` | `gtxcombo` | `v0.8.2-gtxcombo` | `90f38edf1eb7` | `606168eedb77` |
 | `h11` | `h11` | `v0.8.2-h11-r2` | `41fa2e8f09cd` | `753205cf1594` |
 | `h17` | `h17` | `v0.8.2-dm800-usb` | `90f38edf1eb7` | `cbe3700d461c` |
@@ -223,8 +221,8 @@ contact@hdsatelit.com
 | `h9combose` | `h9combose` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
 | `h9se` | `h9se` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
 | `hd51` | `hd51` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
-| `hds-ceas-pornire` | `hds-ceas-pornire` | `v0.8.2-strat-75561a9cddc8-r2` | `6c607da92e6c` | `75561a9cddc8` |
-| `hds-xcyber-radio` | `hds-xcyber-radio` | `v0.8.2-strat-75561a9cddc8-r2` | `6c607da92e6c` | `75561a9cddc8` |
+| `hds-ceas-pornire` | `hds-ceas-pornire` | `v0.8.2-strat-75561a9cddc8-r3` | `c19d7297f3ff` | `75561a9cddc8` |
+| `hds-xcyber-radio` | `hds-xcyber-radio` | `v0.8.2-strat-75561a9cddc8-r3` | `c19d7297f3ff` | `75561a9cddc8` |
 | `hitube4k` | `hitube4k` | `v0.8.2-hitube4k` | `9f291fee2986` | `c54b96892114` |
 | `hitube4kplus` | `hitube4kplus` | `v0.8.2-hitube4kplus` | `9f291fee2986` | `6282c6fada45` |
 | `hitube4kpro` | `hitube4kpro` | `v0.8.2-hitube4kplus` | `9f291fee2986` | `6282c6fada45` |
@@ -306,8 +304,8 @@ contact@hdsatelit.com
 
 | Directory | Git tree |
 |---|---|
-| `enigma2` | `fabd12322f1e2238c340c3cbcff74fc21c34c1fb` |
-| `meta-local` | `cfab85cde6ad99b44c0e26d9eb69c3b6df3b0e2f` |
+| `enigma2` | `60796a8dbafb825ba7ebf9d0c956b1bd97b6ba0d` |
+| `meta-local` | `479f1a0592389c3e0bcb0f1cf1a0ea513c7c308e` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
 `git rev-parse HEAD:enigma2`

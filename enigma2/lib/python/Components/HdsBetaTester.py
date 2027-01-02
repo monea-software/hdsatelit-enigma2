@@ -3237,6 +3237,11 @@ def culegeSiPune(inst, sarcini, stare, es=None, utilizare=None, pornire_s=None, 
 				if suma != stare.get("receptor_suma"):
 					date = d
 					stare["receptor_suma"] = suma
+				# the technical description of the board, once per model and version, outside the sum: it must not send the rest again
+				from Components import HdsProfilTehnic as T
+				profil = T.datorat(stare, inst["model"], inst.get("versiune"))
+				if profil:
+					date = dict(d, profil_tehnic=T.culege(radacina, cu_jurnal=bool((inst.get("feluri") or {}).get("jurnale"))))
 			elif fel == "probe":
 				date = culegeProbe(stare, cale_probe)
 		except Exception as e:
@@ -3248,6 +3253,8 @@ def culegeSiPune(inst, sarcini, stare, es=None, utilizare=None, pornire_s=None, 
 		corp["date"] = date
 		if puneInCoada("date", fel, corp):
 			puse.append(fel)
+			if fel == "receptor" and "profil_tehnic" in date:
+				stare["profil_tehnic"] = profil
 			ultim[fel] = int(acum)
 	return puse
 
@@ -3350,7 +3357,7 @@ class Lucru(threading.Thread):
 					self.reporniri, cerut=not self.auto_zilnic and len(self.sarcini) > 1)
 				chei = ("jurnale", "jurnale_zi", "jurnale_azi", "caderi_azi", "rare_azi", "motor_azi", "hdmi_azi",
 					"inregistrare_azi", "paznic",
-					"canale_semn", "receptor_suma", "probe_suma", "ultim")
+					"canale_semn", "receptor_suma", "profil_tehnic", "probe_suma", "ultim")
 				auto = self.auto_zilnic
 
 				def uneste(s):

@@ -851,58 +851,6 @@ rp_timpi_init() {
 	return 0
 }
 
-# Inspect the running root without mounting the host, probing the bus or
-# running the loader a second time. No guest names or mount paths.
-rp_spx() {
-	grep -qsx 'machinebuild=spiderx4k' "$REGULI" || return 0
-	rp_sectiune "Spider X S04"
-	rp_spx_dir=$R/lib/modules/4.4.176
-	rp_spx_log=$R/dev/.hds-spx-s04
-	echo "spx_root_dev=$(stat -c %d "$R/" 2>/dev/null)"
-	awk '$5=="/" {root=1; if ($3 ~ /^[0-9]+:[0-9]+$/) print "spx_root_device=" $3
-		if (tolower($4) ~ /\/(neoboot|imageboot)\//) print "spx_guest_path=1"}
-		END {print "spx_mount_root=" (root+0)}' "$R/proc/self/mountinfo" 2>/dev/null
-	if [ -e "$R/.multinfo" ] || [ -L "$R/.multinfo" ]; then echo spx_multinfo=1; else echo spx_multinfo=0; fi
-	if [ -x "$R/etc/rcS.d/S04octagon-loadmodules" ]; then echo spx_s04_exec=1; else echo spx_s04_exec=0; fi
-	if [ -x "$rp_spx_dir/extra/load" ]; then echo spx_load_exec=1; else echo spx_load_exec=0; fi
-	for rp_spx_f in modules.dep modules.dep.bin extra/hi-dvb.ko extra/hds_gx1133.ko; do
-		echo "spx_file=$rp_spx_f bytes=$(stat -c %s "$rp_spx_dir/$rp_spx_f" 2>/dev/null || echo -)"
-	done
-	grep -E '^extra/(mali|hi-dvb|hds_gx1133)\.ko:' "$rp_spx_dir/modules.dep" 2>/dev/null | head -n 3
-	for rp_spx_f in rf_state ts_state first_tune ts_factory ts_mute rate_clock if_sign rda_path front_source source_moves; do
-		echo "spx_$rp_spx_f=$(head -n 1 "$R/sys/module/hds_gx1133/parameters/$rp_spx_f" 2>/dev/null || echo -)"
-	done
-	# the TS inputs of the demultiplexers: type, state and packets
-	# "SERIAL" here is the kind of the input, not a number: the filter of the report left out exactly the row of our tuner
-	head -n 40 "$R/proc/msp/demux_port" 2>/dev/null | sed 's/SERIAL/SER-IAL/g'
-	# the player: alive or not, how many starts, what it says it plays, and the end of its log
-	rp_sectiune "Spider X, lectorul"
-	echo "spx_player_off=$(head -n 1 "$R/run/hds-spiderx4k.off" 2>/dev/null || echo -)"
-	echo "spx_player_socket=$([ -S "$R/run/hds-play.sock" ] && echo 1 || echo 0)"
-	if [ -z "$R" ] && [ -S /run/hds-play.sock ]; then
-		timeout 12 python3 -s -B -c 'import sys; sys.path.insert(0, "/usr/lib/hds-b0"); from bridge import command
-for n in range(2):
-    for q in ("status", "transport video", "transport audio"):
-        try: print("spx_player", q, "=", command("/run/hds-play.sock", q))
-        except OSError as e: print("spx_player", q, "=", e)
-    if not n: import time; time.sleep(2)' 2>&1
-	fi
-	head -c 700 "$R/run/hds-spider-service.json" 2>/dev/null; echo
-	# where the stream stops: input, demultiplexer, open PIDs (twice, the counters must grow), decoder, output; only read
-	for rp_spx_f in demux_main demux_chan demux_chan demux_chanbuf avplay00 sync00; do
-		[ -r "$R/proc/msp/$rp_spx_f" ] || { echo "/proc/msp/$rp_spx_f: -"; continue; }
-		echo "/proc/msp/$rp_spx_f:"; timeout 4 head -c 2500 "$R/proc/msp/$rp_spx_f" 2>/dev/null | sed 's/KeyId/K-Id/g; s/SERIAL/SER-IAL/g'; echo
-		[ "$rp_spx_f" != demux_chan ] || [ -n "$R" ] || sleep 1
-	done
-	tail -c 14000 "$R/run/hds-spiderx4k.log" 2>/dev/null
-	rp_sectiune "Spider X S04, pasii"
-	if [ -f "$rp_spx_log" ] && [ ! -L "$rp_spx_log" ]; then
-		head -c 16384 "$rp_spx_log" | head -n 180
-	else
-		echo spx_trace=absent
-	fi
-}
-
 # the body of the report (everything after the header); goes through rp_filtru
 rp_corp() {
 	rp_sectiune "pasii pornirilor (cea mai noua intai)"
@@ -915,7 +863,6 @@ rp_corp() {
 	rp_pas_init
 	rp_sectiune "duratele scripturilor init si montarilor"
 	rp_timpi_init
-	rp_spx
 	rp_sectiune "diagnosticul pornirii (coduri E)"
 	cat "$REZERVA/date.txt" 2>/dev/null | grep -v '^module='
 	cat "$REZERVA/drivere" 2>/dev/null

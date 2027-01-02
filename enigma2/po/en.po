@@ -103227,18 +103227,3 @@ msgstr "Timeshift stopped: the USB stick or disk is almost full. Delete old reco
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "The copy could not be fully restored. You can start again from Settings copy."
-
-#: lib/python/Components/HdsRedareSpider.py
-msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
-msgstr "The picture did not start. The receiver sends us the cause by itself."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
-msgstr "The player did not start. Return to the image in the previous slot."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
-msgstr "The GX1133 tuner was not detected. Return to the image in the previous slot."
-
-msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
-msgstr "Spider X 4K does not start through NeoBoot. Use a free slot in the Multiboot menu of the receiver."
