@@ -40,8 +40,6 @@ VARIANTE_MODEL = {
 	"zgemmah92hse": {"h9.2h.se": "Zgemma H9.2H SE", "h9se": "Zgemma H9S SE", "h9sse": "Zgemma H9S SE",
 		"h9s.se": "Zgemma H9S SE", "h9.s.se": "Zgemma H9S SE", "h9.2s.se": "Zgemma H9.2S SE"},
 	"zgemmah9combo": {"h9combo": "Zgemma H9 COMBO", "h9twin": "Zgemma H9 TWIN"},
-	# one image for H11.S and H11.2H (machine h11, MDL2412A); "h11" alone does not say which, so it keeps the name of the rules
-	"zgemmah11s": {"h11.s": "Zgemma H11.S", "h11s": "Zgemma H11.S", "h11.2h": "Zgemma H11.2H"},
 }
 
 
@@ -52,6 +50,10 @@ _HISILICON = re.compile(r"^(?:hi)?(3[0-9]{3}[a-z]{1,2}v[0-9]{3}[a-z]?)$", re.I)
 def numeHiSilicon(cip):
 	m = _HISILICON.match((cip or "").strip())
 	return ("HiSilicon Hi%s" % m.group(1).upper()) if m else None
+
+
+# Amlogic GX chips as the mainline kernel reads them from the silicon (/sys/devices/soc0/soc_id: "GXL (S905W)")
+_SOC_GX = re.compile(r"^(GX[A-Z]*) \((S[0-9]{3}[A-Z]*[0-9]?)\)$")
 
 
 class About:
@@ -280,7 +282,19 @@ class About:
 
 		return self._readFile("/etc/hostname") or "HD Satelit"
 
+	def _cipGx(self):
+		"""Amlogic GX box on the mainline kernel (X96 mini and its family): the chip the kernel read from the silicon. The video
+		driver has one name for the whole GXL family in /proc/stb/info/chipset (S905X, also on an S905W), and none while it could
+		not start: the assistant showed S905W at one start and S905X at the next (XMI3012C). "" on other boxes."""
+		if "amlogic,meson-gx" not in self._readFile("/proc/device-tree/compatible"):
+			return ""
+		m = _SOC_GX.match(self._readFile("/sys/devices/soc0/soc_id"))
+		return "Amlogic %s (%s)" % (m.group(2), m.group(1)) if m else ""
+
 	def getChipset(self):
+		gx = self._cipGx()
+		if gx:
+			return gx
 		cs = self._readFile("/proc/stb/info/chipset")
 		if cs:
 			if cs.lower() in ("3798mv200", "hi3798mv200"):
@@ -321,7 +335,7 @@ class About:
 					model = val
 
 		# STB chipset identification (HiSilicon etc.)
-		chipset = self._readFile("/proc/stb/info/chipset")
+		chipset = self._cipGx() or self._readFile("/proc/stb/info/chipset")
 		if chipset:
 			chipset_name = numeHiSilicon(chipset) or chipset
 			if model and "hisilicon" not in model.lower():

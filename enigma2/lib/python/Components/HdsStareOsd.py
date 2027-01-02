@@ -14,7 +14,7 @@ try:
 except ImportError:  # Python 2.7
 	import thread as _fire_joase
 
-from Components.HdsHdmiDate import Perechi, evenimente, are_amhdmi, citeste_amhdmi
+from Components.HdsHdmiDate import Perechi, evenimente, are_amhdmi, citeste_amhdmi, iesire_e2osd
 
 try:
 	_
@@ -142,6 +142,7 @@ def citeste(radacina='/', urmarire=None):
 	for nume in MODURI:
 		valoare = text(radacina, 'proc/stb/video/' + nume)
 		proba['moduri'][nume] = valoare.strip() if valoare is not None else None
+	proba['nod_activ'] = not proba['msp'] and iesire_e2osd(text(radacina, 'proc/stb/info/chipset'))
 	if proba['msp']:
 		ultima_legatura = _legatura(text(radacina, 'proc/msp/hdmi0'))
 		proba['legatura_sfarsit'] = ultima_legatura
@@ -272,6 +273,8 @@ def modRaportat(proba):
 	if mod_tv(disp):
 		return disp
 	moduri = proba.get('moduri') or {}
+	if proba.get('nod_activ') and moduri.get('videomode'):
+		return moduri['videomode']      # e2osd: the mode on HDMI now, not the one asked for in the rate files
 	rate = {v for k, v in moduri.items() if k != 'videomode' and v}
 	if len(rate) == 1:
 		return next(iter(rate))
