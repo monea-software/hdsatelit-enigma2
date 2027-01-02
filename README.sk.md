@@ -155,8 +155,8 @@ už neplatí: vzhľad, v `skin/` a v `enigma2/HDSatelit/`, je pod GPLv2.
 Uzavreté súbory priniesli tvorcovia `ssv6051-firmware` a `hk1rboxr1-ddr` a patria výrobcom čipov.
 Nie sú pod GPLv2: používajú sa tak ako sú, bez zdrojového kódu.
 
-"Enigma" a "Dreambox" sú ocranné známky spoločnosti Dream Property GmbH. HD Satelit je nezávislý projekt, nie je pridružený
-s Dream Multimedia alebo s výrobcami prijímačov.
+"Enigma" a "Dreambox" sú ochranné známky spoločnosti Dream Property GmbH.
+HD Satelit je nezávislý projekt, nie je pridružený s Dream Multimedia alebo s výrobcami prijímačov.
 
 ## Kontakt
 
