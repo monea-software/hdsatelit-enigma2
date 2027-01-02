@@ -40,6 +40,8 @@ VARIANTE_MODEL = {
 	"zgemmah92hse": {"h9.2h.se": "Zgemma H9.2H SE", "h9se": "Zgemma H9S SE", "h9sse": "Zgemma H9S SE",
 		"h9s.se": "Zgemma H9S SE", "h9.s.se": "Zgemma H9S SE", "h9.2s.se": "Zgemma H9.2S SE"},
 	"zgemmah9combo": {"h9combo": "Zgemma H9 COMBO", "h9twin": "Zgemma H9 TWIN"},
+	# one image for H11.S and H11.2H (machine h11, MDL2412A); "h11" alone does not say which, so it keeps the name of the rules
+	"zgemmah11s": {"h11.s": "Zgemma H11.S", "h11s": "Zgemma H11.S", "h11.2h": "Zgemma H11.2H"},
 }
 
 
@@ -278,18 +280,8 @@ class About:
 
 		return self._readFile("/etc/hostname") or "HD Satelit"
 
-	def _cip(self):
-		"""/proc/stb/info/chipset. On the Spider X 4K the closed driver writes 3798mv300 there; the chip itself says Hi3798MV200
-		(the model guard reads it at every start) and so does the maker (told by the first tester, 29.12.2026)."""
-		cs = self._readFile("/proc/stb/info/chipset")
-		if cs and cs.strip().lower() in ("3798mv300", "hi3798mv300"):
-			from Tools.HardwareInfo import getModelName
-			if getModelName() == "spiderx4k":
-				return "3798mv200"
-		return cs
-
 	def getChipset(self):
-		cs = self._cip()
+		cs = self._readFile("/proc/stb/info/chipset")
 		if cs:
 			if cs.lower() in ("3798mv200", "hi3798mv200"):
 				return "HiSilicon Hi3798MV200 (15000 DMIPS)"
@@ -329,7 +321,7 @@ class About:
 					model = val
 
 		# STB chipset identification (HiSilicon etc.)
-		chipset = self._cip()
+		chipset = self._readFile("/proc/stb/info/chipset")
 		if chipset:
 			chipset_name = numeHiSilicon(chipset) or chipset
 			if model and "hisilicon" not in model.lower():

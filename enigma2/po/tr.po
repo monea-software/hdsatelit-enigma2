@@ -103867,19 +103867,3 @@ msgstr "Yayın duraklatma durdu: USB bellek veya disk neredeyse dolu. Eski kayı
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Kopyanın geri yüklenmesi tamamlanamadı. “Ayarların kopyası” menüsünden yeniden başlatabilirsin."
-
-#: lib/python/Components/HdsRedareSpider.py
-msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
-msgstr "Görüntü başlamadı. Alıcı nedenini bize kendisi gönderir."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
-msgstr "Oynatıcı başlamadı. Önceki yuvadaki image'a dön."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
-msgstr "Spider X 4K, NeoBoot üzerinden başlamaz. Alıcının Multiboot menüsünde boş bir yuva kullan."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
-msgstr "GX1133 tuner algılanmadı. Önceki yuvadaki image'a dön."

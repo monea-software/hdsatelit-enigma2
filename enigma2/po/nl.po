@@ -105011,19 +105011,3 @@ msgstr "Het pauzeren van de uitzending is gestopt: de stick of schijf is bijna v
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Het herstellen van de kopie kon niet worden voltooid. Je kunt het opnieuw starten via „Kopie van de instellingen”."
-
-#: lib/python/Components/HdsRedareSpider.py
-msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
-msgstr "Het beeld is niet gestart. De ontvanger stuurt ons de oorzaak vanzelf."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
-msgstr "De speler is niet gestart. Ga terug naar het image in het vorige slot."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
-msgstr "Spider X 4K start niet via NeoBoot. Gebruik een vrije plaats in het Multiboot-menu van de receiver."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
-msgstr "De GX1133-tuner is niet gedetecteerd. Ga terug naar het image in het vorige slot."

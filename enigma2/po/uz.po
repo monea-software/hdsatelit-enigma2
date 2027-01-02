@@ -96762,19 +96762,3 @@ msgstr "Ko‘rsatuv pauzasi to‘xtadi: USB fleshka yoki disk deyarli to‘la. E
 #: lib/python/Components/HdsCopieSetari.py:5499
 msgid "Punerea la loc a copiei nu s-a putut încheia. O poți porni din nou din Copia setărilor."
 msgstr "Nusxani tiklashni yakunlab bo‘lmadi. Uni “Sozlamalar nusxasi” menyusidan qayta boshlashingiz mumkin."
-
-#: lib/python/Components/HdsRedareSpider.py
-msgid "Imaginea nu a pornit. Receptorul ne trimite singur cauza."
-msgstr "Tasvir ishga tushmadi. Resiver sababini bizga oʻzi yuboradi."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Programul de redare nu a pornit. Revino la imaginea din locul anterior."
-msgstr "Pleyer ishga tushmadi. Oldingi joydagi obrazga qayt."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului."
-msgstr "Spider X 4K NeoBoot orqali ishga tushmaydi. Resiverning Multiboot menyusidagi bo‘sh slotdan foydalan."
-
-#: lib/python/Components/HdsPazaModel.py
-msgid "Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior."
-msgstr "GX1133 tyuneri aniqlanmadi. Oldingi joydagi obrazga qayt."

@@ -278,11 +278,12 @@ def placaRk(text_dt):
 # Values from our hardware profiles, not a guess based on a receiver name.
 TIPURI_CUNOSCUTE = frozenset("gtcombo gtxcombo twin4000 p281 rboxr1 H9Combo H9Twin h9combo h9twin H9TwinSE H9ComboSE h9combose h9twinse "
 	"H9.2H.SE H9S.SE H9.S.SE H9.2S.SE H9SE H9SSE h9.2h.se h9s.se h9.s.se h9.2s.se h9se h9sse zgemmah92hse zgemmah9sse H9.2H H9.2S H9.S H9.T H9.SPLUS H9.S.PLUS H9 h9.2h h9.2s h9.s h9.t h9.splus h9.s.plus h9 zgemmah92h zgemmah92s zgemmah9s zgemmah9splus zgemmah9t "
+	"H11 H11.S H11.2H H11S h11 h11.s h11.2h h11s zgemmah11s zgemmah112h "
 	"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 dreamone dreamtwo et11000 ET11000 duo2 duo4k duo4kse gbmv200 gbtrio4kpro "
 	"gigablue h7 H7 zgemmah7 sf4008 SF4008 h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 bre2ze4k multiboxpro novaler4kpro h17twin H17TWIN H17Twin zgemmah17twin formuler1 FORMULER1 F1 ini-1000sv INI-1000SV mbmini "
 	"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini PULSe4KMINI PULSE4KMINI Pulse4KMini dual dagsmv200 sf8008 sf8008m sh1 lc h3 zgemmass zgemmas2s zgemmash1 zgemmash2 zgemmaslc zgemmahs zgemmah2s zgemmah2h zgemmah2splus zgemmah3ac zgemmah32tc "
 	"og2s4k solo2 solo4k solose sx88v2 sx988 u57 u571 ultimo4k uno4kse ustym4kpro ustym4ks2ottx viper4k vuplus zero zero4k".split())
-CIPURI_CUNOSCUTE = frozenset("7241 7251s 7252s 72604 7278 7356 7358 7362 7581 7376 7424 7444s hi3716mv430 hi3796mv200 hi3798mv200 hi3798mv300 hi3798cv200".split())
+CIPURI_CUNOSCUTE = frozenset("7241 7251s 7252s 72604 7278 7356 7358 7362 7581 7376 7424 7444s hi3716mv430 hi3796mv200 hi3798mv200 hi3798mv300 hi3798mv310 hi3798cv200".split())
 PLACI_CUNOSCUTE = frozenset(("00000001", "U5SLIM", "U5TWIN"))
 
 # Board model (model_id key, digit 08 of E108 and E208 codes). Short names of known models, as given by the
@@ -382,40 +383,6 @@ def modelDtDiferit(reguli, dt):
 	return bool(gasite) and not any(x in cerute for x in gasite)
 
 
-def tunerSpiderX(radacina=None):
-	"""The GPL frontend registers only after the I2C probe, on the shared adapter."""
-	return (_citesteText(_cale(radacina, "sys/module/hds_gx1133/parameters/adapter"), 16) or "").strip() == "0" and \
-		os.path.isdir(_cale(radacina, "sys/class/dvb/dvb0.frontend0")) and \
-		os.path.exists(_cale(radacina, "dev/dvb/adapter0/frontend0"))
-
-
-def lipsaTunerSpiderX(radacina=None):
-	"""What the driver says that does not work: the frontend is also registered when only the demodulator was identified, so its name has to say it.
-	"" = both work, or a driver from before these two parameters."""
-	for cheie, scurt in (("rf_state", "no RF"), ("ts_state", "no TS")):
-		stare = (_citesteText(_cale(radacina, "sys/module/hds_gx1133/parameters/" + cheie), 128) or "ok").strip()
-		if not stare.startswith("ok"):
-			return scurt
-	return ""
-
-
-def numeTunerSpiderX(tunere):
-	return any(re.search(r"\bGX1133\b", t, re.I) for t in (tunere or []))
-
-
-def textNeoBootSpiderX():
-	return _("Spider X 4K nu pornește prin NeoBoot. Folosește un loc liber din meniul Multiboot al receptorului.")
-
-
-def textTunerSpiderX():
-	return _("Tunerul GX1133 nu a fost detectat. Revino la imaginea din locul anterior.")
-
-
-def textRedareSpiderX():
-	# Also used by the shell launcher before the GUI is available.
-	return _("Programul de redare nu a pornit. Revino la imaginea din locul anterior.")
-
-
 def altaPlaca(reguli, a):
 	"""GRD082: MODEL= written by the loader of the board, when the rules list that name as another receiver (alta_placa=, comma
 	separated); otherwise "". In the HiSilicon family of the SF8008 nothing else tells sister boards apart: the chip, HW= and the table
@@ -431,30 +398,11 @@ def altaPlaca(reguli, a):
 	return next((x for x in re.split(r"[ \t,]+", (reguli.get("alta_placa") or "").lower()) if x not in al_nostru and x in semne), "")
 
 
-def _placaSx(reguli, a):
-	"""A machine name compiled into a driver cannot identify the physical board."""
-	model = reguli.get("machinebuild")
-	if model not in ("sx88v2", "spiderx4k"):
-		return True
-	chip = (a.get("cip") or "").lower()
-	boot = (a.get("pornire_model") or "").lower()
-	gx = a.get("model_id") == "gx1133" or any(re.search(r"\bGX1133\b", t, re.I) for t in a.get("tunere") or ())
-	if reguli.get("machine") != "sx88v2" or a.get("pornire_ambigua"):
-		return False
-	if model == "spiderx4k":
-		return chip == "hi3798mv200" and gx and boot in ("", "spiderx4k", "spider", "sx88v2", "sf8008", "sf8008m", "u57")
-	return (chip == "hi3798mv300" and not gx and boot == model and a.get("boxtype") == model and
-		(a.get("pornire_oem") or "").lower() in ("", "octagon") and
-		(a.get("pornire_masina") or "").lower() in ("", model))
-
-
 def modelDiferit(reguli, a):
 	"""True when the board model indicates a different receiver (model_id key). With model_id= in rules, the required
 	model must be among those read from all sources (a["model_id"]); none read gives the empty value (E208), only others
 	E108. Without model_id=, only DT decides (modelDtDiferit). A model named in DT also enters a["model_id"] (same files,
 	read at least for the length of a["dt"]), so without model_id= the value is never empty: only E108."""
-	if (reguli or {}).get("machinebuild") == "spiderx4k" and not numeTunerSpiderX((a or {}).get("tunere")):
-		return True
 	if altaPlaca(reguli, a):
 		return True
 	cerut = (reguli or {}).get("model_id")
@@ -915,10 +863,6 @@ def amprentaDinTexte(msp_sys=None, boxtype=None, cmdline=None, partitions=None, 
 		a["rootfs_part"], a["rootfs_kib"] = rp, (marimi.get(rp, "") if rp else "")
 		a["hw"] = a["magicnum"] = a["eticheta"] = ""
 	a.update(informatiiPornire(msp_sys, cmdline, tip, chipset))
-	# Sanitising a value for display must not turn a malformed name into a valid identity.
-	identity = [word.split("=", 1) for word in (cmdline or "").split() if word.startswith(("MODEL=", "OEM=", "MACHINEBUILD="))]
-	if len(dict(identity)) != len(identity) or any(not v or v != _simplu(v) for k, v in identity):
-		a["pornire_ambigua"] = True
 	a.update(slotDinCmdline(cmdline, marimi))
 	return a
 
@@ -1221,9 +1165,6 @@ def amprenta(radacina=None, reguli=None):
 		model_placa=model_placa,
 		gbmodel=gbmodel,
 		kernel_part=(fam or {}).get("kernel_part") if broadcom(fam) else None)
-	# A registered GX1133 (the tuner of Spider X 4K) is evidence of the board also when nim_sockets is not written yet.
-	if tunerSpiderX(radacina) and not numeTunerSpiderX(a["tunere"]):
-		a["tunere"].insert(0, "GX1133")
 	# Dream's native node takes precedence over compatibility nodes such as vumodel=ultimo.
 	if broadcom(fam) and (fam or {}).get("machinebuild", "").startswith(("dm", "dream")) and model_placa and \
 			(a["boxtype"] in ("", "ultimo") or a["boxtype"].startswith(("dm", "dream"))):
@@ -1374,16 +1315,11 @@ def _diferente(reguli, a):
 	if not a.get("boxtype") or a.get("boxtype") not in tipuri:
 		d["boxtype"] = (reguli["boxtype"], a.get("boxtype", ""))
 	tip = tipDinEticheta(a.get("eticheta"))
-	if reguli.get("machinebuild") == "spiderx4k":
-		# Both driver and rewritable label may name a different image.
-		d.pop("boxtype", None)
-	elif tip and tip not in tipuri:
+	if tip and tip not in tipuri:
 		d["eticheta"] = (reguli["boxtype"], tip)
 	if _emmcAfara(reguli, a.get("emmc_kib", "")):
 		d["emmc"] = (asteptat_text(reguli, "emmc"), textEmmc(a.get("emmc_kib", "")))
-	if reguli.get("machinebuild") == "spiderx4k" and not numeTunerSpiderX(a.get("tunere")):
-		d["model_id"] = ("GX1133", ", ".join(a.get("tunere") or []))
-	elif modelDiferit(reguli, a):
+	if modelDiferit(reguli, a):
 		d["model_id"] = (modelCerut(reguli), altaPlaca(reguli, a) or a.get("model_id", ""))
 	return d
 
@@ -1425,8 +1361,6 @@ def comparaPornire(reguli, a, dovezi=False):
 
 def dovadaPornire(reguli, a, cheie):
 	"""True only for a known, read mismatch. Never use absence as board evidence."""
-	if cheie == "model_id" and reguli.get("machinebuild") == "spiderx4k":
-		return True
 	if cheie == "cip":
 		if reguli.get("familie") == "amlogic-sm1":
 			return a.get("cip") == "sm1"
@@ -1514,8 +1448,6 @@ def asteptat_text(reguli, cheie):
 	"""Expected value of a decisive key, as text"""
 	if not reguli:
 		return ""
-	if cheie == "model_id" and reguli.get("machinebuild") == "spiderx4k":
-		return "GX1133"
 	if cheie == "cip":
 		if reguli.get("familie") == "amlogic-sm1":
 			return reguli.get("chip", "")
@@ -1861,14 +1793,6 @@ def avertizareTrioScanare(radacina=None):
 	return avertizareTrio(reguli, informatiiPornire(cmdline=cmdline))
 
 
-def avertizareSpiderX(reguli, radacina=None):
-	if (reguli or {}).get("machinebuild") != "spiderx4k":
-		return ""
-	if multibootStrain(radacina) in ("NeoBoot", "multiboot"):
-		return textNeoBootSpiderX()
-	return "" if tunerSpiderX(radacina) else textTunerSpiderX()
-
-
 def mesajNeconfirmat(v):
 	"""(title, [phrases], [technical lines]) for an unconfirmed model (second stage) that passed the guard: the interface
 	starts; technical lines are the warnings (read values that differ from the expected ones)"""
@@ -1946,11 +1870,6 @@ def verificaPachet(text_marcaj, radacina=None, a=None):
 		return REFUZ_ORM, textRefuz(REFUZ_ORM), marcaj
 	if a is None:
 		a = amprenta(radacina)
-	if marcaj["machinebuild"] == "spiderx4k":
-		if multibootStrain(radacina) in ("NeoBoot", "multiboot"):
-			return REFUZ_ALT_RECEPTOR, textNeoBootSpiderX(), marcaj
-		if not numeTunerSpiderX(a.get("tunere")):
-			return REFUZ_NECITIT, textTunerSpiderX(), marcaj
 	nep = compara(marcaj, a)
 	if nep:
 		cod = REFUZ_NECITIT if necitit(nep) else REFUZ_ALT_RECEPTOR

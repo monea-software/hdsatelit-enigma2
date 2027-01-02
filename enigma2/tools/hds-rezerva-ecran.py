@@ -87,9 +87,6 @@ TEXTE = {
 		"E301": "Interfața a căzut de mai multe ori la pornire și a pornit în modul sigur.",
 		"E303": "Interfața nu pornește deloc.",
 		"E304": "Driverele receptorului lipsesc sau nu s-au încărcat.",
-		"spx_usb": "Imaginea a pornit de pe stick. Dacă se repetă, încearcă un loc intern liber din Multiboot.",
-		"spx_log": "Lipsește jurnalul de încărcare a driverelor.",
-		"spx_guest": "Pornirea în acest mediu nu este acceptată. Folosește un loc intern liber din Multiboot.",
 		"E305": "Interfața nu a apărut în 5 minute: s-a blocat la pornire.",
 		"E302": "Interfața cade și în modul sigur.",
 		"E309": "Interfața s-a oprit la pornire din alt motiv.",
@@ -138,9 +135,6 @@ TEXTE = {
 		"E301": "The interface crashed several times at start and started in safe mode.",
 		"E303": "The interface does not start at all.",
 		"E304": "The drivers of the receiver are missing or did not load.",
-		"spx_usb": "The image was started from the USB stick. If this repeats, try a free internal Multiboot slot.",
-		"spx_log": "The driver startup log is missing.",
-		"spx_guest": "This boot environment is unsupported. Use a free internal Multiboot slot.",
 		"E305": "The interface did not appear in 5 minutes: it got stuck at start.",
 		"E302": "The interface also crashes in safe mode.",
 		"E309": "The interface stopped at start for another reason.",
@@ -304,29 +298,9 @@ _ASTEPTARE_DISC = re.compile(r"^D +\S*(lock_page|wait_on_page|folio_wait|io_sche
 	r"ext4|fat_|squashfs|filemap|sync_page|mpage|usb)", re.I)
 
 
-def detaliiSpider(date, t):
-	if date.get("masina") != "spiderx4k" or date.get("cod") != "E304" or not date.get("spx_pas"):
-		return []
-	pas = textAscii(date["spx_pas"], 40)
-	rc = date.get("spx_rc", "")
-	eroare = textAscii(date.get("spx_eroare", ""), 180)
-	r = [pas + (" (rc %s)" % rc if rc else "") + (" " + eroare if eroare else "")]
-	if pas in ("NeoBoot", "mediu"):
-		r.append(t["spx_guest"])
-	elif re.match(r"^sd[a-z]+\d*( |$)", date.get("radacina", "")):
-		r.append(t["spx_usb"])
-	if pas == "S04":
-		r.append(t["spx_log"])
-	r.append("lsmod " + textAscii(date.get("module", "") or "-", 900))
-	return r
-
-
 def frazeCauza(date, t):
 	"""Ce poate face utilizatorul cand cauza se vede din date (E305 pe un stick USB lent), in limba ecranului; [] altfel"""
 	coduri = (date.get("coduri") or date.get("cod") or "").split()
-	spx = detaliiSpider(date, t)
-	if spx:
-		return spx
 	disc = (date.get("radacina") or "").split(" ")[0]
 	if "E305" not in coduri or not re.match(r"^sd[a-z]+[0-9]*$", disc) or not _ASTEPTARE_DISC.match(date.get("e2_stare") or ""):
 		return []
@@ -932,12 +906,7 @@ def randuriEcran(date, t, litere, coloane, cu_qr=False):
 		r.append((rand, 1, CULORI["text"]))
 	# pe televizor numai prima propozitie a pornirii amestecate, in locul rugamintii de poza (aceleasi randuri si la 720p, cu
 	# adresa paginii vazuta); nucleul pornit fata de cel al imaginii sta in randurile tehnice, pagina le are pe toate
-	pornire = detaliiSpider(date, t)
-	if pornire:
-		# Keep room for the contact address. The page carries the entire list.
-		pornire[-1] = textAscii(pornire[-1], 2 * coloane - 5)
-	else:
-		pornire = frazePornire(date, t)[:1]
+	pornire = frazePornire(date, t)[:1]
 	# E305 pe un stick USB lent: ce poate face utilizatorul, tot in locul rugamintii de poza (codul QR ramane), ca adresa
 	# paginii sa se vada si la 720p
 	if not pornire:
