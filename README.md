@@ -52,7 +52,7 @@ From here on, the page is about the source code: what is in this repository and 
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 | `pc/` | only on the tags of the programs for computers: how they are built and their third-party components |
 
-These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `e2106417efda876205ffd7379df04589e929ac32`,
+These are the files version 0.8.2 was built from. The git tree of the `enigma2/` folder is `6e023031ba2eb54a8e44f9508a8799bbb3eb2f11`,
 the same as the one that was built (`git rev-parse HEAD:enigma2`).
 Every published build has its own tag. The table [Published models and variants](#published-models-and-variants),
 at the end of this page, says which tag belongs to which model: to build one of them, start from its tag and from the README there.
@@ -112,7 +112,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2027-01-02 10:56:06 +0200" git commit -m "HD Satelit 0.8.2"
+   GIT_COMMITTER_DATE="2027-01-02 10:56:07 +0200" git commit -m "HD Satelit 0.8.2"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`
@@ -221,7 +221,7 @@ contact@hdsatelit.com
 | `h9combose` | `h9combose` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
 | `h9se` | `h9se` | `v0.8.2-protek4kx2` | `9f291fee2986` | `b67c6fb831f0` |
 | `hd51` | `hd51` | `v0.8.2-mbmini-r2` | `90f38edf1eb7` | `6282c6fada45` |
-| `hds-ceas-pornire` | `hds-ceas-pornire` | `v0.8.2-strat-75561a9cddc8-r3-zgemmah11s` | `ae1d38b79358` | `75561a9cddc8` |
+| `hds-ceas-pornire` | `hds-ceas-pornire` | `v0.8.2-strat-75561a9cddc8-r3-x96mini` | `5d10fb168221` | `75561a9cddc8` |
 | `hds-xcyber-radio` | `hds-xcyber-radio` | `v0.8.2-strat-75561a9cddc8-r3` | `c19d7297f3ff` | `75561a9cddc8` |
 | `hitube4k` | `hitube4k` | `v0.8.2-hitube4k` | `9f291fee2986` | `c54b96892114` |
 | `hitube4kplus` | `hitube4kplus` | `v0.8.2-hitube4kplus` | `9f291fee2986` | `6282c6fada45` |
@@ -304,7 +304,7 @@ contact@hdsatelit.com
 
 | Directory | Git tree |
 |---|---|
-| `enigma2` | `e2106417efda876205ffd7379df04589e929ac32` |
+| `enigma2` | `6e023031ba2eb54a8e44f9508a8799bbb3eb2f11` |
 | `meta-local` | `479f1a0592389c3e0bcb0f1cf1a0ea513c7c308e` |
 | `skin/usr` | `b33199b01111dfbaa4c47c74e856a092a3134782` |
 
